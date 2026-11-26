@@ -26,3 +26,5 @@ dist/hwads-pi/
 
 # Nested generated local test images
 tests/**/*.png
+
+!dist/hivertise-0.0.16.zip

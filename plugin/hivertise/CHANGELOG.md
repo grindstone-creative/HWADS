@@ -1,3 +1,7 @@
+## 0.0.16
+
+Automatic composed featured images for native and Quick Ad Editor saves/uploads; selected/uploaded video thumbnail support; user featured-image overrides and explicit automatic reset; bounded nonblocking failure handling. See FEATURED-IMAGES.md.
+
 ## 0.0.15
 
 Added a separate Quick Ad Editor with fresh per-selection reads, individual whitelisted saves, full-width thumbnails, basic settings and validated drag-and-drop draft uploads. Native individual and landing editors remain unchanged. See QUICK-AD-EDITOR.md.

@@ -1,12 +1,12 @@
 # Hivertise
 
-Current packaged source: **Hivertise 0.0.15**, **Hivertise Box 0.6.7**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.16**, **Hivertise Box 0.6.7**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [Hivertise 0.0.15](dist/hivertise-0.0.15.zip) — upload through Plugins. Includes Quick Ad Editor with fresh selection loading, separate ad saves and drag/drop draft uploads.
+- [Hivertise 0.0.16](dist/hivertise-0.0.16.zip) — upload through Plugins. Includes automatic ad-output featured images, video thumbnail choices and custom-image overrides, retaining Quick Ad Editor.
 - [Hivertise Box 0.6.7](dist/hivertise-box-0.6.7.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
 - [Hivertise theme 1.0.0](dist/hivertise-theme-1.0.0.zip) — upload through Appearance → Themes.
 - [Site Identity 1.0.0](dist/site-identity-1.0.0.zip) — optional admin-footer/login-logo plugin.
@@ -15,12 +15,12 @@ Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the 
 
 ## Source and validation
 
-- `plugin/hivertise/`: exact plugin source from the 0.0.15 package.
+- `plugin/hivertise/`: exact plugin source from the 0.0.16 package.
 - `player/`: packaged 0.6.7 runtime plus engineering tests.
 - `pending/box-after-0.6.7/`: post-package local runtime changes retained separately for reconciliation; not a released update.
 - `themes/` and `standalone-plugins/`: companion sources.
 - `tests/quick-ads/`: temporary local WordPress/Chrome regression fixtures.
-- [0.0.15 release and validation](docs/HIVERTISE-0.0.15.md).
+- [0.0.15 release and validation](docs/HIVERTISE-0.0.16.md).
 - [Repository snapshot and known limits](docs/REPOSITORY-SNAPSHOT-2026-11-25.md).
 - [Release and GitHub synchronization procedure](docs/RELEASE-WORKFLOW.md).
 

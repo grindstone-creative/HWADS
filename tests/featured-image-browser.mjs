@@ -16,5 +16,8 @@ try{
  await page.evaluate(async bytes=>{const video=document.createElement('video');video.muted=true;video.src='data:video/webm;base64,'+bytes;document.querySelector('.hwads-frame>img').replaceWith(video);await new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=reject;});document.querySelector('.hpads-item').dataset.thumbnailTime=String(Math.min(.4,video.duration/2));},videoBytes);
  await page.evaluate(()=>HWADSFeaturedImage.capture());
  const chosen=await page.evaluate(()=>({actual:document.querySelector('video').currentTime,selected:Number(document.querySelector('.hpads-item').dataset.thumbnailTime)}));assert(Math.abs(chosen.actual-chosen.selected)<.05,'video capture uses saved frame time');
- console.log('PASS composed PNG dimensions, text overlay pixels, QR modules, one native save and selected video frame');
+
+ const uploaded=await page.evaluate(async()=>{const c=document.createElement('canvas');c.width=1280;c.height=720;const x=c.getContext('2d');x.fillStyle='#0000ff';x.fillRect(0,0,1280,720);document.querySelector('.hpads-item').dataset.videoThumbnailUrl=c.toDataURL();const png=await HWADSFeaturedImage.capture();const i=new Image();i.src=png;await i.decode();x.drawImage(i,0,0);return [...x.getImageData(640,360,1,1).data]});assert(uploaded[2]>230&&uploaded[0]<20,'uploaded video thumbnail used');
+ await page.evaluate(()=>{const field=document.createElement('input');field.type='checkbox';field.id='hwads-featured-auto';field.checked=false;document.querySelector('form').append(field)});const before=await page.evaluate(()=>window.saves);await page.click('#publish');assert.equal(await page.evaluate(()=>window.saves),before+1,'manual image bypasses capture');
+ console.log('PASS composed PNG dimensions, text overlay pixels, QR modules, one native save selected video frame, uploaded video thumbnail and manual bypass');
 }finally{await browser.close();}

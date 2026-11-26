@@ -267,6 +267,9 @@ final class HPADS_Placements {
         $visuals=HPADS_Visuals::normalize($in['overlays'] ?? ($d['overlays'] ?? []),$type,$oid,$r);
         if (is_wp_error($visuals)) { return $visuals; }
         $d['overlays']=$visuals;$d['qr_layout']=HPADS_Visuals::qr($in['qr_layout'] ?? ($d['qr_layout'] ?? []));$d['qr_layout']['y']=min($d['qr_layout']['y'],max(0,100-$d['qr_layout']['size']*($d['width'] ?? 1920)/max(1,$d['height'] ?? 1080)));
+        $thumbnail=absint($in['video_thumbnail_id']??($d['video_thumbnail_id']??0));
+        if($thumbnail&&(!wp_attachment_is_image($thumbnail)||!current_user_can('edit_post',$thumbnail)))return HPADS_Core::error('Choose an accessible image for the video thumbnail.',403);
+        $d['video_thumbnail_id']=$thumbnail;
         $d['thumbnail_time']=HPADS_Visuals::number($in['thumbnail_time'] ?? ($d['thumbnail_time'] ?? 1),0,86400,1);
         if (!$r && $source) { $d['source_template_id']=(int)$source['id']; }
         if ($mode==='template') { $scope=$limited?array_intersect_key($r['data'],array_flip(['template_scope','template_venue','template_location','template_user'])):HPADS_Venue_Workspace::scope_input($in,$r['data'] ?? [],$type,$oid);if (is_wp_error($scope)) { return $scope; }$d=array_merge($d,$scope); }

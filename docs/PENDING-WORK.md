@@ -1,3 +1,7 @@
+## Current release — Hivertise 0.0.16, November 26
+
+Automatic ad-output featured images with video frame/uploaded thumbnail selection and custom featured-image protection. Local WordPress/browser validation passed; installed media/CORS and video choice checks remain. See HIVERTISE-0.0.16.md. No deployment or Box update. Future GA4/Meta integration is recorded below and remains unimplemented.
+
 # Current repository status — November 25, 2026
 
 Current Hivertise plugin is 0.0.15 (Quick Ad Editor); canonical source is plugin/hivertise, not the historical HWADS line below. See HIVERTISE-0.0.15.md and REPOSITORY-SNAPSHOT-2026-11-25.md. Local WordPress/Chrome checks pass; live-host, role-specific and physical-device acceptance remains applicable. Runtime source differences after the 0.6.7 ZIP are retained in pending/box-after-0.6.7, not silently packaged.
@@ -5,6 +9,10 @@ Current Hivertise plugin is 0.0.15 (Quick Ad Editor); canonical source is plugin
 Every authorized version update includes commit/push/remote verification under RELEASE-WORKFLOW.md. No deployment is performed by repository synchronization. Deferred commerce notes are preserved in DEFERRED-COMMERCE.md; its old isolated foundation must not replace current Hivertise source.
 
 The following queue entries are historical context and require reconciliation before being treated as current pending work.
+
+## Future GA4 and Meta integration — November 26, 2026
+
+Requested for a future version; not implemented. Add ID-based GA4/Meta configuration and map existing accepted Hivertise events where supported. Use GA4 Measurement ID rather than only property ID, retain server secrets privately, avoid duplicate exports and preserve direct redirects. Hivertise reporting remains independent; never report USB estimates or device playback as measured human visits. See GA4-META-INTEGRATION-HANDOFF.md. No version or ZIP allocated.
 
 # HWADS remaining work
 

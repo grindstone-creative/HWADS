@@ -1,7 +1,7 @@
 import {runCLI} from '@wp-playground/cli';
 import {chromium} from '/Users/grindstone/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 const root=new URL('..',import.meta.url).pathname.replace(/\/$/,'');
-const server=await runCLI({command:'server',php:'8.3',wp:'6.8',port:19582,skipBrowser:true,login:true,workers:1,mount:[{hostPath:root+'/plugin/hpads',vfsPath:'/wordpress/wp-content/plugins/hpads'},{hostPath:root+'/tests',vfsPath:'/tests'}],blueprint:{steps:[{step:'activatePlugin',pluginPath:'hpads/hpads.php'},{step:'runPHP',code:"<?php $_COOKIE['playground_auto_login_already_happened']='1';require '/tests/native.php';"}]}});
+const server=await runCLI({command:'server',php:'8.3',wp:'6.8',port:19582,skipBrowser:true,login:true,workers:1,mount:[{hostPath:root+'/plugin/hivertise',vfsPath:'/wordpress/wp-content/plugins/hpads'},{hostPath:root+'/tests',vfsPath:'/tests'}],blueprint:{steps:[{step:'activatePlugin',pluginPath:'hpads/hpads.php'},{step:'runPHP',code:"<?php $_COOKIE['playground_auto_login_already_happened']='1';require '/tests/native.php';"}]}});
 let browser;
 try{
 const r=await server.playground.run({code:"<?php $_COOKIE['playground_auto_login_already_happened']='1';require '/tests/dashboards.php';"});console.log(r.text);

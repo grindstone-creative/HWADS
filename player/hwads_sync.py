@@ -7,6 +7,7 @@ import queue
 import sqlite3
 import uuid
 import threading
+import tempfile
 import fcntl
 import hashlib
 import json
@@ -22,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '0.5.4'
+VERSION = '0.6.7'
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -33,9 +34,10 @@ OPENER = urllib.request.build_opener(NoRedirect)
 def atomic_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + '.tmp')
+    fd, name = tempfile.mkstemp(prefix=path.name+'.', suffix='.tmp', dir=path.parent)
+    tmp = Path(name)
     try:
-        with open(tmp, 'w') as out:
+        with os.fdopen(fd, 'w') as out:
             json.dump(value, out, separators=(',', ':'))
             out.flush()
             os.fsync(out.fileno())
@@ -109,7 +111,10 @@ def validate(data):
     grant = data.get('grant', '')
     if not isinstance(grant, str) or len(grant) > 1024:
         raise ValueError('Invalid attribution')
-    return {k: data[k] for k in ('play_id','placement_id','version_id','seq','elapsed_ms','started_at','outcome','engine','grant')}
+    duration=data.get('duration_ms',0)
+    if type(duration) is not int or not 0<=duration<=86400000:
+        raise ValueError('Invalid media duration')
+    return {**{k: data[k] for k in ('play_id','placement_id','version_id','seq','elapsed_ms','started_at','outcome','engine','grant')},'duration_ms':duration}
 
 
 class Recorder:
@@ -335,6 +340,21 @@ class SystemHealth:
         except (OSError,AttributeError):pass
         return data
 
+def default_logo():
+    import struct,zlib
+    letters={'H':['101','101','111','101','101'],'W':['10001','10001','10101','10101','01010'],'A':['010','101','111','101','101'],'D':['110','101','101','101','110'],'S':['111','100','111','001','111']}
+    scale=10;width,height=640,360;text='HWADS';glyphs=[letters[c] for c in text];total=sum(len(g[0])+1 for g in glyphs)*scale;start=(width-total)//2;top=(height-5*scale)//2;rows=[]
+    for y in range(height):
+        row=bytearray(bytes([14,20,29])*width);x=start
+        for glyph in glyphs:
+            if top<=y<top+5*scale:
+                for col,bit in enumerate(glyph[(y-top)//scale]):
+                    if bit=='1':row[(x+col*scale)*3:(x+(col+1)*scale)*3]=bytes([240,243,248])*scale
+            x+=(len(glyph[0])+1)*scale
+        rows.append(b'\0'+row)
+    def chunk(kind,data):return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
+    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(rows)))+chunk(b'IEND',b'')
+
 class Sync:
     def __init__(self, config, root):
         self.config, self.root = config, Path(root).expanduser()
@@ -397,6 +417,27 @@ class Sync:
             part.unlink(missing_ok=True)
         return target.name
 
+    def sync_branding(self, branding, startup=False):
+        if not isinstance(branding, dict):return
+        directory=self.root/'placeholders';directory.mkdir(parents=True,exist_ok=True)
+        target=directory/('00-hwads-startup.png' if startup else '00-hwads-branding.png')
+        if branding.get('source') in ('device','location','company','parent'):
+            if branding.get('mime')!='image/png' or type(branding.get('bytes')) is not int or not 0<branding['bytes']<=8*1024*1024:raise ValueError('Invalid Box logo')
+            name=self.download(branding);raw=(self.media/name).read_bytes()
+            import struct
+            if raw[:8]!=b'\x89PNG\r\n\x1a\n' or len(raw)<24 or raw[12:16]!=b'IHDR' or not all(0<n<=4096 for n in struct.unpack('>II',raw[16:24])):raise ValueError('Invalid Box logo dimensions')
+        elif branding.get('source')=='default':
+            raw=default_logo()
+        else:raise ValueError('Invalid Box branding source')
+        if not target.exists() or target.read_bytes()!=raw:
+            temp=target.with_suffix('.png.part')
+            with temp.open('wb') as f:f.write(raw);f.flush();os.fsync(f.fileno())
+            os.replace(temp,target)
+            fd=os.open(directory,os.O_RDONLY)
+            try:os.fsync(fd)
+            finally:os.close(fd)
+        atomic_json(self.root/'config'/('startup-branding.json' if startup else 'branding.json'),{'source':branding['source'],'name':str(branding.get('name',''))[:200],'sha256':hashlib.sha256(raw).hexdigest()})
+
     def sync(self):
         headers = self.headers()
         if self.etag:
@@ -412,7 +453,7 @@ class Sync:
         if orientation not in ('horizontal', 'vertical'):
             raise ValueError('Invalid orientation')
         slots, versions = {}, {}
-        manifests = {slot: payload.get(slot) for slot in ('primary', 'house')}
+        manifests = {slot: payload.get(slot) for slot in ('primary', 'secondary', 'house')}
         mix = payload.get('playback_mix') or {'enabled': False}
         mix_groups = []
         if mix.get('enabled'):
@@ -463,12 +504,12 @@ class Sync:
                                  'active': True, 'order': len(rows), 'start_utc': item.get('start_utc'), 'end_utc': item.get('end_utc'),
                                  'transition_in': item.get('transition_in', 'none'), 'transition_out': item.get('transition_out', 'none'),
                                  'qr_enabled': bool(item.get('qr_enabled')) and bool(item.get('placement_id')),
-                                 'qr_url': self.config['site_url'] + '/?' + urllib.parse.urlencode({'hpads_ad':item.get('placement_id'), 'hwads_source':'qr'}) if item.get('placement_id') else '',
+                                 'qr_url': item.get('qr_url') or self.config['site_url'] + '/?' + urllib.parse.urlencode({'hpads_ad':item.get('placement_id'), 'hwads_source':'qr'}) if item.get('placement_id') else '',
                                  'analytics_grant': manifest.get('analytics_grant', ''), 'placement_id': item.get('placement_id'), 'version_id': manifest['version_id']})
             slots[slot] = rows
         # Single atomic activation: all media already verified. Existing files retained for offline playback.
         active = {'schema': 1, 'device_id': payload['device_id'], 'orientation': orientation, 'house_in_rotation': bool(payload.get('house_in_rotation')),
-                  'versions': versions, **slots}
+                  'secondary_mode': 'interleave' if payload.get('secondary_mode') == 'interleave' else 'fallback', 'versions': versions, **slots}
         if mix.get('enabled'):
             active['playback_mix'] = {'enabled': True, 'signature': str(mix.get('signature', ''))[:128],
                 'groups': [dict(playlist_id=g['playlist_id'], weight=g['weight'], items=slots[g['slot']]) for g in mix_groups],
@@ -478,9 +519,14 @@ class Sync:
         if self.active_path.exists():
             atomic_json(self.root / 'config/previous-playlist.json', json.loads(self.active_path.read_text()))
         atomic_json(self.active_path, active)
+        branding_ok=True
+        try:
+            self.sync_branding(payload.get('branding'))
+            self.sync_branding(payload.get('startup_branding',payload.get('branding')),startup=True)
+        except (OSError,ValueError,KeyError,TypeError):branding_ok=False;logging.warning('Box logo sync failed; keeping cached branding')
         self.interval = max(60, min(3600, int(payload.get('heartbeat_seconds', 300))))
-        self.etag = etag
-        self.state = {**self.state, 'client_version': VERSION, 'etag': etag, 'versions': versions, 'interval': self.interval, 'synced_at': time.time()}
+        self.etag = etag if branding_ok else ''
+        self.state = {**self.state, 'client_version': VERSION, 'etag': self.etag, 'versions': versions, 'interval': self.interval, 'synced_at': time.time()}
         atomic_json(self.state_path, self.state)
         logging.info('Activated complete playlist version(s): %s', versions)
         return True
@@ -512,7 +558,7 @@ class Sync:
             if not path.exists():
                 continue
             data = json.loads(path.read_text())
-            rows = data if isinstance(data,list) else data.get('primary',[]) + data.get('house',[]) + [item for group in data.get('playback_mix',{}).get('groups',[]) for item in group.get('items',[])] + data.get('playback_mix',{}).get('fallback',[])
+            rows = data if isinstance(data,list) else data.get('primary',[]) + data.get('secondary',[]) + data.get('house',[]) + [item for group in data.get('playback_mix',{}).get('groups',[]) for item in group.get('items',[])] + data.get('playback_mix',{}).get('fallback',[])
             protected.update(row['file'] for row in rows)
             protected.update(o['file'] for row in rows for o in row.get('overlays',[]) if o.get('file'))
         try:
@@ -531,6 +577,15 @@ class Sync:
         logging.info('Purged %s unused media files (%s bytes)',count,size)
         return count,size
 
+    def mark_local_health(self):
+        from hwads_update import atomic,read
+        runtime=read(self.root/'config/sync-runtime.json')
+        if runtime.get('version')!=VERSION or runtime.get('pid')!=os.getpid():return
+        if self.active_path.exists():
+            cached=json.loads(self.active_path.read_text())
+            if not isinstance(cached,(dict,list)):raise ValueError('Invalid local playback cache')
+        atomic(self.root/'config/sync-runtime.json',{**runtime,'local_healthy_at':time.time()})
+
     def run(self, once=False):
         # Analytics has its own background network worker; sync/publication timing is unchanged.
         import threading
@@ -538,6 +593,7 @@ class Sync:
         if not once and self.config.get('analytics_enabled', True):
             threading.Thread(target=delivery.run, daemon=True).start()
         while True:
+            if not once:self.mark_local_health()
             failed = False
             try:
                 self.sync()
@@ -561,6 +617,8 @@ def update_loop(client):
             info=status(client.root)
             runtime=read(client.root/'config/updater-runtime.json')
             info['ready']=(client.root/'bootstrap/hwads_update.py').is_file() and client.root.joinpath('scripts').is_symlink() and time.time()-runtime.get('updated_at',0)<45
+            info['staged_updates_v1']='staged_updates_v1' in runtime.get('features',[])
+            info['startup_updates_v1']='startup_updates_v1' in runtime.get('features',[])
             response,_=request(client.api+'/player-update',{**client.headers(),'Content-Type':'application/json'},json.dumps(info).encode())
             # A successful authenticated round trip proves the restarted sync process is alive.
             boot=read(client.root/'config/sync-runtime.json')
@@ -568,7 +626,7 @@ def update_loop(client):
             command=response.get('command')
             if command and info['ready']:
                 verify_command(command,client.config)
-                if not (info.get('id')==command['id'] and info.get('status') in ('completed','failed','rolled_back')):
+                if not (info.get('id')==command['id'] and info.get('status') in ('completed','failed','rolled_back','cancelled')):
                     atomic(client.root/'config/pending-player-update.json',command)
             if command or info.get('status') in ('downloading','validating','installing','awaiting_health'):interval=5
         except Exception as error:

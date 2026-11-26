@@ -1,0 +1,40 @@
+<?php
+/** Regression for legacy blank main_text hiding actual frozen Classic content. */
+define('ABSPATH',1);
+function is_user_logged_in(){return true;}function current_user_can($cap){return true;}
+function esc_attr($v){return htmlspecialchars((string)$v,ENT_QUOTES);}
+function absint($v){return abs((int)$v);}function esc_url($v){return htmlspecialchars((string)$v,ENT_QUOTES);}
+function esc_html($v){return htmlspecialchars((string)$v,ENT_QUOTES);}
+function wp_kses_post($v){return $v;}function wpautop($v){return $v;}function shortcode_unautop($v){return $v;}
+function has_shortcode($v,$name){return str_contains($v,'['.$name);}
+function do_shortcode($v){return str_replace('[hwads_ad_content]',HPADS_Landing_Layout::$rendering_content?'':HPADS_Landing_Layout::content(),$v);}
+require __DIR__.'/../plugin/hivertise/includes/landing-layout.php';
+function check($yes,$label){if(!$yes)throw new Exception('FAIL '.$label);echo "PASS $label\n";}
+HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'','description'=>'<p>Frozen test text <a href="https://example.test/">Test link</a></p>']];
+check(str_contains(HPADS_Landing_Layout::content(),'Frozen test text'),'legacy blank main_text does not shadow literal frozen content');
+HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'','main_text_explicit'=>true,'description'=>'Old body']];
+check(HPADS_Landing_Layout::content()==='','intentional empty field in new publication remains empty');
+HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'Published only','description'=>'Other layout']];
+check(HPADS_Landing_Layout::content()==='Published only','published main text wins without looking up draft data');
+foreach(['[hwads_ad_content]','[et_pb_section]Layout text[/et_pb_section]'] as $body){HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'','description'=>$body]];check(HPADS_Landing_Layout::content()==='','layout is not recursively substituted as main text');}
+$old=['description'=>'[hwads_ad_title][hwads_ad_media][hwads_ad_content]','landing_text'=>''];
+$in=['landing_options'=>1,'description'=>'<p>Added text and <a href="https://example.test/">link</a></p>','landing_text'=>''];
+$fixed=HPADS_Landing_Layout::normalize_input($in,$old);
+check($fixed['landing_text']===$in['description']&&$fixed['description']===$old['description'],'plain Classic body edit reaches ad-text field without destroying the layout');
+$in['landing_text']='Dedicated text';$fixed=HPADS_Landing_Layout::normalize_input($in,$old);
+check($fixed['landing_text']==='Dedicated text','explicit dedicated text edit takes priority');
+$old['landing_text']='Previous';$in['landing_text']='';$fixed=HPADS_Landing_Layout::normalize_input($in,$old);
+check($fixed['landing_text']==='','explicit dedicated-field clearing is preserved');
+$in['description']='[et_pb_section]Builder layout[/et_pb_section]';check(HPADS_Landing_Layout::normalize_input($in,$old,true)===$in,'Divi layout edits never become inferred main text');
+$old['landing_layout_custom']=true;check(HPADS_Landing_Layout::normalize_input($in,$old)===$in,'custom layouts retain independent body semantics');
+
+HPADS_Landing_Layout::$context=['title'=>'Frozen title','url'=>'https://example.test/ad.png','mime'=>'image/png','landing'=>['show_title'=>false,'show_ad'=>false,'main_text'=>'Frozen text']];
+check(HPADS_Landing_Layout::title()===''&&HPADS_Landing_Layout::media()==='','both unchecked visibility switches hide title and media');
+check(HPADS_Landing_Layout::content()==='Frozen text','unchecked title/media do not hide main text');
+HPADS_Landing_Layout::$context['landing']['show_title']=true;check(HPADS_Landing_Layout::title()==='Frozen title'&&HPADS_Landing_Layout::media()==='','title switch is independent of media switch');
+HPADS_Landing_Layout::$context['landing']['show_title']=false;HPADS_Landing_Layout::$context['landing']['show_ad']=true;check(HPADS_Landing_Layout::title()===''&&str_contains(HPADS_Landing_Layout::media(),'<img'),'media switch is independent of title switch');
+
+check(HPADS_Landing_Layout::editor_body('[hwads_ad_title][hwads_ad_content]<p>Extra</p>',['landing_text'=>'<p>Legacy $1 text</p>'])==='[hwads_ad_title]<p>Legacy $1 text</p><p>Extra</p>','legacy text is inlined literally without dropping layout or extra text');
+check(HPADS_Landing_Layout::editor_body('<p>Body</p>',['landing_text'=>'<p>Body</p>'])==='<p>Body</p>','existing same text is not duplicated');
+$single=HPADS_Landing_Layout::normalize_input(['single_landing_editor'=>1,'description'=>'<p>Canonical body</p>','landing_text'=>'Old'],['description'=>'Old']);
+check($single['description']==='<p>Canonical body</p>'&&$single['landing_text']==='','single editor keeps native body and retires separate text');

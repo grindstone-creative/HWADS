@@ -1,0 +1,9 @@
+<?php
+define('ABSPATH',1);$records=[];
+class HPADS_Core{static function get($id,$kind=''){return $GLOBALS['records'][$id]??null;}static function ids($x){return $x;}}
+class HPADS_Workflow{static function owner_ref($a){return ['advertiser',10];}static function eligible_locations(...$x){return [['id'=>30]];}}
+function get_users(...$x){return [new Reviewer()];}function wp_json_encode($x){return json_encode($x);}class Reviewer{public $ID=1,$display_name='Reviewer';function has_cap($cap){return in_array($cap,['hpads_access','hpads_owner']);}}
+require __DIR__.'/../plugin/hivertise/includes/approvals.php';
+function check($v,$l){if(!$v)throw new Exception('FAIL '.$l);echo "PASS $l\n";}
+$records[20]=['id'=>20,'data'=>['ad_approval_policy'=>['required'=>true,'mode'=>'any','reviewers'=>[1]]]];$records[30]=['id'=>30,'parent_id'=>20];$hash=HPADS_Approvals::policy(20)['hash'];$ad=['data'=>['content_revision'=>1,'submission_revision'=>1,'locations'=>[30],'reviews'=>['30'=>['policy_hash'=>$hash,'votes'=>['1'=>['revision'=>1,'status'=>'denied']]]]]];
+check(HPADS_Approvals::context($ad,30)['status']==='denied','real approval policy distinguishes denied decision');$ad['data']['reviews']['30']['votes']['1']['status']='rejected';check(HPADS_Approvals::context($ad,30)['status']==='rejected','request changes retains awaiting-response status');$ad['data']['reviews']['30']['votes']=[];check(HPADS_Approvals::context($ad,30)['status']==='pending','unanswered submission remains pending');$ad['data']['reviews']['30']['votes']['1']=['revision'=>1,'status'=>'approved'];check(HPADS_Approvals::context($ad,30)['status']==='approved','approval still grants only current revision');$ad['data']['content_revision']=2;check(HPADS_Approvals::context($ad,30)['status']==='draft','modified ad requires resubmission after any decision');

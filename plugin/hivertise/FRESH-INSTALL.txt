@@ -1,0 +1,1 @@
+Existing installation: replace the plugin without resetting or reloading demo content. Fresh installation: activate WooCommerce and Hivertise, set the WordPress timezone and use Hivertise Create demo content.

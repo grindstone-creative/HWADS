@@ -21,7 +21,7 @@ function observation(row){if(analyticsPending>=64)return;analyticsPending++;(asy
 async function playback(next){
  let ended=false,failed=false,elapsed=0,seq=0,started=false,startedAt=0,last=performance.now(),lastPos=Number(next.media.currentTime)||0,saved=last,outcome='interrupted';
  const enabled=!!(next.item.analytics_grant&&next.item.placement_id&&next.item.version_id),id=enabled?crypto.randomUUID():'';
- const save=result=>{if(enabled&&started)observation({play_id:id,placement_id:next.item.placement_id,version_id:next.item.version_id,grant:next.item.analytics_grant,seq:++seq,elapsed_ms:Math.floor(elapsed),started_at:startedAt,outcome:result,engine:'browser'});saved=performance.now();};
+ const save=result=>{const duration=next.video&&Number.isFinite(next.media.duration)&&next.media.duration>0?Math.min(86400000,Math.round(next.media.duration*1000)):0;if(enabled&&started)observation({play_id:id,placement_id:next.item.placement_id,version_id:next.item.version_id,grant:next.item.analytics_grant,seq:++seq,elapsed_ms:Math.floor(elapsed),duration_ms:duration,started_at:startedAt,outcome:result,engine:'browser'});saved=performance.now();};
  const begin=()=>{if(!started){startedAt=Date.now()/1000;started=true;save('playing');}};
  const measure=(final=false)=>{const now=performance.now(),dt=Math.max(0,now-last);if(next.video){const pos=Number(next.media.currentTime)||0;if(started&&(!next.media.paused||final))elapsed+=Math.min(dt,Math.max(0,(pos-lastPos)*1000));lastPos=pos;}else if(started)elapsed+=dt;last=now;};
  const finish=()=>{measure(true);ended=true;outcome='completed';};const error=()=>{measure();failed=true;ended=true;outcome='error';};const videoStart=()=>{last=performance.now();lastPos=Number(next.media.currentTime)||0;begin();};

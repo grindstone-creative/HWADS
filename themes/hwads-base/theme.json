@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "settings": {
+    "layout": { "contentSize": "760px", "wideSize": "1120px" },
+    "color": {
+      "palette": [
+        { "slug": "ink", "name": "Ink", "color": "#1d2327" },
+        { "slug": "paper", "name": "Paper", "color": "#ffffff" },
+        { "slug": "accent", "name": "Accent", "color": "#384be0" }
+      ]
+    }
+  }
+}

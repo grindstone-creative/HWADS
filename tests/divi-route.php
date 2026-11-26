@@ -6,7 +6,7 @@ function et_builder_init_global_settings() { $GLOBALS['initializations']++; }
 function et_builder_add_main_elements() { $GLOBALS['registered']=true; }
 function apply_filters($tag,$body) { if (!$GLOBALS['registered']) { throw new Exception('Modules not initialized before content rendering'); }$GLOBALS['order'][]='content';return str_replace(['[et_pb_section]','[/et_pb_section]'],['<section>','</section>'],$body); }
 function setup_postdata($p) {}
-require __DIR__.'/../plugin/hpads/includes/divi.php';
+require __DIR__.'/../plugin/hivertise/includes/divi.php';
 HPADS_Divi::prepare_modules('Ordinary text');
 if ($initializations!==0) { throw new Exception('Plain content initialized Divi'); }
 $GLOBALS['post']=(object)['ID'=>10,'post_content'=>'Original'];$original=$GLOBALS['post'];

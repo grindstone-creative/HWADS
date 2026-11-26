@@ -31,6 +31,14 @@ class AnalyticsTests(unittest.TestCase):
         with analytics.database(self.root) as db:
             return [json.loads(r[0]) for r in db.execute('SELECT payload FROM plays')]
 
+    def test_media_duration_survives_queue_and_upload_validation(self):
+        row=observation(duration_ms=46570)
+        self.assertTrue(self.recorder.submit(row))
+        self.assertEqual(self.rows()[0]['duration_ms'],46570)
+        self.assertEqual(analytics.validate(observation())['duration_ms'],0)
+        for bad in (-1,86400001,True,1.2,'40000'):
+            with self.assertRaises(ValueError):analytics.validate(observation(duration_ms=bad))
+
     def test_cumulative_checkpoints_coalesce_and_survive_restart(self):
         row=observation();self.assertTrue(self.recorder.submit(row))
         self.recorder.submit(dict(row,seq=3,elapsed_ms=7000,outcome='completed'))

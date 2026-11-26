@@ -19,7 +19,7 @@ def stop_players(root):
             pid = int(p.name)
             parents[pid] = int(stat[1])
             scripts = {str(root / 'scripts/start-player.sh'), str(root / 'scripts/hwads_player.py'), str(root / 'scripts/hwads_browser.py'), str(root / 'scripts/hwads_launch.py')}
-            if pid != os.getpid() and any(a in scripts for a in argv[:3]):
+            if pid != os.getpid() and '--operator' not in argv and any(a in scripts for a in argv[:3]):
                 targets.append(pid)
         except (OSError, ValueError, UnicodeError):
             continue

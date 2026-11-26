@@ -1,0 +1,185 @@
+<?php
+if (!defined('ABSPATH')) { exit; }
+
+final class HPADS_USB_Export {
+    const PAGE = 'hpads-usb-export';
+    const MAX_TVS = 9;
+    const MAX_SLIDES = 60;
+
+    static function init() {
+        add_action('admin_menu', function () {
+            if (self::devices()) {
+                add_submenu_page('hpads-dashboard', 'Export for USB', 'Export for USB', 'hpads_access', self::PAGE, [self::class, 'page']);
+            }
+        }, 30);
+        add_action('wp_ajax_hpads_usb_plan', [self::class, 'request']);
+        add_action('admin_enqueue_scripts', function () {
+            if (($_GET['page'] ?? '') !== self::PAGE || !self::devices()) { return; }
+            wp_enqueue_script('hpads-qr-library', plugins_url('assets/vendor/qrcodegen.js', HPADS_FILE), [], HPADS_VERSION, true);
+            wp_enqueue_script('hpads-usb-export', plugins_url('assets/usb-export.js', HPADS_FILE), ['hpads-qr-library'], HPADS_VERSION, true);
+            wp_localize_script('hpads-usb-export', 'HPADSUSB', ['url'=>admin_url('admin-ajax.php'), 'nonce'=>wp_create_nonce('hpads_usb_plan')]);
+        });
+    }
+
+    static function devices() {
+        if (!current_user_can('hpads_access')) { return []; }
+        return array_filter(HPADS_Core::all('device'), function ($device) {
+            return !HPADS_USB_Writer::is_writer($device) && HPADS_Core::can($device, true) && HPADS_Core::can(HPADS_Core::get($device['parent_id'], 'location'), true);
+        });
+    }
+
+    static function page() {
+        $devices = self::devices();
+        if (!$devices) { wp_die('No editable TV records are available.', '', ['response'=>403]); }
+        ?>
+        <div class="wrap">
+        <h1>Export for USB</h1>
+        <p>Use a Devices record for each TV. Select the records in drive order to assign folders TV-01 through TV-09. Stills are exported as of now. Refresh the drives when schedules or publications change.</p>
+        <form id="hpads-usb-form">
+        <?php for ($number = 1; $number <= self::MAX_TVS; $number++) : ?>
+        <p><label>TV-<?php echo esc_html(sprintf('%02d', $number)); ?>
+        <select name="tv[<?php echo (int)$number; ?>]"><option value="">Skip</option>
+        <?php foreach ($devices as $device) : ?>
+        <option value="<?php echo (int)$device['id']; ?>"><?php
+        $location = HPADS_Core::get($device['parent_id'], 'location');
+        echo esc_html($location['title'].' / '.$device['title'].' (#'.$device['id'].')');
+        ?></option>
+        <?php endforeach; ?>
+        </select></label></p>
+        <?php endfor; ?>
+        <p><label>Rotation <select name="mode"><option value="weighted">Use playlist weights</option><option value="once">One copy per eligible ad</option></select></label>
+        <label>Slides per weighted loop <input name="limit" type="number" min="1" max="60" value="60" required></label>
+        <label>TV seconds per slide <input name="seconds" type="number" min="1" max="120" value="10" required></label></p>
+        <p><button class="button" type="submit">Preview export</button>
+        <button class="button button-primary" type="button" id="hpads-usb-download" disabled>Download ZIP</button>
+        <button class="button button-primary" type="button" id="hpads-usb-send" disabled>Send to USB writers</button></p>
+        <p class="description">Select TVs at one location to send a batch. It replaces that location’s current batch for all writers authorized there.</p>
+        </form>
+        <p id="hpads-usb-status" role="status"></p>
+        <ul id="hpads-usb-summary"></ul>
+        <p>QR scans can be attributed to the selected TV record. Loop time is an estimate based on the interval you entered. USB playback does not report plays or screen time.</p>
+        </div>
+        <?php
+    }
+
+    static function request() {
+        check_ajax_referer('hpads_usb_plan', 'nonce');
+        $devices = array_column(self::devices(), null, 'id');
+        $selection = $_POST['tv'] ?? [];
+        $limit = max(1, min(self::MAX_SLIDES, absint($_POST['limit'] ?? self::MAX_SLIDES)));
+        $once = ($_POST['mode'] ?? '') === 'once';
+        if (!is_array($selection) || !$selection || count($selection) > self::MAX_TVS) {
+            wp_send_json_error(['message'=>'Select up to nine TVs.'], 400);
+        }
+        $result = [];
+        $used = [];
+        $locations = [];
+        $folders = [];
+        foreach ($selection as $number=>$id) {
+            if (!ctype_digit((string)$number) || (int)$number < 1 || (int)$number > self::MAX_TVS ||
+                !is_scalar($id) || !ctype_digit((string)$id) || !isset($devices[(int)$id]) || isset($used[(int)$id])) {
+                wp_send_json_error(['message'=>'Select a different accessible device for each TV.'], 403);
+            }
+            $device = $devices[(int)$id];
+            $used[(int)$id] = true;
+            $tv = sprintf('TV-%02d', $number);
+            $plan = self::plan($device, $once, $limit, time());
+            if (is_wp_error($plan)) {
+                wp_send_json_error(['message'=>$tv.': '.$plan->get_error_message()], 400);
+            }
+            $result[$tv] = $plan;
+            $locations[(int)$device['parent_id']]=true;
+            $folders[$tv]=count($plan['slides']);
+        }
+        $ticket=count($locations)===1 ? HPADS_USB_Batches::ticket(array_key_first($locations),$folders) : '';
+        wp_send_json_success(['tvs'=>$result,'ticket'=>$ticket]);
+    }
+
+    static function group($version, $device, $location, $now, $context) {
+        $manifest = HPADS_Core::version($version);
+        $playlist = $manifest ? HPADS_Core::get($manifest['playlist_id'], 'playlist') : null;
+        if (!$playlist || !HPADS_Core::can($playlist) || (int)$playlist['parent_id'] !== (int)$location['id'] ||
+            (int)$manifest['location_id'] !== (int)$location['id']) { return []; }
+        $items = [];
+        foreach ($manifest['items'] as $item) {
+            $start = empty($item['start_utc']) ? null : strtotime($item['start_utc']);
+            $end = empty($item['end_utc']) ? null : strtotime($item['end_utc']);
+            if (($item['orientation'] ?? '') !== ($device['data']['orientation'] ?? 'horizontal') ||
+                !in_array($item['mime'] ?? '', ['image/jpeg','image/png','image/webp'], true) ||
+                ($start !== null && ($start === false || $start > $now)) ||
+                ($end !== null && ($end === false || $end <= $now))) { continue; }
+            $items[] = $item;
+        }
+        $manifest['items'] = $items;
+        return ['title'=>$playlist['title'], 'items'=>HPADS_API::player_manifest($manifest, $context)['items']];
+    }
+
+    static function plan($device, $once, $limit, $now) {
+        $location = HPADS_Core::get($device['parent_id'], 'location');
+        $mix = $location['data']['playback_mix'] ?? [];
+        $mixed = !empty($mix['enabled']) && HPADS_Playback_Mix::mode($device['data']) === 'inherit';
+        $versions = HPADS_Core::selected($device);
+        $candidates = [];
+        $fallback = 0;
+        if ($mixed) {
+            foreach ($mix['groups'] ?? [] as $group) {
+                $playlist = HPADS_Core::get($group['playlist_id'], 'playlist');
+                $version = (int)($playlist['data']['published_version'] ?? 0);
+                if ($version && (int)$group['weight'] > 0) { $candidates[$version] = (int)$group['weight']; }
+            }
+            $playlist = HPADS_Core::get($mix['fallback_id'] ?? 0, 'playlist');
+            $fallback = (int)($playlist['data']['published_version'] ?? 0);
+        } else {
+            foreach (['primary','secondary'] as $slot) {
+                if (!empty($versions[$slot])) { $candidates[$versions[$slot]] = 1; }
+            }
+            $fallback = $versions['house'] ?? 0;
+        }
+        $context = HPADS_Box_Attribution::context($device);
+        if (empty($context['box_ref'])) { return new WP_Error('usb_tv', 'Could not create this TV’s attribution reference.'); }
+        $groups = [];
+        foreach ($candidates as $version=>$weight) {
+            $group = self::group($version, $device, $location, $now, $context);
+            if (!empty($group['items'])) { $groups[] = $group + ['weight'=>$weight]; }
+        }
+        if (!$groups && $fallback) {
+            $group = self::group($fallback, $device, $location, $now, $context);
+            if (!empty($group['items'])) { $groups[] = $group + ['weight'=>1]; }
+        }
+        $counts = array_map(function ($group) { return count($group['items']); }, $groups);
+        $minimum = array_sum($counts);
+        if (!$minimum) { return new WP_Error('usb_empty', 'No currently scheduled, published still ads match this TV.'); }
+        if ($minimum > ($once ? self::MAX_SLIDES : $limit)) {
+            return new WP_Error('usb_limit', sprintf('%d eligible ads exceed the slide limit.', $minimum));
+        }
+        $slots = $once || count($groups) === 1 ? $minimum : $limit;
+        $weight_sum = array_sum(array_column($groups, 'weight'));
+        // Give every eligible ad a slot before allocating repeats by weight.
+        for ($i = $minimum; $i < $slots; $i++) {
+            $best = null;
+            foreach ($groups as $k=>$group) {
+                $deficit = $slots * $group['weight'] / $weight_sum - $counts[$k];
+                if ($best === null || $deficit > $best[0]) { $best = [$deficit, $k]; }
+            }
+            $counts[$best[1]]++;
+        }
+        $used = array_fill(0, count($groups), 0);
+        $sequence = $mix_summary = [];
+        for ($i = 0; $i < $slots; $i++) {
+            $best = null;
+            foreach ($groups as $k=>$group) {
+                if ($used[$k] >= $counts[$k]) { continue; }
+                $deficit = ($i+1) * $counts[$k] - $used[$k] * $slots;
+                if ($best === null || $deficit > $best[0]) { $best = [$deficit, $k]; }
+            }
+            $k = $best[1];
+            $item = $groups[$k]['items'][$used[$k]++ % count($groups[$k]['items'])];
+            if (!empty($item['qr_enabled']) && empty($item['qr_url'])) {
+                return new WP_Error('usb_qr', 'A signed QR link could not be generated.');
+            }
+            $sequence[] = $item;
+        }
+        foreach ($groups as $k=>$group) { $mix_summary[] = ['title'=>$group['title'], 'slides'=>$counts[$k]]; }
+        return ['title'=>$device['title'], 'slides'=>$sequence, 'mix'=>$mix_summary];
+    }
+}

@@ -28,7 +28,7 @@ class UpdateTests(unittest.TestCase):
             z.writestr('hwads-pi/update-manifest.json',json.dumps(manifest))
             if extra:z.writestr(extra,b'bad')
     def run_apply(self,healthy=True):
-        return patch.multiple(u,download=lambda *_:self.zip,stop_player=lambda *_:None,service=lambda *_:None,start_player=lambda *_:None,healthy=lambda *_:healthy)
+        return patch.multiple(u,download=lambda *_:self.zip,stop_player=lambda *_:None,service=lambda *_:None,start_player=lambda *_:None,healthy=lambda *_,**kwargs:healthy)
     def test_analytics_queue_and_sidecars_survive_update_and_rollback(self):
         import hwads_sync as analytics
         from contextlib import closing

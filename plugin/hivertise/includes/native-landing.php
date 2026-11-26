@@ -1,0 +1,98 @@
+<?php
+if(!defined('ABSPATH'))exit;
+/** Native CPT URLs and WordPress preview requests; public content stays immutable. */
+final class HPADS_Native_Landing {
+    static $requested=0;
+    static $native_request=false;
+    static $old_slug=false;
+    static $naming=false;
+    static function init(){
+        add_filter('oembed_response_data',[__CLASS__,'oembed'],30,2);
+        add_action('post_updated',[__CLASS__,'remember_slug'],30,3);
+        add_filter('wp_insert_post_data',[__CLASS__,'unique_slug'],30,4);
+        add_action('parse_request',[__CLASS__,'capture']);
+        add_action('init',[__CLASS__,'upgrade'],40);
+        add_action('save_post_hpads_placement',[__CLASS__,'slug'],30);
+    }
+    static function oembed($data,$post){
+        if($post->post_type!=='hpads_placement')return $data;
+        $r=HPADS_Post_Types::record($post->ID);$item=$r?HPADS_Placements::published_item($r['id']):null;
+        if(!$item||!is_array($data))return false;
+        $data['title']=$item['title'];
+        $public=clone $post;$public->post_title=$item['title'];$public->post_status='publish';$data['html']=get_post_embed_html($data['width']??600,$data['height']??338,$public);
+        unset($data['thumbnail_url'],$data['thumbnail_width'],$data['thumbnail_height']);
+        if(strpos($item['mime']??'','image/')===0){$data['thumbnail_url']=$item['url'];$data['thumbnail_width']=(int)($item['width']??0);$data['thumbnail_height']=(int)($item['height']??0);}
+        return $data;
+    }
+    static function remember_slug($pid,$after,$before){
+        if($after->post_type!=='hpads_placement'||in_array($after->post_status,['trash','auto-draft'],true)||in_array($before->post_status,['trash','auto-draft'],true)||!$before->post_name||!$after->post_name||$before->post_name===$after->post_name||!HPADS_Post_Types::record($pid))return;
+        if(!in_array($before->post_name,get_post_meta($pid,'_wp_old_slug'),true))add_post_meta($pid,'_wp_old_slug',$before->post_name);
+        delete_post_meta($pid,'_wp_old_slug',$after->post_name);
+    }
+    static function unique_slug($data,$postarr,$raw,$update){
+        if(($data['post_type']??'')==='hpads_placement'&&!in_array($data['post_status']??'',['auto-draft','trash'],true)&&!empty($data['post_name']))$data['post_name']=wp_unique_post_slug($data['post_name'],absint($postarr['ID']??$raw['ID']??0),'publish','hpads_placement',0);
+        return $data;
+    }
+    static function slug($pid){
+        if(self::$naming)return;$post=get_post($pid);
+        if(!$post||$post->post_type!=='hpads_placement'||in_array($post->post_status,['auto-draft','trash'],true)||$post->post_name||!HPADS_Post_Types::record($pid))return;
+        $slug=wp_unique_post_slug(sanitize_title($post->post_title)?:'ad-'.$pid,$pid,'publish','hpads_placement',0);
+        self::$naming=true;$prior=HPADS_Native_Editor::$writing;HPADS_Native_Editor::$writing=true;
+        try{wp_update_post(['ID'=>$pid,'post_name'=>$slug]);}finally{HPADS_Native_Editor::$writing=$prior;self::$naming=false;}
+    }
+    static function upgrade(){
+        global $wpdb;
+        // Backfill native slugs without changing the authored content or approvals.
+        if(get_option('hivertise_ad_slugs_ready')!=='1'){
+        $ids=$wpdb->get_col("SELECT p.ID FROM $wpdb->posts p INNER JOIN $wpdb->postmeta m ON m.post_id=p.ID AND m.meta_key='_hpads_id' WHERE p.post_type='hpads_placement' AND p.post_name='' AND p.post_status NOT IN ('trash','auto-draft') LIMIT 100");
+        foreach($ids?:[] as $pid)self::slug((int)$pid);
+            if(is_array($ids)&&count($ids)<100)update_option('hivertise_ad_slugs_ready','1',false);
+        }
+        if(get_option('hivertise_ad_permalink_schema')!=='1'){flush_rewrite_rules(false);update_option('hivertise_ad_permalink_schema','1',false);}
+    }
+    static function url($id){
+        $pid=HPADS_Storage::post_id($id);$post=$pid?get_post($pid):null;
+        if(!$post||$post->post_type!=='hpads_placement')return add_query_arg('hpads_ad',(int)$id,home_url('/'));
+        // Approval/publication is separate from WordPress's editorial post status.
+        // A clone generates the ordinary public URL without publishing a draft.
+        $public=clone $post;$public->post_status='publish';
+        if(!$public->post_name)$public->post_name=sanitize_title($public->post_title)?:'ad-'.$pid;
+        return get_permalink($public);
+    }
+    static function capture($request){
+        $q=$request->query_vars;$type=$q['post_type']??'';$pid=absint($q['p']??0);
+        $slug=$q['hpads_placement']??($type==='hpads_placement'?($q['name']??''):'');
+        if($type!=='hpads_placement'&&!$slug&&!$pid)return;
+        $post=$pid?get_post($pid):null;
+        if(!$post&&is_string($slug)&&$slug!==''){
+            // Ads are non-hierarchical, but post_parent records their account owner.
+            // get_page_by_path() treats that owner as URL ancestry and rejects it.
+            global $wpdb;$slug=sanitize_title_for_query($slug);$found=$wpdb->get_var($wpdb->prepare("SELECT ID FROM $wpdb->posts WHERE post_type='hpads_placement' AND post_name=%s AND post_status NOT IN ('trash','auto-draft') ORDER BY ID LIMIT 1",$slug));
+            if(!$found){$found=$wpdb->get_var($wpdb->prepare("SELECT p.ID FROM $wpdb->posts p INNER JOIN $wpdb->postmeta m ON m.post_id=p.ID WHERE p.post_type='hpads_placement' AND p.post_status NOT IN ('trash','auto-draft') AND m.meta_key='_wp_old_slug' AND m.meta_value=%s ORDER BY p.ID LIMIT 1",$slug));self::$old_slug=(bool)$found;}
+            $post=$found?get_post((int)$found):null;
+        }
+        if($type!=='hpads_placement'&&!$slug&&(!$post||$post->post_type!=='hpads_placement'))return;
+        self::$native_request=true;
+        if(!$post||$post->post_type!=='hpads_placement'||$post->post_status==='trash')return;
+        $r=HPADS_Post_Types::record($post->ID);if($r)self::$requested=(int)$r['id'];
+    }
+    static function public_context($item){
+        global $wp_query,$post;$pid=HPADS_Storage::post_id($item['placement_id']);$source=get_post($pid);if(!$source)return;
+        $post=clone $source;$post->post_status='publish';$post->post_title=$item['title'];$post->post_content=$item['landing']['description']??'';$post->post_excerpt='';
+        if($wp_query instanceof WP_Query){$wp_query->is_404=false;$wp_query->is_home=false;$wp_query->is_archive=false;$wp_query->is_singular=true;$wp_query->is_single=true;$wp_query->is_page=false;$wp_query->post=$post;$wp_query->posts=[$post];$wp_query->post_count=1;$wp_query->queried_object=$post;$wp_query->queried_object_id=$pid;}
+    }
+    static function builder_request(){return self::$native_request&&self::$requested&&isset($_GET['et_fb'])&&HPADS_Divi::editor_enabled()&&is_user_logged_in()&&current_user_can('edit_post',HPADS_Storage::post_id(self::$requested));}
+    static function preview(){
+        if(self::builder_request())return;
+        if(!self::$native_request||empty($_GET['preview']))return;
+        $pid=self::$requested?HPADS_Storage::post_id(self::$requested):0;
+        if(!$pid||!is_user_logged_in()||!current_user_can('edit_post',$pid))wp_die('Preview unavailable.','Hivertise',['response'=>403]);
+        $autosave=get_post($pid);
+        if(isset($_GET['preview_id'])||isset($_GET['preview_nonce'])){
+            $nonce=$_GET['preview_nonce']??'';
+            if(absint($_GET['preview_id']??0)!==$pid||!is_string($nonce)||!wp_verify_nonce($nonce,'post_preview_'.$pid))wp_die('Preview unavailable.','Hivertise',['response'=>403]);
+            $autosave=wp_get_post_autosave($pid,get_current_user_id())?:$autosave;
+        }
+        HPADS_Placements::preview_record(self::$requested,$autosave);
+    }
+}

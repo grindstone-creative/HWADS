@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "updater_protocol": 1,
+  "version": "0.6.9",
+  "files": {
+    "hwads_sync.py": "b538aa1e00a0a62833147fa3d676358bd35816508f4b28c9fcc0e0d6afc661eb",
+    "hwads_player.py": "e651b7e1916afaf1ca9f411fbb26bfe83154158b1bb8ba96d3fdb7abc6f44bd8",
+    "hwads_browser.py": "47832a6e8da87a3e765196b23deea32f8a4e1bf7b612243d03f3755a6740483a",
+    "hwads_launch.py": "36e8ec6d9ad856a25f079e8af44d09bb4830e5e316459e9c0626e0a3b51bd01c",
+    "hwads-control.py": "ae1e04f5e9fbe947a25b2af5971c199762738f79c178d2c252bd22c90f0a3e68",
+    "hwads_update.py": "e8a3852e9832f9d6810de67aebc4b9c26397dbfecfbebf5d95eadaba8daa6c46",
+    "browser/index.html": "d0cbea14f80c47f9e3509e547a7575ffb37314c0f24da0ef282cb2a4920f571b",
+    "browser/player.js": "5b015e38abada9a3c52536dce9e79ac652b75dcd2ac26f01c1575bc97a67b8eb",
+    "browser/player.css": "6f058c0e094266cda6b1af44887fe544d6993542614703f09655fcd8d45f81f0",
+    "browser/overlays.js": "880d2538fc7b11566b0dde34f30babea61aaad985808191efc81e5f5c3775de1",
+    "browser/overlays.css": "1e5b8936104519e4d85a8eaa70ce61574222530c83750e7fe5cfe3c4fa7f293f",
+    "browser/vendor/qrcodegen.js": "53a7ffe63877d211691729fdea5b38f69156e69f47f0bd9dc38cfbcc8a8afd92"
+  }
+}

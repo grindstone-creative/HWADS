@@ -34,6 +34,12 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(value['versions'],{'primary':4})
         self.assertIn('Authorization',api.call_args.args[1])
         self.assertFalse(media.call_args.args[0].has_header('Authorization'))
+    def test_signed_qr_url_survives_sync(self):
+        self.item['qr_url'] = 'https://example.test/?hwads_visit=qr&publication=4&grant=signature'
+        self.complete()
+        active = json.loads(self.client.active_path.read_text())
+        self.assertEqual(active['primary'][0]['qr_url'], self.item['qr_url'])
+
     def test_failed_second_download_never_activates_partial_update(self):
         self.complete();before=self.client.active_path.read_bytes()
         self.payload['primary']['version_id']=5

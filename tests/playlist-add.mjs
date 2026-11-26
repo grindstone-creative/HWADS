@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const source=fs.readFileSync(new URL('../plugin/hpads/assets/admin.js',import.meta.url),'utf8');
+const source=fs.readFileSync(new URL('../plugin/hivertise/assets/admin.js',import.meta.url),'utf8');
 new vm.Script(source);
 const handler=source.slice(source.indexOf("    addButton.addEventListener('click'"),source.indexOf("    form.addEventListener('input'"));
 let callback,focused=0,scrolled=0;

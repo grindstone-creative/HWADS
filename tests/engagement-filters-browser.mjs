@@ -1,0 +1,23 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';
+import {chromium} from '/Users/grindstone/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+try{const page=await browser.newPage({viewport:{width:390,height:1000},isMobile:true,hasTouch:true}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.abort());
+const css=fs.readFileSync(new URL('../plugin/hivertise/assets/engagement.css',import.meta.url),'utf8'),js=fs.readFileSync(new URL('../plugin/hivertise/assets/engagement.js',import.meta.url),'utf8');
+const html=fs.readFileSync('/tmp/hwads-engagement-live-fixture.html','utf8');
+const base='body{margin:12px;background:#f0f0f1;color:#1d2327;font:13px/1.5 sans-serif}.postbox,.widefat{background:white}.widefat{width:100%;border-collapse:collapse}input,select{min-height:32px;padding:5px;box-sizing:border-box}input[type=checkbox]{width:1px!important;appearance:none!important;flex:1}.button{padding:5px 10px}.nav-tab{display:inline-block;margin:4px;color:#2271b1}.screen-reader-text{position:absolute;width:1px;height:1px;overflow:hidden}';
+await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+base+css+'</style>'+html+'<script>'+js+'</script>');
+const form=page.locator('.hwads-engagement-filters'),field=name=>form.locator('[name="'+name+'"]'),rect=async selector=>page.locator(selector).boundingBox();
+assert.equal(await field('placement').inputValue(),'0');assert((await field('placement').locator('optgroup').count())>=2);
+assert((await field('placement').locator('option').allTextContents()).includes('Record 11 (#11)'));
+const venue=await rect('.hwads-filter-venue'),location=await rect('.hwads-filter-location'),playlist=await rect('.hwads-filter-playlist'),placement=await rect('.hwads-filter-placement'),preset=await rect('.hwads-filter-preset'),from=await field('from').boundingBox(),to=await field('to').boundingBox(),compare=await rect('.hwads-engagement-compare-toggle'),apply=await rect('.hwads-filter-apply');
+assert(Math.abs(venue.y-location.y)<1&&location.x>venue.x);assert(playlist.y>venue.y&&placement.y>playlist.y&&preset.y>placement.y);assert(Math.abs(playlist.width-(location.x+location.width-venue.x))<2);assert(Math.abs(placement.width-playlist.width)<2);assert(Math.abs(from.y-to.y)<1&&from.y>preset.y&&to.x>from.x);assert(compare.y>from.y&&apply.y>compare.y);
+let box=await field('compare').boundingBox();assert.equal(box.width,20);assert.equal(box.height,20);assert(['auto','checkbox'].includes(await field('compare').evaluate(n=>getComputedStyle(n).appearance)));
+await page.locator('.hwads-engagement-compare-toggle').click();assert(await field('compare').isChecked());assert(await page.locator('[data-comparison-controls]').isVisible());const cf=await field('compare_from').boundingBox(),ct=await field('compare_to').boundingBox();assert(Math.abs(cf.y-ct.y)<1&&ct.x>cf.x);
+await page.locator('.hwads-engagement-compare-toggle').click();assert(!await field('compare').isChecked());
+await field('placement').selectOption('12');await field('venue').selectOption('5');assert.equal(await field('placement').inputValue(),'0');assert.equal(await field('playlist').inputValue(),'0');assert(!await field('placement').locator('option[value="12"]').count());assert(await field('placement').locator('option[value="16"]').count());
+await field('placement').selectOption('16');await field('venue').selectOption('1');assert.equal(await field('placement').inputValue(),'0');await field('location').selectOption('2');assert(!await field('playlist').locator('option[value="202"]').count());assert(await field('placement').locator('option[value="15"]').count());
+await field('location').selectOption('0');await field('playlist').selectOption('202');assert.equal(await field('placement').locator('option[value="12"]').count(),1);assert.equal(await field('placement').locator('option[value="11"]').count(),0);
+await page.screenshot({path:'/private/tmp/hwads-engagement-filters-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+await page.setViewportSize({width:1280,height:1000});box=await field('compare').boundingBox();assert.equal(box.width,20);assert.equal(box.height,20);await page.screenshot({path:'/private/tmp/hwads-engagement-filters-desktop.png',fullPage:true});assert.deepEqual(errors,[]);
+console.log('PASS grouped/historical choices, parent resets, exact mobile tracks, comparison dates, square checkbox and desktop/mobile fit');
+}finally{await browser.close();}

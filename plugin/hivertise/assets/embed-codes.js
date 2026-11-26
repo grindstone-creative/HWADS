@@ -1,0 +1,11 @@
+(()=>{'use strict';
+document.addEventListener('input',event=>{if(!event.target.matches('.hwads-embed-partner,.hwads-embed-account'))return;const box=event.target.closest('.hwads-embed-codes'),section=event.target.closest('section');if(event.target.matches('.hwads-embed-account'))section.querySelector('.hwads-embed-partner').disabled=!!event.target.value;section.querySelectorAll('textarea,input[readonly]').forEach(x=>x.disabled=true);box.querySelector('.hwads-embed-code-status').textContent='Generate the partner code before copying it.';});
+document.addEventListener('click',async event=>{
+ const button=event.target.closest('.hwads-generate-embed');if(!button)return;
+ const box=button.closest('.hwads-embed-codes'),section=button.closest('section'),partner=section.querySelector('.hwads-embed-partner'),status=box.querySelector('.hwads-embed-code-status'),config=window.HWADSEmbedCodes;if(!config)return;
+ const account=section.querySelector('.hwads-embed-account')?.value||'';const value=account?'':partner.value.trim();if(value&&!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(value)){status.textContent='Use up to 64 lowercase letters, numbers, hyphens or underscores.';partner.focus();return;}
+ const accountField=section.querySelector('.hwads-embed-account');button.disabled=true;partner.disabled=true;if(accountField)accountField.disabled=true;status.textContent='Generating embed code…';
+ try{const response=await fetch(config.ajaxUrl,{method:'POST',credentials:'same-origin',body:new URLSearchParams({action:'hwads_embed_code',nonce:config.nonce,type:box.dataset.type,id:box.dataset.id,partner:value,partner_account:account})});const result=await response.json();if(!response.ok||!result.success)throw Error(result.data?.message||'Could not generate embed code.');section.querySelector('.hwads-embed-iframe').value=result.data.iframe;section.querySelector('.hwads-embed-shortcode').value=result.data.shortcode;section.querySelectorAll('textarea,input[readonly]').forEach(x=>x.disabled=false);status.textContent='Embed code ready. Activity will use '+(account?'the selected account':(value||'the general third-party category'))+'.';}
+ catch(error){status.textContent=error.message;}
+ finally{button.disabled=false;partner.disabled=!!account;if(accountField)accountField.disabled=false;}
+});})();

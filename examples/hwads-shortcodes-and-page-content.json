@@ -1,0 +1,79 @@
+{
+  "schema": "hwads-shortcode-reference-v1",
+  "artifact_type": "reference_and_page_starter_content",
+  "import_notice": "This is a JSON reference, not a Divi Library export or an HWADS Import / Export bundle. Copy starter content into WordPress pages; do not upload this file to those importers.",
+  "starter_pages": [
+    {
+      "title": "Default ad landing layout",
+      "content": "[hwads_ad_title heading=\"1\"]\n\n[hwads_ad_media]\n\n[hwads_ad_content]",
+      "configure": "After creating or importing this Page, select it in HWADS Settings → Default landing-page layout. Per-placement custom layouts retain their own content."
+    },
+    {
+      "title": "HWADS Box",
+      "content": "[hwads_device]",
+      "configure": "Publish this Page and select it as the public HWADS Box page in HWADS Settings."
+    }
+  ],
+  "shortcodes": [
+    {
+      "name": "hwads_ad_content",
+      "example": "[hwads_ad_content]",
+      "purpose": "Placement-specific landing text inside the shared layout.",
+      "attributes": {},
+      "context": "Rendered placement landing page; not a standalone ad selector."
+    },
+    {
+      "name": "hwads_ad_title",
+      "example": "[hwads_ad_title heading=\"1\"]",
+      "purpose": "Current placement title, respecting Show title.",
+      "attributes": {
+        "heading": "Optional integer 1–6 adds the corresponding heading element; omitted returns title text."
+      },
+      "context": "Rendered placement landing page."
+    },
+    {
+      "name": "hwads_ad_media",
+      "example": "[hwads_ad_media]",
+      "purpose": "Current placement image or video, respecting Show ad. Media is not automatically a link.",
+      "attributes": {},
+      "context": "Rendered placement landing page."
+    },
+    {
+      "name": "hwads_device",
+      "example": "[hwads_device]",
+      "purpose": "Public HWADS Box content preview with a login link. Not a live screen feed or private health report.",
+      "attributes": {},
+      "context": "Published WordPress Page selected as the public HWADS Box page. The generated device URL supplies hwads_device or device_id; the shortcode itself has no id attribute."
+    },
+    {
+      "name": "hwads_playlist",
+      "example": "[hwads_playlist id=\"2091\" source=\"client\" ratio=\"16/9\"]",
+      "purpose": "Published playlist embed. Example ID must be replaced with an accessible published playlist ID.",
+      "attributes": {
+        "id": "Required playlist record ID.",
+        "ratio": "Optional aspect ratio, default 16/9.",
+        "source": "Optional client or third_party. Omitted source is unclassified.",
+        "partner": "Optional partner identifier, third_party only; use the generator to normalize/validate it."
+      },
+      "context": "This HWADS-enabled WordPress installation, not an arbitrary external site."
+    },
+    {
+      "name": "hwads_placement",
+      "example": "[hwads_placement id=\"2100\" source=\"third_party\" partner=\"example-partner\"]",
+      "purpose": "Published placement embed. Example ID must be replaced with a published placement ID.",
+      "attributes": {
+        "id": "Required placement record ID.",
+        "ratio": "Optional aspect ratio, default 16/9.",
+        "source": "Optional client or third_party.",
+        "partner": "Optional partner identifier, third_party only."
+      },
+      "context": "This HWADS-enabled WordPress installation, not an arbitrary external site."
+    }
+  ],
+  "notes": [
+    "These are all six shortcodes registered by current HWADS plugin source. Other active plugins may register additional shortcodes.",
+    "The shared layout is separate from per-placement text and from published playlist snapshots.",
+    "To test placement-specific content, use a real published landing URL; previewing the base Page alone has no selected placement.",
+    "Use the generated iframe on external websites. Shortcodes require the HWADS handler in the site where they execute."
+  ]
+}

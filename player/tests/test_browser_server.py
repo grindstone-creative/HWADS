@@ -1,4 +1,6 @@
 import json
+import io
+from unittest.mock import Mock
 from pathlib import Path
 import sys
 import tempfile
@@ -7,7 +9,7 @@ import unittest
 import urllib.request
 import urllib.error
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from hwads_browser import LocalServer
+from hwads_browser import LocalServer, Handler
 from hwads_sync import Sync,atomic_json
 
 class BrowserServerTests(unittest.TestCase):
@@ -53,6 +55,30 @@ class BrowserServerTests(unittest.TestCase):
         req=urllib.request.Request(self.url+'status',data=json.dumps({'state':'playing','placement_id':2,'version_id':3,'media_files':['a.mp4']}).encode(),headers={'Origin':self.base,'Content-Type':'application/json'})
         with urllib.request.urlopen(req):pass
         data=json.loads((self.root/'config/player-state.json').read_text());self.assertEqual(data['engine'],'browser');self.assertEqual(data['media_files'],['a.mp4'])
+    def test_disconnected_status_reply_preserves_state_and_server(self):
+        for error in (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            for stage in ('headers','body'):
+                with self.subTest(error=error.__name__,stage=stage):
+                    handler=object.__new__(Handler)
+                    handler.server=self.server
+                    handler.route=lambda:'status'
+                    body=json.dumps({'state':'playing','placement_id':2,'version_id':3}).encode()
+                    handler.headers={'Origin':self.base,'Content-Length':str(len(body))}
+                    handler.rfile=io.BytesIO(body)
+                    handler.send_response=Mock();handler.send_header=Mock()
+                    handler.end_headers=Mock(side_effect=error() if stage=='headers' else None)
+                    handler.wfile=Mock();handler.wfile.write.side_effect=error()
+                    handler.do_POST()
+                    self.assertTrue(handler.close_connection)
+                    saved=json.loads((self.root/'config/player-state.json').read_text())
+                    self.assertEqual(saved['state'],'playing');self.assertEqual(saved['placement_id'],2)
+        with urllib.request.urlopen(self.url+'playlist') as response:
+            self.assertEqual(response.status,200)
+    def test_reply_does_not_suppress_unrelated_errors(self):
+        handler=object.__new__(Handler)
+        handler.send_response=Mock(side_effect=OSError('unexpected error'))
+        with self.assertRaises(OSError):handler.send(b'{}')
+
     def test_purge_keeps_active_previous_playback_placeholders_and_young_files(self):
         import os,time
         for name in ['old.jpg','previous.jpg','playing.jpg','young.jpg']:(self.root/'media'/name).write_bytes(b'old')

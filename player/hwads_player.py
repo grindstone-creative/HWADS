@@ -55,7 +55,11 @@ def items(root, include_fallback=False):
                 return local
             primary = sorted([x for x in data['primary'] if active(x) and media_path(root, x).is_file()], key=lambda x: x.get('order', 999999))
             house = sorted([x for x in data['house'] if active(x) and media_path(root, x).is_file()], key=lambda x: x.get('order', 999999))
-            rows = primary + house if primary and data.get('house_in_rotation') else primary or house
+            secondary = sorted([x for x in data.get('secondary', []) if active(x) and media_path(root, x).is_file()], key=lambda x: x.get('order', 999999))
+            ads = primary or secondary
+            if data.get('secondary_mode') == 'interleave' and primary and secondary:
+                ads = [row for i in range(max(len(primary), len(secondary))) for group in (primary, secondary) for row in group[i:i+1]]
+            rows = ads + house if ads and data.get('house_in_rotation') else ads or house
             if rows:
                 return rows
         rows = [x for x in rows if active(x) and media_path(root, x).is_file()]
@@ -66,7 +70,13 @@ def items(root, include_fallback=False):
     return placeholders(root)
 
 def placeholders(root):
-    return [{'file': str(p.resolve()), 'type': 'image', 'duration': 7, 'placeholder': True} for p in sorted((root / 'placeholders').glob('*')) if p.suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp') and p.is_file()]
+    paths=[p for p in sorted((root/'placeholders').glob('*')) if p.suffix.lower() in ('.jpg','.jpeg','.png','.webp') and p.name!='00-hwads-startup.png' and p.is_file() and not p.is_symlink()]
+    logo=root/'placeholders/00-hwads-branding.png'
+    try:source=json.loads((root/'config/branding.json').read_text()).get('source')
+    except (OSError,ValueError):source=None
+    if logo in paths and source in ('device','location','company','parent'):paths=[logo]
+    elif len(paths)>1 and logo in paths:paths.remove(logo)
+    return [{'file':str(p.resolve()),'type':'image','duration':7,'placeholder':True} for p in paths]
 
 def media_path(root, item):
     if item.get('placeholder'):
@@ -178,7 +188,9 @@ def main():
             ipc = str(Path(tmp) / 'ipc.sock')
             process, client = None, None
             try:
-                process = subprocess.Popen(['mpv', '--no-config', '--keep-open=no', '--idle=yes', '--force-window=immediate', '--fullscreen', '--no-border', '--no-osc', '--no-osd-bar', '--cursor-autohide=always', '--image-display-duration=inf', '--really-quiet', '--input-ipc-server=' + ipc], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                from hwads_launch import display_config
+                screen=display_config(root).get('customer',{});display_args=['--x11-name=hwads-player','--screen='+str(screen['screen_index']),'--fs-screen='+str(screen['screen_index'])] if type(screen.get('screen_index')) is int else []
+                process = subprocess.Popen(['mpv']+display_args+[ '--no-config', '--keep-open=no', '--idle=yes', '--force-window=immediate', '--fullscreen', '--no-border', '--no-osc', '--no-osd-bar', '--cursor-autohide=always', '--image-display-duration=inf', '--really-quiet', '--input-ipc-server=' + ipc], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 for _ in range(100):
                     if STOP or process.poll() is not None:
                         return 1
@@ -194,7 +206,7 @@ def main():
                     raise RuntimeError('mpv IPC did not start')
                 client.setblocking(False)
                 # Observation subscriptions do not alter media selection or advancement.
-                for oid, prop in enumerate(('time-pos', 'pause', 'paused-for-cache'), 1):
+                for oid, prop in enumerate(('time-pos', 'pause', 'paused-for-cache', 'duration'), 1):
                     client.sendall((json.dumps({'command':['observe_property', oid, prop]})+'\n').encode())
                 cursor, buffer = 0, b''
                 while not STOP and not disabled.exists() and process.poll() is None:
@@ -218,6 +230,7 @@ def main():
                     outcome, position, paused, cached = 'interrupted', None, False, False
                     observed_at = time.monotonic()
                     current_play = None
+                    media_duration_ms = 0
                     # Image timer starts after file-loaded; videos run to end-file.
                     loaded_at, requested_at = None, time.monotonic()
                     duration = float(item.get('duration') or 7)
@@ -257,10 +270,14 @@ def main():
                                     name, value = event.get('name'), event.get('data')
                                     if name == 'pause': paused = bool(value)
                                     if name == 'paused-for-cache': cached = bool(value)
+                                    if name == 'duration' and isinstance(value,(int,float)) and math.isfinite(value) and value>0:
+                                        media_duration_ms=min(86400000,round(value*1000))
+                                        if current_play:current_play.row['duration_ms']=media_duration_ms
                                     if name == 'time-pos' and isinstance(value, (int, float)):
                                         tick = time.monotonic()
                                         if position is not None and value > position[0] and not paused and not cached:
                                             if current_play is None: current_play = Play(recorder, item, 'mpv')
+                                            current_play.row['duration_ms']=media_duration_ms
                                             current_play.add(min(value-position[0], max(0, tick-position[1])))
                                         position = (value, tick)
                                 if event.get('event') == 'end-file' and started:

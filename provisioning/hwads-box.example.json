@@ -1,0 +1,10 @@
+{
+  "user": "hwads",
+  "hostname": "",
+  "site_url": "https://YOUR-HWADS-SITE.example",
+  "device_id": 1,
+  "device_key": "REPLACE_WITH_THIS_BOX_UNIQUE_DEVICE_KEY",
+  "customer": "auto",
+  "install_packages": true,
+  "reboot_after_setup": true
+}

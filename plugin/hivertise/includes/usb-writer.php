@@ -1,0 +1,113 @@
+<?php
+if (!defined('ABSPATH')) { exit; }
+
+final class HPADS_USB_Writer {
+    static function is_writer($device) {
+        return ($device['data']['type'] ?? '') === 'usb_writer';
+    }
+
+    static function requested($input, $device) {
+        return self::is_writer($device) || ($input['type'] ?? '') === 'usb_writer';
+    }
+
+    static function can_manage_scope($device) {
+        if (HPADS_Workflow::global_admin()) { return true; }
+        if (!empty($device['data']['usb_all_locations'])) { return false; }
+        foreach ($device['data']['usb_locations'] ?? [] as $id) {
+            $location = HPADS_Core::get($id, 'location');
+            if ($location && !HPADS_Core::can($location, true)) { return false; }
+        }
+        return true;
+    }
+
+    static function fields($data) {
+        echo '<div class="hpads-usb-writer-fields">';
+        $choices = [];
+        foreach (HPADS_Core::all('location') as $location) {
+            if (!HPADS_Core::can($location, true)) { continue; }
+            $venue = HPADS_Core::get($location['parent_id'],'company');
+            $choices[(int)$location['id']] = ($venue['title'] ?? 'Venue').' / '.$location['title'];
+        }
+        HPADS_Admin::multi('Authorized USB locations','usb_locations',$choices,$data['usb_locations'] ?? []);
+        if (HPADS_Workflow::global_admin()) {
+            HPADS_Admin::check('Authorize all locations, including future locations','usb_all_locations',$data['usb_all_locations'] ?? false);
+        }
+        echo '<p class="description">The writer can choose among its authorized locations. Changing its home location does not change its authorization. An empty list grants no access.</p></div>';
+    }
+
+    static function prepare($input, $existing, $parent) {
+        if ($existing && (!self::is_writer($existing) || ($input['type'] ?? '') !== 'usb_writer')) {
+            return HPADS_Core::error('Create a separate Devices record to change between playback and USB writing.');
+        }
+        if (!HPADS_Admin::can_add('device') || ($existing && !self::can_manage_scope($existing)) ||
+            !HPADS_Core::can(HPADS_Core::get($parent,'location'), true)) {
+            return HPADS_Core::error('Choose a home location you can manage.',403);
+        }
+        $all = !empty($input['usb_all_locations']);
+        if ($all && !HPADS_Workflow::global_admin()) {
+            return HPADS_Core::error('Only a global administrator can authorize all locations.',403);
+        }
+        $locations = $input['usb_locations'] ?? [];
+        if (!is_array($locations)) { return HPADS_Core::error('Choose valid USB locations.'); }
+        $ids = [];
+        foreach ($locations as $id) {
+            if (!is_scalar($id) || !ctype_digit((string)$id) || (int)$id<1 ||
+                !HPADS_Core::can(HPADS_Core::get((int)$id,'location'),true)) {
+                return HPADS_Core::error('An authorized location is outside your management scope.',403);
+            }
+            $ids[(int)$id] = (int)$id;
+        }
+        $data = $existing['data'] ?? [];
+        $data['enabled'] = !empty($input['enabled']);
+        $data['type'] = 'usb_writer';
+        $data['usb_all_locations'] = $all;
+        $data['usb_locations'] = array_values($ids);
+        return $data;
+    }
+
+    static function routes() {
+        register_rest_route('hpads/v1','/usb-writers/(?P<id>\d+)/locations',[
+            'methods'=>'GET',
+            'permission_callback'=>[self::class,'authenticate'],
+            'callback'=>[self::class,'locations'],
+        ]);
+    }
+
+    static function authenticate($request) {
+        $id=absint($request->get_url_params()['id'] ?? 0);
+        $device=HPADS_API::authenticate_device($request,$id);
+        if (is_wp_error($device)) { return $device; }
+        if (!self::is_writer($device) ||
+            (HPADS_Storage::active() && get_post_status(HPADS_Storage::post_id($id))==='trash')) {
+            return HPADS_Core::error('USB Writer credentials required.',403);
+        }
+        $request->set_param('_hpads_usb_writer',$device);
+        return true;
+    }
+
+    static function locations($request) {
+        $device=$request->get_param('_hpads_usb_writer');
+        $response=new WP_REST_Response(['schema'=>1,'writer_id'=>(int)$device['id'],
+            'home_location_id'=>(int)$device['parent_id'],'locations'=>self::authorized_locations($device)]);
+        $response->header('Cache-Control','private, no-store');
+        return $response;
+    }
+
+    static function authorized_locations($device) {
+        $ids=!empty($device['data']['usb_all_locations']) ? HPADS_Core::entity_ids('location') : ($device['data']['usb_locations'] ?? []);
+        $locations=[];
+        foreach ($ids as $id) {
+            $location=HPADS_Core::get((int)$id,'location');
+            $venue=$location ? HPADS_Core::get($location['parent_id'],'company') : null;
+            if (!$venue || (array_key_exists('active',$venue['data']) && !$venue['data']['active'])) { continue; }
+            if (HPADS_Storage::active() && (get_post_status(HPADS_Storage::post_id($location['id']))==='trash' ||
+                get_post_status(HPADS_Storage::post_id($venue['id']))==='trash')) { continue; }
+            $locations[]=['id'=>(int)$location['id'],'name'=>$location['title'],
+                'venue_id'=>(int)$venue['id'],'venue_name'=>$venue['title']];
+        }
+        usort($locations,function($a,$b) {
+            return strcasecmp($a['venue_name'],$b['venue_name']) ?: strcasecmp($a['name'],$b['name']);
+        });
+        return $locations;
+    }
+}

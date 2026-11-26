@@ -1,4 +1,18 @@
-> **HWADS Box 0.5.4 / plugin 0.15.9:** supports acknowledged pending-analytics checkpoint purge. Update the plugin and Box runtime to use purge; older runtimes ignore that command. No updater protocol, runtime filenames or dependency changes. Playback and reported history are preserved. Snapshot purges can discard unreported metrics; active plays can enqueue fresh checkpoints.
+> **Hivertise Box 0.6.6:** client-facing hardware wording updated. Secondary playback behavior is unchanged from 0.6.5. Physical testing remains required; this package is not installed automatically.
+
+> **Hivertise Box 0.6.7:** handles disconnected local status/event replies without noisy request tracebacks. Saved status, accepted analytics and playlist selection are not retried. This does not diagnose a blank display.
+
+> **Hivertise Box 0.6.5 / Hivertise 0.0.7:** optional Secondary playlist sync and offline playback. Select Primary, Secondary and House on the location editor; choose Secondary fallback or interleave. Weighted mix remains authoritative. Physical device verification is still required; building this package does not install it.
+
+> **Hivertise Box 0.6.3 / plugin 0.15.23:** explicit signed next-startup installs and verified stable-updater refresh. Existing Wayland Boxes need the two SSH commands in UPDATE-0.15.23.md after installing runtime 0.6.3 through Install Now. No desktop migration is needed again.
+
+> **Hivertise Box 0.6.2 / plugin 0.15.22:** returns to the native Wayland desktop, retains automatic playback and independent branding, adds staff-only startup modes and Box-level overrides. Existing X11 trial Boxes need the SSH migration in WAYLAND-MIGRATION.md inside the installer bundle; a runtime ZIP cannot change the login session. Hardware/Connect verification follows installation.
+
+> **Hivertise Box 0.6.1 / plugin 0.15.21:** independent startup and desktop logos, concurrent playback-status write fix, and corrected nonfatal desktop background setup. Existing Boxes need the refreshed setup bundle over SSH to change the boot-logo service and dedicated session. See UPDATE-0.15.21.md for the rollout steps.
+
+> **Hivertise Box 0.6.0 / plugin 0.15.17:** adds cached location/venue branding and versioned QR URLs through the Box API. The separate `hwads-box-installer-0.6.0.zip` performs one-time branded startup, customer/operator session setup and stable-updater refresh. Supported bootstraps pre-download signed updates, then install at the selected time or next Box startup using verified cached files. See `BOX-INSTALLER.md` in the setup bundle. Ordinary runtime updates do not change firmware/desktop setup; older bootstrap behavior is preserved. Video-lag investigation is deferred. Earlier version-specific notes below are historical.
+
+> **Hivertise Box 0.5.4 / plugin 0.15.9:** supports acknowledged pending-analytics checkpoint purge. Update the plugin and Box runtime to use purge; older runtimes ignore that command. No updater protocol, runtime filenames or dependency changes. Playback and reported history are preserved. Snapshot purges can discard unreported metrics; active plays can enqueue fresh checkpoints.
 
 > **Pi 0.5.3** reports RAM, CPU usage/load/cores, CPU temperature and uptime with the existing heartbeat. Pair with HWADS 0.14.4. No new dependencies or updater protocol changes. Missing Linux probes remain unknown.
 

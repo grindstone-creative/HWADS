@@ -1,6 +1,6 @@
 import fs from 'node:fs';import assert from 'node:assert/strict';
 import {chromium} from '/Users/grindstone/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
-const source=fs.readFileSync(new URL('../plugin/hpads/assets/workspace.js',import.meta.url),'utf8');
+const source=fs.readFileSync(new URL('../plugin/hivertise/assets/workspace.js',import.meta.url),'utf8');
 const helper=source.slice(source.indexOf('function field('),source.indexOf('function sourceField('));
 const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
 try{const page=await browser.newPage();await page.setContent('<form id="form"><div id="panel"></div><button>Save</button></form>');

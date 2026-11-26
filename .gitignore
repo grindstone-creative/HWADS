@@ -17,3 +17,12 @@ tests/*.png
 # Build packages are reproducible; retain existing tracked archives only.
 dist/*.zip
 dist/hwads-pi/
+
+# Current explicitly reviewed installable releases.
+!dist/hivertise-0.0.15.zip
+!dist/hivertise-box-0.6.7.zip
+!dist/hivertise-theme-1.0.0.zip
+!dist/site-identity-1.0.0.zip
+
+# Nested generated local test images
+tests/**/*.png

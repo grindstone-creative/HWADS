@@ -1,0 +1,22 @@
+Translation notice investigation — 2026-11-23
+
+The supplied November 21 log identifies the text domain as hwads-base (not 40base).
+The first notice occurs during plugins_loaded, before the theme-ready trace.
+The bundled theme registers its setup on after_setup_theme, and its first translated
+menu label is inside that callback. Its stylesheet version lookup occurs later on
+wp_enqueue_scripts. The supplied log has no caller stack for the notice, so it does
+not identify which earlier plugin/theme-metadata lookup triggered translation.
+Do not change lifecycle hooks or suppress notices without that stack.
+
+If the fresh installation still produces this notice, the included temporary
+hivertise-translation-trace.php can identify the caller:
+1. In cPanel File Manager, open the affected WordPress directory, then wp-content.
+2. Create mu-plugins if absent, then upload the PHP file directly into mu-plugins.
+3. Reproduce the affected page once with WordPress debug logging enabled.
+4. Find [Hivertise translation caller] in wp-content/debug.log.
+5. Remove the temporary PHP file after capturing the stack.
+
+The tracer omits arguments, URLs, credentials and user data. It does not suppress
+notices or change translation behavior. It logs at most once per request. This
+helper has not been installed on the user's site. Keep live WooCommerce checkout
+and payments last, after editor/playback/attribution testing.

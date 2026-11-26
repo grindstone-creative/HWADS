@@ -18,13 +18,13 @@ echo 'EMBEDS: '.($checks-$embed_start)." checks passed; TOTAL: $checks checks pa
 wp_set_current_user(1);
 $_SERVER['REQUEST_METHOD']='GET';$_GET=['page'=>'hpads-dashboard'];$_REQUEST=$_GET;
 delete_user_meta(1,'hwads_dashboard_view');ob_start();HPADS_Admin::dashboard();$dashboard=ob_get_clean();
-ok(strpos($dashboard,'aria-label="HWADS overview"')!==false && strpos($dashboard,'<h2>Venues</h2>')!==false && strpos($dashboard,'name="hwads_dashboard_view"')===false,'main dashboard shows scoped overview and venues without legacy list selector');
+ok(strpos($dashboard,'data-dashboard-layout="approvals-first"')!==false && strpos($dashboard,'<table')===false && strpos($dashboard,'name="hwads_dashboard_view"')===false,'main dashboard shows approval summaries without record lists or legacy selector');
 update_user_meta(1,'hwads_dashboard_view','device');ob_start();HPADS_Admin::dashboard();$dashboard=ob_get_clean();
-ok(strpos($dashboard,'<h2>Venues</h2>')!==false && strpos($dashboard,'Device type')===false,'obsolete saved list preference cannot replace current dashboard');delete_user_meta(1,'hwads_dashboard_view');
+ok(strpos($dashboard,'data-dashboard-layout="approvals-first"')!==false && strpos($dashboard,'Device type')===false,'obsolete saved list preference cannot replace current dashboard');delete_user_meta(1,'hwads_dashboard_view');
 $outside=HPADS_Core::put('company','Unassigned dashboard venue',0,['active'=>true]);$scope_location=HPADS_Core::get($playlist['parent_id'],'location');$scope_venue=HPADS_Core::get($scope_location['parent_id'],'company');
 $dashboard_user=wp_create_user('dashboard_'.wp_generate_password(8,false,false),wp_generate_password(20));$dashboard_actor=new WP_User($dashboard_user);$dashboard_actor->set_role('hpads_venue_user');update_user_meta($dashboard_user,'hpads_companies',[$scope_venue['id']]);wp_set_current_user($dashboard_user);
 ob_start();HPADS_Admin::dashboard();$dashboard=ob_get_clean();
-ok(strpos($dashboard,esc_html($scope_venue['title']))!==false && strpos($dashboard,'Unassigned dashboard venue')===false,'dashboard venue list excludes unassigned venues');
+ok(strpos($dashboard,'data-dashboard-role="Venue User"')!==false && strpos($dashboard,'Unassigned dashboard venue')===false && strpos($dashboard,'<table')===false,'dashboard summaries exclude unassigned venue records');
 wp_set_current_user(1);$_GET=[];$_POST=[];$_REQUEST=[];
 echo "DASHBOARD: 3 checks passed.\n";
 

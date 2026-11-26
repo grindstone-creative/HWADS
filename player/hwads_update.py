@@ -29,7 +29,7 @@ MAX_EXPANDED = 40 * 1024 * 1024
 RUNTIME = frozenset(('hwads_sync.py','hwads_player.py','hwads_browser.py','hwads_launch.py','hwads-control.py','hwads_update.py','browser/index.html','browser/player.js','browser/player.css','browser/overlays.js','browser/overlays.css','browser/vendor/qrcodegen.js'))
 EXTRAS = frozenset(('README.md','THIRD_PARTY.md','install.sh','device.example.json','update-manifest.json'))
 ENVIRONMENT = ('DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS','XAUTHORITY')
-TERMINAL = ('completed','failed','rolled_back')
+TERMINAL = ('completed','failed','rolled_back','cancelled')
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_): return None
 OPENER = urllib.request.build_opener(NoRedirect)
@@ -52,12 +52,16 @@ def atomic(path, data):
         if temp.exists(): temp.unlink()
 
 def canonical(command):
-    return '|'.join(str(command.get(k,'')) for k in ('type','id','release_id','version','sha256','bytes','url','expires_at'))
+    value='|'.join(str(command.get(k,'')) for k in ('type','id','release_id','version','sha256','bytes','url','expires_at'))
+    if 'not_before' in command or 'stage_policy' in command:value+='|staged-v1|'+str(command.get('not_before',''))+'|'+str(command.get('stage_policy',''))
+    return value
 
-def verify_command(command, config):
-    if command.get('type') not in ('install_player','rollback_player') or not re.fullmatch(r'[a-f0-9-]{36}',str(command.get('id',''))): raise ValueError('Invalid update command')
+def verify_command(command, config, cached=False):
+    if command.get('type') not in ('install_player','rollback_player','cancel_player') or not re.fullmatch(r'[a-f0-9-]{36}',str(command.get('id',''))): raise ValueError('Invalid update command')
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',str(command.get('release_id',''))) or not re.fullmatch(r'\d+\.\d+\.\d+',str(command.get('version',''))): raise ValueError('Invalid release identity')
-    if not isinstance(command.get('expires_at'),int) or not time.time() < command['expires_at'] <= time.time()+8*86400: raise ValueError('Update command expired or clock is incorrect')
+    if type(command.get('expires_at')) is not int or (not cached and not time.time() < command['expires_at'] <= time.time()+8*86400): raise ValueError('Update command expired or clock is incorrect')
+    if 'stage_policy' in command or 'not_before' in command:
+        if command.get('type')!='install_player' or command.get('stage_policy') not in ('scheduled_or_next_boot','next_boot') or type(command.get('not_before')) is not int or not 0<=command['not_before']<command['expires_at']:raise ValueError('Invalid scheduled update policy')
     key = hashlib.sha256(config['device_key'].encode()).hexdigest().encode()
     expected = hmac.new(key,canonical(command).encode(),hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected,str(command.get('signature',''))): raise ValueError('Update command authentication failed')
@@ -167,7 +171,15 @@ def stage(root, path, command):
                 with dest.open('rb') as handle:os.fsync(handle.fileno())
                 dest.chmod(0o700 if name.endswith('.py') else 0o600)
         wrapper(root,temp);atomic(temp/'release.json',dict(manifest,release_id=command['release_id'],sha256=command['sha256']))
-        os.replace(temp,target);return target
+        for directory in [temp]+[p for p in temp.rglob('*') if p.is_dir()]:
+            fd=os.open(directory,os.O_RDONLY)
+            try:os.fsync(fd)
+            finally:os.close(fd)
+        os.replace(temp,target)
+        fd=os.open(root/'releases',os.O_RDONLY)
+        try:os.fsync(fd)
+        finally:os.close(fd)
+        return target
     finally:
         if temp.exists():shutil.rmtree(temp)
 
@@ -192,26 +204,89 @@ def process_alive(pid):
     try:os.kill(pid,0);return True
     except OSError:return False
 
-def healthy(root, version, since, disabled, timeout=90):
+def healthy(root, version, since, disabled, timeout=90, allow_offline=False):
     deadline=time.monotonic()+timeout
     while time.monotonic()<deadline:
         sync=read(root/'config/sync-runtime.json');player=read(root/'config/player-state.json')
-        sync_ok=sync.get('version')==version and sync.get('started_at',0)>=since and sync.get('healthy_at',0)>=since and time.time()-sync.get('healthy_at',0)<35 and process_alive(sync.get('pid'))
+        stamp=max(sync.get('healthy_at',0),sync.get('local_healthy_at',0) if allow_offline else 0)
+        sync_ok=sync.get('version')==version and sync.get('started_at',0)>=since and stamp>=since and time.time()-stamp<(120 if allow_offline else 35) and process_alive(sync.get('pid'))
         player_ok=disabled or (root/'config/player.disabled').exists() or player.get('updated_at',0)>=since and player.get('state') in ('playing','idle')
         if sync_ok and player_ok:return True
         time.sleep(1)
     return False
 
-def apply(root, command):
-    root=Path(root).resolve();config=read(root/'config/device.json');verify_command(command,config)
+def boot_id():
+    try:return Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    except OSError:return 'unknown'
+
+def prepared_target(root, receipt):
+    command=receipt['command'];verify_command(command,read(root/'config/device.json'),cached=True)
+    when=receipt.get('downloaded_at')
+    if not isinstance(when,(int,float)) or not command['expires_at']-8*86400<=when<=command['expires_at']:raise ValueError('Invalid cached authorization time')
+    target=root/'releases'/command['release_id']
+    if target.is_symlink() or not target.is_dir():raise ValueError('Prepared release is unavailable')
+    manifest=validate_manifest(metadata(target))
+    if manifest.get('sha256')!=command['sha256'] or manifest.get('version')!=command['version']:raise ValueError('Prepared release identity changed')
+    for name,digest in manifest['files'].items():
+        file=target/name
+        if file.is_symlink() or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=digest:raise ValueError('Prepared release verification failed')
+    return target
+
+def prepare(root,command):
+    verify_command(command,read(root/'config/device.json'))
+    if command.get('stage_policy') not in ('scheduled_or_next_boot','next_boot'):raise ValueError('Command is not a scheduled download')
+    saved=read(root/'config/prepared-player-update.json')
+    previous_state=read(root/'config/player-update.json')
+    if previous_state.get('id')==command['id'] and previous_state.get('status') in TERMINAL:return None
+    if saved.get('command',{}).get('id')==command['id']:
+        prepared_target(root,saved);return saved
+    if saved and saved.get('command',{}).get('id')!=command['id']:(root/'config/prepared-player-update.json').unlink(missing_ok=True)
+    current=metadata(release_target(root))
+    if tuple(map(int,command['version'].split('.'))) <= tuple(map(int,current.get('version','0.0.0').split('.'))):raise ValueError('Prepared update must be newer')
+    archive=None
+    try:
+        state(root,id=command['id'],status='downloading',version=command['version'],release_id=command['release_id'],message='Downloading for next startup' if command.get('stage_policy')=='next_boot' else 'Downloading ahead of scheduled installation')
+        archive=download(root,command);target=stage(root,archive,command)
+        receipt={'command':command,'downloaded_at':time.time(),'boot_id':boot_id()};atomic(root/'config/prepared-player-update.json',receipt)
+        state(root,status='staged',message='Downloaded and verified; installs at next startup' if command.get('stage_policy')=='next_boot' else 'Downloaded and verified; installs at the scheduled time or next startup')
+        return receipt
+    finally:
+        if archive and archive.exists():archive.unlink()
+
+def desktop_ready(root):
+    if (root/'config/player.disabled').exists():return True
+    current=boot_id();session=read(root/'config/desktop-session.json')
+    return current!='unknown' and session.get('boot_id')==current
+
+def prepared_ready(receipt,now=None,current_boot=None):
+    command=receipt.get('command',{});saved_boot=receipt.get('boot_id','unknown');current_boot=boot_id() if current_boot is None else current_boot
+    changed=saved_boot!='unknown' and current_boot!='unknown' and saved_boot!=current_boot
+    if command.get('stage_policy')=='next_boot':return changed
+    return (time.time() if now is None else now)>=command.get('not_before',float('inf')) or changed
+
+def cancel_prepared(root,command):
+    verify_command(command,read(root/'config/device.json'))
+    if command.get('type')!='cancel_player':raise ValueError('Not a cancellation')
+    previous_state=read(root/'config/player-update.json')
+    if previous_state.get('id')==command['id'] and previous_state.get('status') in ('completed','rolled_back'):return
+    path=root/'config/prepared-player-update.json';saved=read(path)
+    if saved.get('command',{}).get('id')==command['id']:path.unlink(missing_ok=True)
+    state(root,id=command['id'],status='cancelled',message='Downloaded update cancelled before installation')
+
+def apply(root, command, prepared=False):
+    root=Path(root).resolve();config=read(root/'config/device.json');verify_command(command,config,cached=prepared)
     old_state=read(root/'config/player-update.json')
     if old_state.get('id')==command['id'] and old_state.get('status') in TERMINAL:return
     previous=release_target(root);current=metadata(previous);archive=None
     try:
-        state(root,id=command['id'],status='downloading' if command['type']=='install_player' else 'validating',message='',version=command['version'],release_id=command['release_id'])
+        state(root,id=command['id'],status='downloading' if command['type']=='install_player' and not prepared else 'validating',message='',version=command['version'],release_id=command['release_id'])
         if command['type']=='install_player':
             if tuple(map(int,command['version'].split('.')))<=tuple(map(int,current.get('version','0.0.0').split('.'))):raise ValueError('Install requires a newer version; use Roll back for the previous release')
-            archive=download(root,command);state(root,status='validating');target=stage(root,archive,command)
+            if prepared:
+                receipt=read(root/'config/prepared-player-update.json')
+                if receipt.get('command')!=command or not prepared_ready(receipt):raise ValueError('Prepared update is not authorized to install yet')
+                target=prepared_target(root,receipt)
+            else:archive=download(root,command);state(root,status='validating');target=stage(root,archive,command)
         else:
             target=release_target(root,'previous-release');info=metadata(target)
             if info.get('updater_protocol')!=PROTOCOL or info.get('release_id')!=command['release_id'] or info.get('version')!=command['version']:raise ValueError('Previous release no longer matches rollback request')
@@ -222,7 +297,7 @@ def apply(root, command):
         stop_player(root);swap(root,'previous-release',previous);swap(root,'scripts',target)
         started=time.time();state(root,status='awaiting_health');service('restart','hwads-sync');
         if not disabled:start_player(root)
-        if not healthy(root,command['version'],started,disabled):raise RuntimeError('New release did not report healthy startup')
+        if not healthy(root,command['version'],started,disabled,allow_offline=prepared):raise RuntimeError('New release did not report healthy startup')
         atomic(root/'config/update-journal.json',dict(journal,phase='confirmed'))
         state(root,status='completed',message=('Rolled back and startup confirmed' if command['type']=='rollback_player' else 'Installed and startup confirmed'),installed_version=command['version'],previous_version=current.get('version',''),previous_release_id=current.get('release_id',''))
     except Exception as error:
@@ -239,6 +314,7 @@ def apply(root, command):
         logging.warning('Player update failed: %s',type(error).__name__)
     finally:
         if archive and archive.exists():archive.unlink()
+        if prepared and read(root/'config/prepared-player-update.json').get('command',{}).get('id')==command['id']:(root/'config/prepared-player-update.json').unlink(missing_ok=True)
 
 def recover(root):
     journal=read(root/'config/update-journal.json')
@@ -271,9 +347,28 @@ def bootstrap(root, source):
     (root/'config/device.json').chmod(0o600)
     state(root,status='idle',message='Updater installed; playback remains disabled',installed_version=manifest['version'])
 
+def refresh_bootstrap(root):
+    root=Path(root).expanduser().resolve();source=release_target(root)
+    if source.parent!=(root/'releases').resolve():raise ValueError('Use the verified installed release')
+    manifest=validate_manifest(metadata(source));path=source/'hwads_update.py'
+    raw=path.read_bytes()
+    if path.is_symlink() or hashlib.sha256(raw).hexdigest()!=manifest['files']['hwads_update.py']:raise ValueError('Installed updater checksum failed')
+    destination=root/'bootstrap/hwads_update.py';destination.parent.mkdir(exist_ok=True)
+    fd,name=tempfile.mkstemp(dir=destination.parent,prefix='.updater-refresh-')
+    try:
+        with os.fdopen(fd,'wb') as handle:
+            handle.write(raw);handle.flush();os.fsync(handle.fileno())
+        os.chmod(name,0o700);os.replace(name,destination)
+        directory=os.open(destination.parent,os.O_RDONLY)
+        try:os.fsync(directory)
+        finally:os.close(directory)
+    finally:Path(name).unlink(missing_ok=True)
+    print('Stable updater refreshed. Restart hwads-updater.service to activate next-startup installation support.')
+
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('command',choices=('daemon','bootstrap'));parser.add_argument('--root',default='~/hpads');parser.add_argument('--source');args=parser.parse_args();root=Path(args.root).expanduser().resolve()
+    parser=argparse.ArgumentParser();parser.add_argument('command',choices=('daemon','bootstrap','refresh-bootstrap'));parser.add_argument('--root',default='~/hpads');parser.add_argument('--source');args=parser.parse_args();root=Path(args.root).expanduser().resolve()
     if args.command=='bootstrap':bootstrap(root,args.source);return
+    if args.command=='refresh-bootstrap':refresh_bootstrap(root);return
     (root/'logs').mkdir(parents=True,exist_ok=True);logging.basicConfig(level=logging.INFO,handlers=[RotatingFileHandler(root/'logs/updater.log',maxBytes=1024*1024,backupCount=2)])
     with (root/'.update.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -282,13 +377,20 @@ def main():
         last_runtime=0
         while True:
             if time.monotonic()-last_runtime>10:
-                atomic(root/'config/updater-runtime.json',{'pid':os.getpid(),'protocol':PROTOCOL,'updated_at':time.time()});last_runtime=time.monotonic()
+                atomic(root/'config/updater-runtime.json',{'pid':os.getpid(),'protocol':PROTOCOL,'features':['staged_updates_v1','startup_updates_v1'],'updated_at':time.time()});last_runtime=time.monotonic()
             pending=root/'config/pending-player-update.json'
             if pending.exists():
                 command=read(pending)
-                try:apply(root,command)
-                except Exception as error:logging.warning('Rejected update request: %s',type(error).__name__)
+                try:
+                    if command.get('type')=='cancel_player':cancel_prepared(root,command)
+                    elif command.get('stage_policy') in ('scheduled_or_next_boot','next_boot'):prepare(root,command)
+                    else:apply(root,command)
+                except Exception as error:state(root,id=command.get('id',''),status='failed',message='Update preparation failed: '+type(error).__name__);logging.warning('Rejected update request: %s',type(error).__name__)
                 # Do not remove a newer request written while this one was running.
                 if read(pending).get('id')==command.get('id'):pending.unlink(missing_ok=True)
+            receipt=read(root/'config/prepared-player-update.json')
+            if receipt and prepared_ready(receipt) and desktop_ready(root):
+                try:apply(root,receipt['command'],prepared=True)
+                except Exception as error:state(root,status='failed',message='Prepared update needs attention: '+type(error).__name__);(root/'config/prepared-player-update.json').unlink(missing_ok=True)
             time.sleep(1)
 if __name__=='__main__':main()

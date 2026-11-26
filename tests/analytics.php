@@ -47,5 +47,5 @@ $denied=rest_do_request($api);check_analytics($denied->get_status()===401,'devic
 $api->set_header('Authorization','Bearer '.$testkey);$accepted=rest_do_request($api);check_analytics($accepted->get_status()===200,'device event route accepts authenticated health-only upload');
 check_analytics(get_option('hwads_analytics_health_'.$did)['pending']===0,'queue health is available to reporting');
 require_once ABSPATH.'wp-admin/includes/template.php';
-$_GET=['record'=>'placement:'.$p['id'],'from'=>'2026-01-01','to'=>'2026-12-31'];ob_start();HPADS_Analytics::page();$html=ob_get_clean();check_analytics(strpos($html,'Screen-minutes')!==false && strpos($html,'Queue status')!==false,'native report renders totals, breakdown and health');
+$_GET=['record'=>'placement:'.$p['id'],'from'=>'2026-01-01','to'=>'2026-12-31'];ob_start();HPADS_Analytics::page();$html=ob_get_clean();check_analytics(strpos($html,'Screen-minutes')!==false && strpos($html,'Engagement by placement')!==false,'native report renders dashboard totals and placement drilldowns');
 echo "ANALYTICS FINAL: $checks checks passed\n";

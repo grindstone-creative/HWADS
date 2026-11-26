@@ -44,15 +44,20 @@ class Handler(BaseHTTPRequestHandler):
         # Require exact loopback Host + random path. No CORS, external listener or config route.
         return self.headers.get('Host') == '127.0.0.1:' + str(self.server.server_port)
     def send(self, data, content_type='application/json', status=200):
-        self.send_response(status)
-        self.send_header('Content-Type', content_type)
-        self.send_header('Content-Length', str(len(data)))
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Referrer-Policy', 'no-referrer')
-        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(status)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # The local client may navigate/restart after sending a status or event.
+            # Its work is already committed: do not retry it or take down playback.
+            self.close_connection = True
     def route(self):
         if not self.allowed():
             return None
@@ -175,6 +180,8 @@ def main():
         url='http://127.0.0.1:'+str(server.server_port)+'/'+server.token+'/'
         command=[executable,'--password-store=basic','--kiosk','--no-first-run','--no-default-browser-check','--disable-session-crashed-bubble','--autoplay-policy=no-user-gesture-required',
                  '--user-data-dir='+str(root/'config/chromium-profile'),url]
+        from hwads_launch import window_args
+        command[1:1]=window_args(root)
         child=None;restarts=0
         try:
             while not STOP.is_set() and not disabled.exists():

@@ -1,0 +1,15 @@
+{
+  "version": "0.0.15",
+  "base": "0.0.14.2",
+  "sha256": "10df9c796c51f569fcec4995f75cab6a704771d4c60d222fbe47036b6449d49e",
+  "bytes": 452713,
+  "files": 164,
+  "php_lint_files": 63,
+  "base_changes": [
+    "CHANGELOG.md",
+    "hpads.php"
+  ],
+  "source_matches_zip": true,
+  "local_wordpress_browser_tests": "passed",
+  "deployed": false
+}

@@ -1,12 +1,12 @@
 # Hivertise
 
-Current packaged source: **Hivertise 0.0.19**, **Hivertise Box 0.6.10**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.20**, **Hivertise Box 0.6.10**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [Hivertise 0.0.19](dist/hivertise-0.0.19.zip) — upload through Plugins. Shows role-specific team assignment controls, retaining standard password handling, Font Library support, automatic featured images and Quick Ad Editor.
+- [Hivertise 0.0.20](dist/hivertise-0.0.20.zip) — upload through Plugins. Fixes restored role/membership controls and new-account credential autofill hints, retaining all prior changes.
 - [Hivertise Box 0.6.10](dist/hivertise-box-0.6.10.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
 - [Hivertise theme 1.0.0](dist/hivertise-theme-1.0.0.zip) — upload through Appearance → Themes.
 - [Site Identity 1.0.0](dist/site-identity-1.0.0.zip) — optional admin-footer/login-logo plugin.
@@ -15,12 +15,12 @@ Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the 
 
 ## Source and validation
 
-- `plugin/hivertise/`: exact plugin source from the 0.0.19 package.
+- `plugin/hivertise/`: exact plugin source from the 0.0.20 package.
 - `player/`: packaged 0.6.10 runtime plus engineering tests.
 - `pending/box-after-0.6.7/`: historical reconciliation evidence; released 0.6.9 USB controls are preserved in 0.6.10.
 - `themes/` and `standalone-plugins/`: companion sources.
 - `tests/quick-ads/`: temporary local WordPress/Chrome regression fixtures.
-- [0.0.19 release and validation](docs/HIVERTISE-0.0.19.md).
+- [0.0.20 release and validation](docs/HIVERTISE-0.0.20.md).
 - [Repository snapshot and known limits](docs/REPOSITORY-SNAPSHOT-2026-11-25.md).
 - [Release and GitHub synchronization procedure](docs/RELEASE-WORKFLOW.md).
 

@@ -70,8 +70,9 @@ final class HPADS_Admin {
     }
     static function url($kind,$id=null) { if ($id===null && in_array($kind,['creative','templates'],true)) { return HPADS_Ad_Library::url($kind==='templates'?'templates':'all'); } if ($id!==null && HPADS_Storage::active() && in_array($kind,['company','location','device','advertiser','creative','templates','playlist'],true) && (!$id || HPADS_Core::can(HPADS_Core::get($id),true))) { return HPADS_Native_Editor::url($kind==='templates'?'hpads_template':($kind==='creative'?'hpads_placement':HPADS_Storage::type($kind)),$id); } $args=['page'=>'hpads-'.$kind]; if ($id!==null) { $args['edit']=$id; } return add_query_arg($args,admin_url('admin.php')); }
     static function fail($message) { wp_die(esc_html($message),'HWADS',['response'=>400,'back_link'=>true]); }
-    static function field($label,$name,$value='',$type='text',$hint='') {
-        echo '<p><label><strong>'.esc_html($label).'</strong><br><input class="regular-text" type="'.esc_attr($type).'" name="'.esc_attr($name).'" value="'.esc_attr($value).'"'.($type==='number'?' min="0"':'').'></label>';
+    static function field($label,$name,$value='',$type='text',$hint='',$attributes=[]) {
+        $extra='';foreach (['autocomplete','autocapitalize','spellcheck'] as $attribute) { if (isset($attributes[$attribute])) { $extra.=' '.esc_attr($attribute).'="'.esc_attr($attributes[$attribute]).'"'; } }
+        echo '<p><label><strong>'.esc_html($label).'</strong><br><input class="regular-text" type="'.esc_attr($type).'" name="'.esc_attr($name).'" value="'.esc_attr($value).'"'.($type==='number'?' min="0"':'').$extra.'></label>';
         if ($hint) { echo '<br><span class="description">'.esc_html($hint).'</span>'; } echo '</p>';
     }
     static function check($label,$name,$value) { echo '<p><label><input type="checkbox" name="'.esc_attr($name).'" value="1" '.checked((bool)$value,true,false).'> '.esc_html($label).'</label></p>'; }
@@ -89,7 +90,7 @@ final class HPADS_Admin {
         $out=[0=>'— None —']; foreach (HPADS_Core::all($kind) as $r) { if (!$filter || $filter($r)) { $out[$r['id']]=$r['title'].' (#'.$r['id'].')'; } } return $out;
     }
     static function begin($kind,$r=null,$action='record',$class='hpads-form') {
-        echo '<form method="post" action="'.esc_url(add_query_arg('action','hpads_save',admin_url('admin-post.php'))).'" enctype="multipart/form-data" class="'.esc_attr($class).'">';
+        echo '<form method="post" action="'.esc_url(add_query_arg('action','hpads_save',admin_url('admin-post.php'))).'" enctype="multipart/form-data" class="'.esc_attr($class).'"'.($action==='team_user'?' autocomplete="off"':'').'>';
         wp_nonce_field('hpads_save');
         foreach (['action'=>'hpads_save','operation'=>$action,'kind'=>$kind,'id'=>$r['id'] ?? 0,'revision'=>$r['revision'] ?? 0] as $k=>$v) { echo '<input type="hidden" name="'.esc_attr($k).'" value="'.esc_attr($v).'">'; }
     }

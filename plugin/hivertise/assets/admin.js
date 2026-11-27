@@ -16,17 +16,35 @@
         });
     });
     document.querySelectorAll('[data-hwads-team-scopes]').forEach(group => {
-        const role=group.closest('form')?.querySelector('[name="hpads_role"]');if(!role)return;
+        const form=group.closest('form'),role=form?.querySelector('[name="hpads_role"]');if(!role)return;
         const scopes=JSON.parse(group.dataset.hwadsTeamScopes),help=group.querySelector('[data-hwads-team-role-help]');
+        let renderedRole;
         function updateScopes(){
-            const allowed=scopes[role.value]||[];
+            renderedRole=role.value;const allowed=scopes[role.value]||[];
             group.querySelectorAll('[data-hwads-team-scope]').forEach(section=>{
                 const enabled=allowed.includes(section.dataset.hwadsTeamScope);section.hidden=!enabled;
                 section.querySelectorAll('input,select,textarea').forEach(input=>{input.disabled=!enabled;});
             });
-            help.textContent=role.value==='hpads_designer'?'Designers edit ads and submit revisions. Assign a venue, advertiser or individual location; they cannot manage playlists, approvals, devices or teams.':allowed.length===0?'This role has global access; no venue, advertiser or Designer location assignments are needed.':allowed.length===2?'Account Managers use the selected venue and advertiser memberships.':allowed[0]==='companies'?'Select the venue memberships for this role.':'Select the advertiser memberships for this role.';
+            help.textContent=!Object.prototype.hasOwnProperty.call(scopes,role.value)?'Select a valid team role.':role.value==='hpads_designer'?'Designers edit ads and submit revisions. Assign a venue, advertiser or individual location; they cannot manage playlists, approvals, devices or teams.':allowed.length===0?'This role has global access; no venue, advertiser or Designer location assignments are needed.':allowed.length===2?'Account Managers use the selected venue and advertiser memberships.':allowed[0]==='companies'?'Select the venue memberships for this role.':'Select the advertiser memberships for this role.';
         }
-        role.addEventListener('change',updateScopes);updateScopes();
+        role.addEventListener('change',updateScopes);role.addEventListener('input',updateScopes);
+        // Browser history/autofill can restore a select without a change event.
+        window.addEventListener('pageshow',()=>{updateScopes();requestAnimationFrame(updateScopes);});
+        window.addEventListener('focus',updateScopes);
+        form.addEventListener('input',()=>{if(role.value!==renderedRole)updateScopes();});
+        form.addEventListener('focusin',()=>{if(role.value!==renderedRole)updateScopes();});
+        form.addEventListener('reset',()=>setTimeout(updateScopes,0));
+        form.addEventListener('submit',event=>{
+            updateScopes();
+            const allowed=scopes[role.value]||[],required=allowed.length===1?allowed[0]:null;
+            if(!required)return;
+            const section=group.querySelector('[data-hwads-team-scope="'+required+'"]');
+            if(section?.querySelector('input:checked:not(:disabled)'))return;
+            event.preventDefault();const kind=required==='companies'?'venue':'advertiser';
+            help.textContent=section?.querySelector('input')?'Select at least one '+kind+' membership before saving this role.':'No eligible '+kind+' memberships are available. Add an authorized '+kind+' before assigning this role.';
+            (section?.querySelector('input')||role).focus();
+        },true);
+        updateScopes();
     });
     const templatePicker=document.getElementById('hpads-template-picker');
     if(templatePicker) templatePicker.addEventListener('change',()=>{

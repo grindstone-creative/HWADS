@@ -1,3 +1,7 @@
+## November 27 — restored role and new-account autofill fixes
+
+Hivertise 0.0.20 fixes stale role/assignment presentation after browser restoration, checks required memberships before submission, and marks credentials as new-account fields. Local WordPress/browser checks passed; installed saved-credential password-manager confirmation remains. No deployment. Existing pending items and tabled Google Fonts browsing are unchanged.
+
 ## November 27 — role-specific assignment controls
 
 Hivertise 0.0.19 shows only assignment options relevant to the selected team role and disables hidden inputs. Designer location access and server permission checks are retained. Local WordPress/browser checks passed. No deployment. Google Fonts browsing remains tabled.

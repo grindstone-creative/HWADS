@@ -1,3 +1,7 @@
+## 0.0.20
+
+Fix restored role selections leaving required venue/advertiser memberships hidden; add inline membership checks and clearer server errors. Mark team-account credential fields for new-account password handling to discourage signed-in credential autofill.
+
 ## 0.0.19
 
 Team-user assignment controls now follow the selected role, hiding and disabling irrelevant fields and explaining Designer location access. Server-side permissions and scope validation are retained.

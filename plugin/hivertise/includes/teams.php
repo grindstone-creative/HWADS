@@ -64,8 +64,10 @@ final class HPADS_Teams {
         }
         if ($role!=='hpads_designer' && $scopes['locations']) { return HPADS_Core::error('Location-only design assignments are for the Designer role.'); }
         $family=strpos($role,'hpads_venue')===0?'venue':(strpos($role,'hpads_advertiser')===0?'advertiser':'staff');
-        if ($family==='venue' && (!$scopes['companies'] || $scopes['advertisers'])) { return HPADS_Core::error('Venue roles need venue memberships only.'); }
-        if ($family==='advertiser' && (!$scopes['advertisers'] || $scopes['companies'])) { return HPADS_Core::error('Advertiser roles need advertiser memberships only.'); }
+        if ($family==='venue' && !$scopes['companies']) { return HPADS_Core::error('Select at least one venue membership for this venue role.'); }
+        if ($family==='venue' && $scopes['advertisers']) { return HPADS_Core::error('Venue roles cannot have advertiser memberships.'); }
+        if ($family==='advertiser' && !$scopes['advertisers']) { return HPADS_Core::error('Select at least one advertiser membership for this advertiser role.'); }
+        if ($family==='advertiser' && $scopes['companies']) { return HPADS_Core::error('Advertiser roles cannot have venue memberships.'); }
         foreach (['companies'=>'company','advertisers'=>'advertiser','locations'=>'location'] as $key=>$kind) {
             foreach ($scopes[$key] as $sid) {
                 if (!HPADS_Core::get($sid,$kind) || (!HPADS_Workflow::global_admin() && !($key==='locations'?in_array((int)(HPADS_Core::get($sid,'location')['parent_id']??0),HPADS_Core::assigned('companies'),true):in_array($sid,HPADS_Core::assigned($key),true)))) { return HPADS_Core::error('Membership is outside your team.',403); }
@@ -113,10 +115,10 @@ final class HPADS_Teams {
         HPADS_Admin::begin('users',null,'team_user');
         echo '<input type="hidden" name="user_id" value="'.(int)$id.'">';
         HPADS_Admin::layout_open('User Details and Access');
-        HPADS_Admin::field('Display name','display_name',$u?$u->display_name:'');
+        HPADS_Admin::field('Display name','display_name',$u?$u->display_name:'','text','',['autocomplete'=>'off']);
         if (!$u) {
-            HPADS_Admin::field('Username','user_login'); HPADS_Admin::field('Email','user_email','','email');
-            HPADS_Admin::field('Initial password','user_pass','','password','Share the initial credentials yourself. HWADS does not send account emails in this release.');
+            HPADS_Admin::field('Username','user_login','','text','',['autocomplete'=>'off','autocapitalize'=>'none','spellcheck'=>'false']); HPADS_Admin::field('Email','user_email','','email','',['autocomplete'=>'off','autocapitalize'=>'none','spellcheck'=>'false']);
+            HPADS_Admin::field('Initial password','user_pass','','password','Share the initial credentials yourself. HWADS does not send account emails in this release.',['autocomplete'=>'new-password']);
         } else { echo '<p>'.esc_html($u->user_login).' · '.esc_html($u->user_email).'</p>'; }
         $current=''; if ($u) { foreach (array_keys(self::role_choices()) as $r) { if ($u->has_cap($r)) { $current=$r; break; } } }
         HPADS_Admin::select('Team role','hpads_role',self::role_choices(),$current);

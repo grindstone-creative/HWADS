@@ -1,3 +1,11 @@
+## November 27 — analytics research and font browsing cancelled
+
+Google Fonts browsing/preview-before-install is CANCELLED by the user, superseding historical “tabled” entries below. Install needed fonts through WordPress. Both Hivertise and Menu Manager editors should use the same installed WordPress fonts; carry this requirement into the separate Menu Manager integration without building another font catalog. Hivertise's installed-font support remains included.
+
+GA4/Meta: investigate existing providers first; report findings and await the user's direction before implementing or installing. PixelYourSite is the first all-in-one candidate; official Site Kit+Meta connectors and GTM4WP are alternatives. No off-the-shelf Hivertise event integration is established. See GA4-META-INTEGRATION-HANDOFF.md in root docs for research, specific iframe/redirect gaps and acceptance gates. No new release or deployment for this research.
+
+Device-font policy review: current Box 0.6.10 downloads only used faces, caches by content checksum, reuses existing verified files, and re-downloads a missing font before activating a future publication. Cleanup protects current/previous publications and playing assets, skips files newer than 24 hours, and currently runs only on the requested purge command. Recommended future policy is cached reuse plus conservative periodic/low-space cleanup, not immediate deletion every time an ad leaves rotation. No cleanup scheduling change implemented in this research.
+
 ## November 27 — restored role and new-account autofill fixes
 
 Hivertise 0.0.20 fixes stale role/assignment presentation after browser restoration, checks required memberships before submission, and marks credentials as new-account fields. Local WordPress/browser checks passed; installed saved-credential password-manager confirmation remains. No deployment. Existing pending items and tabled Google Fonts browsing are unchanged.

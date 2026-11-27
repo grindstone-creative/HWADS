@@ -1,3 +1,7 @@
+## 0.0.18
+
+Removed the custom 12-character minimum for initial team-account passwords. Keeps standard WordPress password storage, required initial password, role/team permission checks and existing accounts unchanged.
+
 ## 0.0.17
 
 Installed WordPress Font Library choices, selected local font loading, immutable published font snapshots, composed featured-image and USB export support. Companion Hivertise Box 0.6.10 adds verified offline font assets and preserves released USB writer controls. See FONT-LIBRARY.md.

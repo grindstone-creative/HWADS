@@ -1,12 +1,12 @@
 # Hivertise
 
-Current packaged source: **Hivertise 0.0.17**, **Hivertise Box 0.6.10**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.18**, **Hivertise Box 0.6.10**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [Hivertise 0.0.17](dist/hivertise-0.0.17.zip) — upload through Plugins. Adds WordPress Font Library support, retaining automatic featured images, video thumbnail choices, custom-image overrides and Quick Ad Editor.
+- [Hivertise 0.0.18](dist/hivertise-0.0.18.zip) — upload through Plugins. Removes the custom password-length minimum, retaining Font Library support, automatic featured images and Quick Ad Editor.
 - [Hivertise Box 0.6.10](dist/hivertise-box-0.6.10.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
 - [Hivertise theme 1.0.0](dist/hivertise-theme-1.0.0.zip) — upload through Appearance → Themes.
 - [Site Identity 1.0.0](dist/site-identity-1.0.0.zip) — optional admin-footer/login-logo plugin.
@@ -15,12 +15,12 @@ Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the 
 
 ## Source and validation
 
-- `plugin/hivertise/`: exact plugin source from the 0.0.17 package.
+- `plugin/hivertise/`: exact plugin source from the 0.0.18 package.
 - `player/`: packaged 0.6.10 runtime plus engineering tests.
 - `pending/box-after-0.6.7/`: historical reconciliation evidence; released 0.6.9 USB controls are preserved in 0.6.10.
 - `themes/` and `standalone-plugins/`: companion sources.
 - `tests/quick-ads/`: temporary local WordPress/Chrome regression fixtures.
-- [0.0.17 release and validation](docs/HIVERTISE-0.0.17.md).
+- [0.0.18 release and validation](docs/HIVERTISE-0.0.18.md).
 - [Repository snapshot and known limits](docs/REPOSITORY-SNAPSHOT-2026-11-25.md).
 - [Release and GitHub synchronization procedure](docs/RELEASE-WORKFLOW.md).
 

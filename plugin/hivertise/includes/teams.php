@@ -76,7 +76,7 @@ final class HPADS_Teams {
         if (!$u) {
             $login=sanitize_user($in['user_login'] ?? '',true); $email=sanitize_email($in['user_email'] ?? '');
             $password=(string)($in['user_pass'] ?? '');
-            if (!$login || !is_email($email) || strlen($password)<12) { return HPADS_Core::error('Enter a username, valid email and initial password of at least 12 characters.'); }
+            if (!$login || !is_email($email) || $password==='') { return HPADS_Core::error('Enter a username, valid email and initial password.'); }
             // Do not attach team access to an existing email/account: that requires a global administrator.
             if (username_exists($login) || email_exists($email)) { return HPADS_Core::error('That account already exists. Ask the global administrator to add an HWADS role through WordPress Users first.'); }
             $new=wp_insert_user(['user_login'=>$login,'user_email'=>$email,'display_name'=>$name,'user_pass'=>$password,'role'=>$role]);
@@ -108,7 +108,7 @@ final class HPADS_Teams {
         HPADS_Admin::field('Display name','display_name',$u?$u->display_name:'');
         if (!$u) {
             HPADS_Admin::field('Username','user_login'); HPADS_Admin::field('Email','user_email','','email');
-            HPADS_Admin::field('Initial password (minimum 12 characters)','user_pass','','password','Share the initial credentials yourself. HWADS does not send account emails in this release.');
+            HPADS_Admin::field('Initial password','user_pass','','password','Share the initial credentials yourself. HWADS does not send account emails in this release.');
         } else { echo '<p>'.esc_html($u->user_login).' · '.esc_html($u->user_email).'</p>'; }
         $current=''; if ($u) { foreach (array_keys(self::role_choices()) as $r) { if ($u->has_cap($r)) { $current=$r; break; } } }
         HPADS_Admin::select('Team role','hpads_role',self::role_choices(),$current);

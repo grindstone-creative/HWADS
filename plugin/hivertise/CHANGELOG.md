@@ -1,3 +1,7 @@
+## 0.0.17
+
+Installed WordPress Font Library choices, selected local font loading, immutable published font snapshots, composed featured-image and USB export support. Companion Hivertise Box 0.6.10 adds verified offline font assets and preserves released USB writer controls. See FONT-LIBRARY.md.
+
 ## 0.0.16
 
 Automatic composed featured images for native and Quick Ad Editor saves/uploads; selected/uploaded video thumbnail support; user featured-image overrides and explicit automatic reset; bounded nonblocking failure handling. See FEATURED-IMAGES.md.

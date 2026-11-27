@@ -68,5 +68,379 @@ def main():
         except OSError:
             pass
 
+
+def usb_partitions():
+    """Recognize removable USB disks with exactly one data partition."""
+    import stat
+
+    result = subprocess.run(
+        ['lsblk', '-bJpo', 'NAME,TYPE,TRAN,RM,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MAJ:MIN'],
+        check=True, capture_output=True, text=True,
+    )
+    found = {}
+    for disk in json.loads(result.stdout)['blockdevices']:
+        children = disk.get('children', [])
+        if disk['type'] != 'disk' or disk['tran'] != 'usb' or not disk['rm'] or len(children) != 1:
+            continue
+        part = children[0]
+        if part['type'] != 'part' or part.get('children'):
+            continue
+        if any(disk.get('mountpoints') or []):
+            continue
+        mounts = [path for path in (part.get('mountpoints') or []) if path]
+        if len(mounts) > 1 or any(not path.startswith(('/media/', '/run/media/')) for path in mounts):
+            continue
+        if part.get('fstype') not in (None, '', 'vfat', 'exfat', 'ntfs'):
+            continue
+        node = Path(part['name'])
+        try:
+            device = node.stat()
+            media_generation = (Path('/sys/class/block') / Path(disk['name']).name / 'diskseq').read_text().strip()
+        except OSError:
+            continue
+        if not stat.S_ISBLK(device.st_mode):
+            continue
+        part['identity'] = (device.st_rdev, media_generation)
+        part['mount'] = mounts[0] if mounts else None
+        found[str(node)] = part
+    return found
+
+
+def usb_exports(archive):
+    import re
+
+    folders = {}
+    size = 0
+    for info in archive.infolist():
+        if info.is_dir() and re.fullmatch(r'TV-0[1-9]/', info.filename):
+            continue
+        match = re.fullmatch(r'(TV-0[1-9])/(\d{3}\.jpg)', info.filename)
+        if not match or info.flag_bits & 1 or not 0 < info.file_size <= 20 * 1024 * 1024:
+            raise ValueError(f'Unexpected export entry: {info.filename}')
+        tv, name = match.groups()
+        files = folders.setdefault(tv, {})
+        if name in files:
+            raise ValueError('Duplicate JPEG name in export.')
+        files[name] = info
+        size += info.file_size
+    if not folders or size > 250 * 1024 * 1024:
+        raise ValueError('Empty or oversized export.')
+    for tv, files in folders.items():
+        expected = {f'{n:03}.jpg' for n in range(1, len(files) + 1)}
+        if len(files) > 60 or set(files) != expected:
+            raise ValueError(f'{tv} must have 1–60 consecutively numbered JPEGs.')
+    return folders
+
+
+def load_usb_drive(node, selected, tv, files, reformat, authorize=None):
+    import hashlib
+    import shutil
+
+    def check():
+        current = usb_partitions().get(node)
+        if not current or current['identity'] != selected['identity']:
+            raise ValueError('The selected drive changed. Insert it again.')
+        return current
+
+    def unmount():
+        if check()['mount']:
+            subprocess.run(['udisksctl', 'unmount', '-b', node], check=True)
+        if check()['mount']:
+            raise ValueError('The drive is still mounted.')
+
+    data_size = sum(len(data) for data in files.values())
+    if data_size >= int(selected['size']):
+        raise ValueError('This export is too large for the selected drive.')
+
+    if reformat:
+        print(f'Erase all files on {node} ({int(selected["size"]) / 1e9:.1f} GB) and label it {tv}.')
+        if input(f'Type ERASE {tv} to continue: ').strip() != f'ERASE {tv}':
+            print('Cancelled.')
+            return False
+        subprocess.run(['sudo', '-v'], check=True)
+        if authorize:
+            authorize()
+        unmount()
+        check()
+        subprocess.run(['sudo', '-n', 'mkfs.vfat', '-F', '32', '-n', tv, node], check=True)
+        subprocess.run(['udevadm', 'settle', '--timeout=10'], check=True)
+    else:
+        if check().get('fstype') != 'vfat':
+            raise ValueError('Use a FAT drive or run with --format to apply FAT32.')
+        if authorize:
+            authorize()
+
+    if not check()['mount']:
+        subprocess.run(['udisksctl', 'mount', '-b', node], check=True)
+    mount = check()['mount']
+    if not mount:
+        raise ValueError('Could not locate the mounted drive.')
+    root = Path(mount)
+    def check_mount():
+        if check()['mount'] != mount or not root.is_mount() or root.stat().st_dev != selected['identity'][0]:
+            raise ValueError('The drive mount changed. Insert the drive again.')
+
+    check_mount()
+    old_files = [path for path in root.iterdir() if not path.name.startswith('.') and
+                 path.suffix.lower() in {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.mp4', '.mov', '.webm', '.mkv'}
+                 and path.is_file() and not path.is_symlink()]
+    if data_size > shutil.disk_usage(root).free + sum(p.stat().st_size for p in old_files):
+        raise ValueError('Not enough free space on the drive.')
+    print(f'{tv} · replacing {len(old_files)} media files with {len(files)} numbered JPEGs.')
+    try:
+        for path in old_files:
+            check_mount()
+            path.unlink()
+        for name, data in sorted(files.items()):
+            check_mount()
+            path = root / name
+            with path.open('xb') as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+        for name, data in files.items():
+            check_mount()
+            if hashlib.sha256((root / name).read_bytes()).digest() != hashlib.sha256(data).digest():
+                raise ValueError(f'Verification failed for {name}.')
+    finally:
+        unmount()
+    print(f'{tv} verified and unmounted. You can remove the drive.')
+    return True
+
+
+class USBWriterConnection:
+    """HTTPS client for a USB Writer's own location and batch endpoints."""
+
+    def __init__(self, site, writer, key):
+        import re
+        from urllib.parse import urlsplit
+        from urllib.request import HTTPRedirectHandler, build_opener
+
+        class NoRedirect(HTTPRedirectHandler):
+            def redirect_request(self, request, response, code, message, headers, new_url):
+                return None
+
+        parsed = urlsplit(site)
+        if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError('Use the final HTTPS WordPress site address, including its subdirectory if any.')
+        if writer < 1 or not re.fullmatch(r'[A-Za-z0-9_-]{43}', key):
+            raise ValueError('Enter the Devices record ID and key for this USB Writer.')
+        self.root = site.rstrip('/') + '/'
+        self.route = f'/hpads/v1/usb-writers/{writer}/locations'
+        self.key = key
+        self.opener = build_opener(NoRedirect())
+
+    def open(self, path='', **query):
+        from urllib.error import HTTPError
+        from urllib.parse import urlencode
+        from urllib.request import Request
+
+        url = self.root + '?' + urlencode({'rest_route': self.route + path, **query})
+        request = Request(url, headers={'Authorization': 'Bearer ' + self.key})
+        try:
+            return self.opener.open(request, timeout=45)
+        except HTTPError as error:
+            with error:
+                if error.code in (401, 403):
+                    raise ValueError('The writer key or location authorization was rejected.') from None
+                if error.code == 404:
+                    raise ValueError('No batch is available. Send an export for this location in Hivertise.') from None
+                if error.code == 409:
+                    raise ValueError('A newer batch is ready. Run the writer again to use it.') from None
+                raise ValueError(f'Hivertise returned HTTP {error.code}. Use the final HTTPS address.') from None
+
+    def json(self, path=''):
+        with self.open(path) as result:
+            raw = result.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            raise ValueError('Hivertise returned an oversized response.')
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError('Hivertise returned an invalid response.')
+        return data
+
+    def choose_location(self):
+        locations = self.json().get('locations')
+        if not isinstance(locations, list) or not locations:
+            raise ValueError('This writer has no authorized locations.')
+        venues = {}
+        for location in locations:
+            if any(type(location.get(key)) is not int or location[key]<1 for key in ('id', 'venue_id')):
+                raise ValueError('Invalid location information from Hivertise.')
+            venues.setdefault(location['venue_id'], []).append(location)
+
+        def label(value):
+            return ''.join(c for c in str(value) if c.isprintable())[:180]
+
+        def pick(options, prompt):
+            if len(options) == 1:
+                return options[0][1]
+            for index, (name, _) in enumerate(options, 1):
+                print(f'{index}. {label(name)}')
+            while True:
+                answer = input(prompt + ' (Q to quit): ').strip()
+                if answer.lower() == 'q':
+                    return None
+                if answer.isascii() and answer.isdigit() and len(answer) <= 8 and 1 <= int(answer) <= len(options):
+                    return options[int(answer)-1][1]
+                print('Choose one of the displayed numbers.')
+
+        rooms = pick([(rooms[0]['venue_name'], rooms) for rooms in venues.values()], 'Property number')
+        if rooms is None:
+            return None
+        location = pick([(room['name'], room) for room in rooms], 'Location number')
+        if location is not None:
+            print(f"Working on {label(location['venue_name'])} / {label(location['name'])}.")
+        return location
+
+    def metadata(self, location):
+        import re
+
+        batch = self.json(f'/{location}/batch')
+        if (not re.fullmatch(r'[a-f0-9]{32}', str(batch.get('id', ''))) or
+            not re.fullmatch(r'[a-f0-9]{64}', str(batch.get('sha256', ''))) or
+            type(batch.get('bytes')) is not int or not 1 <= batch['bytes'] <= 250 * 1024 * 1024):
+            raise ValueError('Hivertise returned invalid batch metadata.')
+        return batch
+
+    def download(self, location, batch, destination):
+        import hashlib
+
+        count = 0
+        digest = hashlib.sha256()
+        with self.open(f'/{location}/batch', download=batch['id']) as response, destination.open('xb') as target:
+            if response.headers.get_content_type() != 'application/zip':
+                raise ValueError('Hivertise did not return a ZIP archive.')
+            for chunk in iter(lambda: response.read(1024 * 1024), b''):
+                count += len(chunk)
+                if count > batch['bytes']:
+                    raise ValueError('Batch download exceeded the expected size.')
+                target.write(chunk)
+                digest.update(chunk)
+        if count != batch['bytes'] or digest.hexdigest() != batch['sha256']:
+            raise ValueError('Batch download did not match the expected size and checksum.')
+
+
+def usb_write_batch(archive, args, authorize=None, location_label=''):
+    import time
+
+    folders = usb_exports(archive)
+    print('Available export folders: ' + ', '.join(sorted(folders)))
+    print('Insert one TV drive. Keep other removable disks disconnected.')
+    completed = set()
+    while len(completed) < len(folders):
+        drives = usb_partitions()
+        if not drives:
+            time.sleep(1)
+            continue
+        if len(drives) != 1:
+            raise ValueError('Disconnect extra removable drives and start again.')
+        node, selected = next(iter(drives.items()))
+        label = selected.get('label') or '(unlabeled)'
+        print(f'Detected {node}, {label}, {int(selected["size"]) / 1e9:.1f} GB.')
+        if args.mode == 'label' and label in folders and label not in completed:
+            tv = label
+        else:
+            choices = ', '.join(sorted(set(folders) - completed))
+            tv = input(f'TV folder ({choices}, or Q to quit): ').strip().upper()
+            if tv == 'Q':
+                return 0
+            if tv not in folders or tv in completed:
+                print('Choose an available TV folder.')
+                continue
+        if location_label:
+            print(f'{location_label} / {tv}')
+        files = {name: archive.read(info) for name, info in folders[tv].items()}
+        if any(not data.startswith(b'\xff\xd8') or not data.endswith(b'\xff\xd9') for data in files.values()):
+            raise ValueError('Export contains an invalid JPEG.')
+        if not args.format and input(f'Replace the slideshow on {node} with {tv}? [y/N] ').lower() != 'y':
+            return 0
+        if not load_usb_drive(node, selected, tv, files, args.format, authorize):
+            return 0
+        completed.add(tv)
+        if len(completed) < len(folders):
+            print('Remove this drive, then insert the next one.')
+            while any(part['identity'] == selected['identity'] for part in usb_partitions().values()):
+                time.sleep(1)
+    print('All selected TV folders loaded and verified.')
+    return 0
+
+
+def usb_main(argv):
+    import getpass
+    import shutil
+    import tempfile
+    import zipfile
+
+    parser = argparse.ArgumentParser(description='Load Hivertise numbered JPEG exports onto TV USB drives.')
+    parser.add_argument('export', type=Path, nargs='?', help='Local Hivertise export ZIP')
+    parser.add_argument('--site', help='Final HTTPS WordPress site URL')
+    parser.add_argument('--writer', type=int, help='USB Writer Devices record ID')
+    parser.add_argument('--key-file', type=Path, help='Read the writer key from a private file instead of prompting')
+    parser.add_argument('--check', action='store_true', help='Download or inspect the ZIP without writing a drive')
+    parser.add_argument('--mode', choices=['label', 'manual'], default='manual')
+    parser.add_argument('--format', action='store_true', help='Confirm and reformat the selected partition as FAT32')
+    args = parser.parse_args(argv)
+    if args.export and (args.site or args.writer or args.key_file) or not args.export and not (args.site and args.writer):
+        parser.error('Provide a local export ZIP or both --site and --writer.')
+    if not args.check:
+        dependencies = ['lsblk', 'udisksctl']
+        if args.format:
+            dependencies += ['sudo', 'mkfs.vfat', 'udevadm']
+        missing = [name for name in dependencies if not shutil.which(name)]
+        if missing:
+            parser.error('Missing tools: ' + ', '.join(missing) + '. On Raspberry Pi OS, install udisks2 and dosfstools.')
+        if os.geteuid() == 0:
+            parser.error('Run as your regular user. Only formatting requests sudo.')
+    try:
+        if args.export:
+            with zipfile.ZipFile(args.export) as archive:
+                return usb_check(archive) if args.check else usb_write_batch(archive, args)
+        if args.key_file:
+            with args.key_file.open('r') as file:
+                info = os.fstat(file.fileno())
+                if info.st_uid != os.getuid() or info.st_mode & 0o077:
+                    raise ValueError('The key file must be owned by you and private (chmod 600).')
+                key = file.read(256).strip()
+        else:
+            key = getpass.getpass('USB Writer key: ').strip()
+        connection = USBWriterConnection(args.site, args.writer, key)
+        location = connection.choose_location()
+        if location is None:
+            return 0
+        location_id = location['id']
+        location_label = ' / '.join(''.join(c for c in str(location[k]) if c.isprintable())[:180] for k in ('venue_name','name'))
+        batch = connection.metadata(location_id)
+        print(f"Downloading current batch ({batch['bytes'] / 1048576:.1f} MB)…")
+        with tempfile.TemporaryDirectory(prefix='hivertise-usb-') as workspace:
+            path = Path(workspace) / 'hivertise-usb.zip'
+            connection.download(location_id, batch, path)
+
+            def authorize():
+                if connection.metadata(location_id) != batch:
+                    raise ValueError('The current batch changed. Run the writer again to download it.')
+
+            with zipfile.ZipFile(path) as archive:
+                if args.check:
+                    return usb_check(archive)
+                return usb_write_batch(archive, args, authorize, location_label)
+    except (KeyboardInterrupt, EOFError):
+        print('\nStopped.')
+        return 130
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
+        print(f'USB load stopped: {error}', file=sys.stderr)
+        return 1
+
+
+def usb_check(archive):
+    folders = usb_exports(archive)
+    if archive.testzip() is not None:
+        raise ValueError('Invalid ZIP content checksum.')
+    print('Verified batch: ' + ', '.join(f'{tv} ({len(files)} files)' for tv, files in sorted(folders.items())))
+    return 0
+
+
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['usb']:
+        raise SystemExit(usb_main(sys.argv[2:]))
     main()

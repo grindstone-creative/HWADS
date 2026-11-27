@@ -26,6 +26,21 @@ class SyncTests(unittest.TestCase):
     def complete(self):
         with patch.object(sync,'request',return_value=(self.payload,'"one"')),patch.object(sync.OPENER,'open',return_value=Response(self.data)):
             self.assertTrue(self.client.sync())
+    def test_installed_font_download_cached_and_protected_from_purge(self):
+        font={'url':'https://cdn.test/font.woff2','sha256':hashlib.sha256(self.data).hexdigest(),'bytes':len(self.data),'mime':'font/woff2','weight':'400','style':'normal'}
+        self.item['overlays']=[{'type':'text','text':'Font','font':'wp-font-1','font_asset':font}]
+        with patch.object(sync,'request',return_value=(self.payload,'"font"')),patch.object(sync.OPENER,'open',side_effect=lambda *a,**kw:Response(self.data)) as media:
+            self.client.sync()
+        value=json.loads(self.client.active_path.read_text());asset=value['primary'][0]['overlays'][0]['font_asset']
+        self.assertTrue(asset['file'].endswith('.woff2'));self.assertTrue((self.client.media/asset['file']).exists())
+        self.assertFalse(any(call.args[0].has_header('Authorization') for call in media.call_args_list))
+        self.client.purge();self.assertTrue((self.client.media/asset['file']).exists())
+        self.payload['primary']['version_id']=5;self.item['overlays'][0]['font_asset']['sha256']='b'*64
+        before=self.client.active_path.read_bytes()
+        with patch.object(sync,'request',return_value=(self.payload,'"bad-font"')),patch.object(sync.OPENER,'open',side_effect=lambda *a,**kw:Response(b'wrong')):
+            with self.assertRaises(ValueError):self.client.sync()
+        self.assertEqual(before,self.client.active_path.read_bytes())
+
     def test_complete_activation_duration_and_credential_separation(self):
         with patch.object(sync,'request',return_value=(self.payload,'"one"')) as api,patch.object(sync.OPENER,'open',return_value=Response(self.data)) as media:
             self.client.sync()

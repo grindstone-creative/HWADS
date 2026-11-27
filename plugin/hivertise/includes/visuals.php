@@ -17,7 +17,9 @@ final class HPADS_Visuals {
                 $o['color']=sanitize_hex_color($v['color'] ?? '#ffffff') ?: '#ffffff';
                 $o['background']=sanitize_hex_color($v['background'] ?? '') ?: '';
                 $o['align']=in_array($v['align'] ?? '',['left','center','right'],true)?$v['align']:'left';
-                $o['font']=in_array($v['font'] ?? '',['sans-serif','serif','monospace'],true)?$v['font']:'sans-serif';
+                $font=$v['font']??'sans-serif';
+                if (!is_string($font) || (!in_array($font,['sans-serif','serif','monospace'],true) && !isset(HPADS_Fonts::catalog()[$font]))) { return HPADS_Core::error('Choose an installed font from Appearance → Fonts or a default font.'); }
+                $o['font']=$font;
             } else {
                 $aid=absint($v['attachment_id'] ?? 0);
                 if (!HPADS_Ads::can_media($aid,$type,$oid,$context) || !in_array(get_post_mime_type($aid),['image/jpeg','image/png','image/webp'],true)) { return HPADS_Core::error('Choose an accessible JPEG, PNG or WebP from Media Library.'); }
@@ -36,6 +38,11 @@ final class HPADS_Visuals {
     static function payload($d,$snapshot=false) {
         $out=[];
         foreach (($d['overlays'] ?? []) as $o) {
+            if ($o['type']==='text' && strpos($o['font']??'','wp-font-')===0) {
+                $asset=HPADS_Fonts::asset($o['font'],$snapshot);
+                if (is_wp_error($asset)) { if ($snapshot) { return $asset; } $o['font_unavailable']=true; }
+                else { $o['font_asset']=$asset; }
+            }
             if ($o['type']==='image') {
                 $aid=$o['attachment_id'];$o['url']=wp_get_attachment_url($aid);
                 if ($snapshot) {

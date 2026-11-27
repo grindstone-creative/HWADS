@@ -293,7 +293,7 @@ final class HPADS_Core {
     static function snapshot($path,$mime,$hash) {
         $u=wp_upload_dir();
         if (!empty($u['error'])) { return self::error('Uploads directory is unavailable.'); }
-        $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','video/mp4'=>'mp4','video/webm'=>'webm'][$mime];
+        $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','video/mp4'=>'mp4','video/webm'=>'webm','font/woff2'=>'woff2','font/woff'=>'woff','font/ttf'=>'ttf','font/otf'=>'otf'][$mime];
         $dir=$u['basedir'].'/hpads-snapshots';
         if (!wp_mkdir_p($dir)) { return self::error('Cannot create immutable media directory.'); }
         $dest=$dir.'/'.$hash.'.'.$ext;

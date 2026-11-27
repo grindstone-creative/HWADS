@@ -79,6 +79,7 @@ final class HPADS_Native_Editor {
             if(in_array($s->post_type,['hpads_placement','hpads_template'],true))wp_enqueue_script('hwads-featured-image',plugins_url('assets/featured-image.js',HPADS_FILE),['hwads-workspace'],HPADS_VERSION,true);
             wp_enqueue_editor();
             wp_enqueue_script('hwads-workspace',plugins_url('assets/workspace.js',HPADS_FILE),['hpads','hwads-overlays','hwads-single-workspace','jquery-ui-sortable'],HPADS_VERSION,true);
+            wp_localize_script('hwads-workspace','HWADSFonts',HPADS_Fonts::catalog());
         }
         wp_enqueue_script('hwads-editor-guard',plugins_url('assets/editor-guard.js',HPADS_FILE),['hpads'],HPADS_VERSION,true);
         wp_localize_script('hwads-editor-guard','HWADSGuard',['postType'=>$s->post_type,'recovery'=>HPADS_Editor_Guard::recovery()]);

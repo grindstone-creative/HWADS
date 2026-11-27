@@ -51,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
-            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(data)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -77,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
         if route.startswith('media/'):
             name = route[len('media/'):]
             rows = items(self.server.root, include_fallback=True)
-            assets = rows + [o for row in rows for o in row.get('overlays',[]) if o.get('file')]
+            assets = rows + [o for row in rows for o in row.get('overlays',[]) if o.get('file')] + [o['font_asset'] for row in rows for o in row.get('overlays',[]) if o.get('font_asset',{}).get('file')]
             matches = [x for x in assets if x['file'] == name]
             if not matches:
                 self.send(b'', 'text/plain', 404)
@@ -93,6 +93,9 @@ class Handler(BaseHTTPRequestHandler):
         value={k:row.get(k) for k in ('file','type','duration','start_utc','end_utc','placement_id','version_id','analytics_grant','transition_in','transition_out','qr_enabled','qr_url','qr_layout','overlays','width','height','mix_group','mix_weight','mix_signature','mix_fallback')}
         value['url']='media/'+urllib.parse.quote(row['file'],safe='')
         value['overlays']=[dict(o,**({'url':'media/'+urllib.parse.quote(o['file'],safe='')} if o.get('file') else {})) for o in row.get('overlays',[])]
+        for overlay in value['overlays']:
+            if overlay.get('font_asset',{}).get('file'):
+                overlay['font_asset'] = dict(overlay['font_asset'],url='media/'+urllib.parse.quote(overlay['font_asset']['file'],safe=''))
         return value
     def serve_file(self, path, ranges=False):
         try:
@@ -117,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length',str(end-start+1))
                 self.send_header('Cache-Control','no-store')
                 self.send_header('X-Content-Type-Options','nosniff')
-                self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
+                self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
                 if ranges:
                     self.send_header('Accept-Ranges','bytes')
                 if status == 206:

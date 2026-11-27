@@ -16,7 +16,8 @@ final class HPADS_USB_Export {
         add_action('admin_enqueue_scripts', function () {
             if (($_GET['page'] ?? '') !== self::PAGE || !self::devices()) { return; }
             wp_enqueue_script('hpads-qr-library', plugins_url('assets/vendor/qrcodegen.js', HPADS_FILE), [], HPADS_VERSION, true);
-            wp_enqueue_script('hpads-usb-export', plugins_url('assets/usb-export.js', HPADS_FILE), ['hpads-qr-library'], HPADS_VERSION, true);
+            wp_enqueue_script('hwads-overlays',plugins_url('assets/overlays.js',HPADS_FILE),['hpads-qr-library'],HPADS_VERSION,true);
+            wp_enqueue_script('hpads-usb-export', plugins_url('assets/usb-export.js', HPADS_FILE), ['hpads-qr-library','hwads-overlays'], HPADS_VERSION, true);
             wp_localize_script('hpads-usb-export', 'HPADSUSB', ['url'=>admin_url('admin-ajax.php'), 'nonce'=>wp_create_nonce('hpads_usb_plan')]);
         });
     }

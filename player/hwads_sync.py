@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '0.6.7'
+VERSION = '0.6.10'
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -382,7 +382,7 @@ class Sync:
         if size > int(self.config.get('max_media_bytes', 2 * 1024 ** 3)):
             raise ValueError('Media exceeds configured download limit')
         mime = item.get('mime', '')
-        ext = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov'}.get(mime)
+        ext = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov', 'font/woff2': '.woff2', 'font/woff': '.woff', 'font/ttf': '.ttf', 'font/otf': '.otf'}.get(mime)
         if not ext:
             raise ValueError('Unsupported media type')
         target = self.media / (sha + ext)
@@ -498,6 +498,11 @@ class Sync:
                             if overlay.get('mime') not in ('image/jpeg','image/png','image/webp') or overlay.get('bytes', 0) > 5*1024*1024:
                                 raise ValueError('Invalid overlay image')
                             visual['file'] = self.download(overlay)
+                        font = overlay.get('font_asset')
+                        if overlay['type'] == 'text' and font:
+                            if not isinstance(font, dict) or font.get('mime') not in ('font/woff2','font/woff','font/ttf','font/otf') or not 0 < font.get('bytes', 0) <= 5*1024*1024:
+                                raise ValueError('Invalid font asset')
+                            visual['font_asset'] = {**font, 'file': self.download(font)}
                         overlays.append(visual)
                     rows.append({'file': self.download(item), 'type': 'video' if video else 'image', 'duration': None if video else duration,
                                  'overlays': overlays, 'qr_layout': item.get('qr_layout', {'size':15,'x':82,'y':70}), 'width':item.get('width'), 'height':item.get('height'),
@@ -561,6 +566,7 @@ class Sync:
             rows = data if isinstance(data,list) else data.get('primary',[]) + data.get('secondary',[]) + data.get('house',[]) + [item for group in data.get('playback_mix',{}).get('groups',[]) for item in group.get('items',[])] + data.get('playback_mix',{}).get('fallback',[])
             protected.update(row['file'] for row in rows)
             protected.update(o['file'] for row in rows for o in row.get('overlays',[]) if o.get('file'))
+            protected.update(o['font_asset']['file'] for row in rows for o in row.get('overlays',[]) if o.get('font_asset',{}).get('file'))
         try:
             player = json.loads((self.root / 'config/player-state.json').read_text())
             protected.update(player.get('media_files',[]))

@@ -7,3 +7,5 @@ Copy native-permalink-wordpress-fixture.php to the disposable WordPress root as 
 These checks do not establish licensed Divi compatibility, real gateway behavior or MySQL transaction semantics. Stop the temporary servers after testing. No fixtures are shipped in the installable plugin ZIP.
 
 For 0.0.10, run single-landing-wordpress-browser.mjs against an untouched demo House Promotion after the native permalink suite. It verifies conversion, canonical saves, sidebar display options and public snapshot isolation. Divi backend hiding is simulated only for the independent meta-box visibility check; a licensed Divi build is not bundled.
+
+For 0.0.17, start Playground with tests/fonts-wordpress-blueprint.json and run tests/fonts-browser.mjs and tests/fonts-offline-browser.mjs (default local port 9447). These test-only endpoints require the disposable administrator and must never be deployed. Font bytes come from the bundled WordPress theme at fixture runtime.

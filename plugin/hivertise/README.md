@@ -1,3 +1,5 @@
+> **Hivertise 0.0.17:** installed WordPress Font Library fonts are available in Ad Editor → Elements. See FONT-LIBRARY.md for publication, USB and Box requirements.
+
 > **0.15.3:** Open HWADS → Ads for All, Templates and Placements tabs. Existing ads retain their native editors and playlist assignments. No device update required.
 
 > **HWADS 0.14.4 / Pi 0.5.3:** hardware readings in Device health and the Engagement access fix. See [setup and validation](docs/DEVICE-HEALTH-0.14.4.md).

@@ -25,6 +25,18 @@ class BrowserServerTests(unittest.TestCase):
         self.base='http://127.0.0.1:'+str(self.server.server_port)
         self.url=self.base+'/'+self.server.token+'/'
     def close(self):self.server.shutdown();self.server.server_close();self.thread.join()
+    def test_offline_font_url_is_local_and_only_active_fonts_are_served(self):
+        font={'file':'font.woff2','url':'https://original.test/font.woff2','mime':'font/woff2'}
+        self.row['overlays']=[{'type':'text','font':'wp-font-1','font_asset':font}]
+        (self.root/'media/font.woff2').write_bytes(b'wOF2fixture')
+        atomic_json(self.root/'config/playlist.json',{'primary':[self.row],'house':[]})
+        with urllib.request.urlopen(self.url+'playlist') as response:data=json.load(response)
+        self.assertEqual(data[0]['overlays'][0]['font_asset']['url'],'media/font.woff2')
+        with urllib.request.urlopen(self.url+'media/font.woff2') as response:
+            self.assertEqual(response.read(),b'wOF2fixture');self.assertEqual(response.headers['Content-Type'],'font/woff2')
+        (self.root/'media/unissued.woff2').write_bytes(b'private')
+        with self.assertRaises(urllib.error.HTTPError):urllib.request.urlopen(self.url+'media/unissued.woff2')
+
     def test_manifest_qr_transitions_no_credentials(self):
         with urllib.request.urlopen(self.url+'playlist') as r:data=json.load(r)
         self.assertTrue(data[0]['qr_enabled']);self.assertEqual(data[0]['transition_in'],'wipe-circle');self.assertNotIn('SECRET',json.dumps(data))

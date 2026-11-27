@@ -1,3 +1,7 @@
+## Current checkpoint — November 27, 2026
+
+Hivertise 0.0.17 / Box 0.6.10 add Font Library support and preserve the latest released source. See ../FONT-LIBRARY.md for included work, validation and the reconciled pending list. GA4/Meta is unimplemented; installed editor/featured-image/permissions/mobile/Divi checks, physical Box/USB/two-Box checks and final WooCommerce payment testing remain. Freeze tracing is conditional on recurrence; video/green-start work remains deferred. Historical entries below are evidence, not a current unimplemented-features list. No deployment.
+
 # HWADS remaining work
 
 Current queue updated 2026-11-21. Historical checkpoint notes below retain their original status/date; they are not an authoritative unfinished-work list.

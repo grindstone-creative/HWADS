@@ -1,3 +1,5 @@
+> **Hivertise Box 0.6.10:** loads checksum-verified published Font Library assets offline. Preserves the released 0.6.9 USB writer controls. Physical playback/USB checks remain required.
+
 > **Hivertise Box 0.6.6:** client-facing hardware wording updated. Secondary playback behavior is unchanged from 0.6.5. Physical testing remains required; this package is not installed automatically.
 
 > **Hivertise Box 0.6.7:** handles disconnected local status/event replies without noisy request tracebacks. Saved status, accepted analytics and playlist selection are not retried. This does not diagnose a blank display.
@@ -89,3 +91,52 @@ The dedicated kiosk profile uses `--password-store=basic` to avoid desktop keyri
 Text, Media Library logos and custom QR geometry/colors use plain HTML/CSS/SVG in the dedicated Chromium player. All image assets are downloaded and verified before atomic playlist activation, retained offline, and protected from cleanup while active/previous/in playback. No design library, remote font or QR service is loaded. Matching fade-out/fade-in uses an opaque incoming slide under the fading outgoing slide to avoid a black dip.
 
 Install this player update together with plugin 0.10.0. The installer preserves device configuration and media, stops the old player, and leaves playback disabled. Sync once, then enable browser mode. Confirm video performance and QR scanning on the actual Pi/TV before unattended use.
+
+## Prepare USB slideshow drives
+
+Hivertise plugin **0.15.42** adds **Export for USB**. Select a Devices record for
+each TV, preview the published stills and download the ZIP. To copy by hand,
+unzip it and copy the contents of the matching TV folder to the root of the drive.
+
+On a Raspberry Pi Zero W or Pi 4 running Raspberry Pi OS, transfer that export ZIP
+to the preparation station. Install `udisks2` and, if formatting, `dosfstools`.
+The writer runs directly from the unpacked player ZIP, without installing or
+configuring playback software. Run it as your regular user.
+
+```sh
+python3 hwads-pi/hwads-control.py usb hivertise-usb.zip --mode manual
+python3 hwads-pi/hwads-control.py usb hivertise-usb.zip --mode label
+python3 hwads-pi/hwads-control.py usb hivertise-usb.zip --mode label --format
+```
+
+Connect a single removable USB drive with one existing partition at a time.
+Label mode matches a volume label such as `TV-03` to the export folder and
+prompts for the TV when it cannot match. Following confirmation, normal loading
+deletes old slideshow media files in the drive root and writes the numbered
+JPEGs in sequence. It does not remove nested folders or hidden files. Use
+`--format` for a clean drive. It erases the selected partition, creates FAT32,
+and applies the TV label after you type the requested confirmation. It keeps the
+existing partition layout. To use a drive without a partition, create one first.
+
+The writer checks the drive identity, verifies the copied files and unmounts it
+before prompting for the next drive. If Raspberry Pi OS denies mounting over SSH,
+use a logged-in local desktop session with permission to mount removable media.
+Test one drive on a representative TV for filename order, supported format,
+looping and slide interval before preparing the rest.
+
+USB playback is offline. Its QR codes attribute scans and resulting internal
+landing activity to the TV record. The TV does not upload play or screen-time
+counts, and a fresh export is needed for updated ads or schedules.
+
+## Download a location batch from Hivertise
+
+With Hivertise 0.0.14, create a USB Writer record and authorize its locations.
+Use **Send to USB writers** in the plugin's USB export screen for one location.
+
+```sh
+python3 hwads-control.py usb --site https://hivertise.example.com --writer 123 --mode label --format
+```
+
+Enter the writer's key and choose its property/location. The writer downloads
+and verifies the current batch before accepting a drive. Use `--check` to
+verify without writing, or supply a private `--key-file` with mode 600.

@@ -63,8 +63,8 @@
 
     function overlayText(ctx, overlay, x, y, width, canvas) {
         const size = Math.max(1, Math.min(15, Number(overlay.size) || 4)) * canvas.width / 100;
-        const font = ['serif','monospace'].includes(overlay.font) ? overlay.font : 'sans-serif';
-        ctx.font = size + 'px ' + font;
+        const font = HWADSOverlays.fontName(overlay);
+        ctx.font = (overlay.font_asset?.style||'normal')+' '+HWADSOverlays.fontWeight(overlay)+' '+size + 'px ' + font;
         ctx.textBaseline = 'top';
         const lines = [];
         for (const paragraph of String(overlay.text || '').split('\n')) {
@@ -89,6 +89,7 @@
     }
 
     async function render(item) {
+        await Promise.all((item.overlays||[]).filter(o=>o.type==='text').map(HWADSOverlays.loadFont));
         const canvas = document.createElement('canvas');
         const portrait = item.orientation === 'vertical';
         canvas.width = portrait ? 1080 : 1920;

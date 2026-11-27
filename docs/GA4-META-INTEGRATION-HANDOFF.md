@@ -1,3 +1,29 @@
+# Local compatibility investigation — November 27, 2026
+
+User approved the temporary local PixelYourSite Free test. Candidate package 11.4.7 was downloaded from WordPress.org and mounted unchanged beside canonical Hivertise 0.0.20 in a disposable actual WordPress/PHP 8.3/SQLite instance with local Chrome. Real analytics delivery was deliberately blocked; dummy IDs/token only. No production adapter, tracking activation, version or ZIP was created.
+
+## Observed fit and gaps
+
+- Ordinary WordPress pages and the tested published internal landing page can load the provider's tag runtime. A normal page view does not create Hivertise engagement records.
+- Free browser APIs can queue custom GA4 and Meta events carrying placement/publication/source/partner metadata. The exposed `setEventUniqueId` helper lets a connector retain the Hivertise action ID across the browser payload. These are provider-version-specific integration points, not an already implemented Hivertise connector.
+- Repeating a GA4 custom call with the same action ID still queues two events. Hivertise needs an accepted-new-write signal and one export per action/destination, not another observer that exports every acknowledged retry. Its current ledger acknowledges both new writes and duplicate retries as true.
+- The Meta SDK mapper preserves a supplied event ID but drops unregistered Hivertise placement/source/partner keys by default. Explicit custom-property mapping restores them. A production adapter must also use captured visitor/consent context; a background/admin request must not substitute the currently signed-in staff member's identity or request URL.
+- The Free GA4 configuration presents Measurement Protocol as a Pro control (`includes/views/html-main-general.php` in the downloaded provider). Browser custom events do not require Pro; first-party redirect-only actions need an additional supported server path and valid GA4 client/session context. Buying Pro alone would not manufacture missing browser identity or consent for a first-time physical QR arrival.
+- Hivertise direct external QR redirects remain direct, retain source/partner, and preserve retry/HEAD/prefetch protections with the provider active. They have no browser document in which a pixel can fire.
+- The published internal landing/editor-link path retains immutable version and issued source/partner context; repeated identified clicks do not inflate the native ledger.
+- Standalone embeds do not load the provider runtime automatically. Their real visible-render payload can be accepted by the existing REST endpoint and native clicks remain recorded. The browser keepalive response did not complete reliably in Playground; replaying that same payload to the real endpoint succeeded. Installed browser transport remains a separate validation item, not a claimed pass or proven provider defect.
+- Provider initial-denial filters prevent the tested custom browser firing. Full consent-manager integration and withdrawal after initialization are not established by that test.
+
+## Recommendation after the probe
+
+PixelYourSite Free is usable for ordinary web/store tags and custom browser events, with a Hivertise-specific connector. It is not a complete replacement for Hivertise's event export work. Do not purchase Pro solely to obtain custom browser events. Before committing to this provider for all server exports, choose the GA4 redirect/server strategy and validate supported provider hooks, asynchronous delivery and lifecycle/version stability. If using Free plus a small direct GA4 server connector, that connector must follow official identifier/consent requirements and can export only eligible events. Do not insert a landing stop, invent visitors, turn USB estimates into observations, or relabel TV playback as human website traffic to force numerical parity.
+
+Production build gates: explicit user direction; approved event mapping and browser/server ownership; narrow provider adapter; durable deduplicated outbox so redirects/saves never wait on analytics; query/token-safe page URLs; exclusion of preview/editor/report contexts; meaningful destination verification with user-configured accounts. WooCommerce checkout/purchase lifecycle, real Meta/GA4 API delivery, licensed Divi and host MySQL were not exercised here. These local transport/format checks are not destination acceptance.
+
+Reproducible fixture, source pin and limitations: `tests/pys-compat/README.md`. Earlier documentation research and primary links follow. Google Fonts browsing stays cancelled; Menu Manager work in the other chat is untouched.
+
+---
+
 # Plugin investigation — November 27, 2026
 
 Research only, requested before implementation. No tracking plugin installed, no analytics code enabled, no credentials requested, no version/ZIP allocated. The earlier specification below remains requirements context.

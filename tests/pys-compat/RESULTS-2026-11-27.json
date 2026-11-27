@@ -1,0 +1,28 @@
+{
+  "plugin": "PixelYourSite Free 11.4.7",
+  "passed": [
+    "Meta SDK formatting retains supplied event ID; explicit custom-data augmentation restores placement/source/partner",
+    "Normal WordPress page loads provider tags without creating Hivertise engagement",
+    "Free browser event APIs queue custom GA4 and Meta events with Hivertise context and shared action ID",
+    "Initial provider consent-denial filters prevent custom browser firing",
+    "External QR stays a direct redirect, retains source/partner, dedupes retries and ignores HEAD/prefetch",
+    "Published internal landing loads provider tags; tracked editor link retains version/source/partner and dedupes retry",
+    "Visible standalone embed emits an impression; replay to actual endpoint is accepted and native click is recorded"
+  ],
+  "findings": [
+    "Default Meta formatter strips unregistered Hivertise parameters",
+    "Repeated GA4 custom API calls queue twice despite identical action ID; adapter must export once",
+    "Redirect has no browser document/tag execution; not mirrored by the provider automatically",
+    "Playground browser keepalive response did not complete reliably; identical emitted payload replayed to real WordPress REST endpoint. Installed browser transport remains unverified.",
+    "Standalone embed has no PixelYourSite runtime; explicit integration is required"
+  ],
+  "externalRequestsIntercepted": 6,
+  "scope": {
+    "hivertise": "0.0.20",
+    "local_only": true,
+    "live_vendor_delivery_tested": false,
+    "production_adapter_built": false,
+    "woocommerce_checkout_tested": false,
+    "provider_sha256": "03c676b93c7609ef80719e6015485f8279ea90e5d4911bac60041ae30322d2a3"
+  }
+}

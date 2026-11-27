@@ -1,3 +1,7 @@
+## November 27 — local analytics compatibility probe
+
+PixelYourSite Free 11.4.7 was evaluated locally with Hivertise 0.0.20. Browser tag/custom-event integration is viable; there is no production connector yet. Native direct redirects and retry/source rules remain intact. GA4 redirect-only exports require a separate supported server strategy (provider built-in Measurement Protocol is Pro), valid browser context, and deduplicated export ownership; Meta requires explicit Hivertise parameter mapping. Standalone embeds need explicit provider integration. Local browser keepalive acknowledgement remains an unresolved harness/installed-validation item; replay to the real REST endpoint was accepted. See GA4-META-INTEGRATION-HANDOFF.md and tests/pys-compat/README.md for evidence and limits. No live tracking, release/version/ZIP or deployment. Await user direction before production implementation.
+
 ## November 27 — analytics research and font browsing cancelled
 
 Google Fonts browsing/preview-before-install is CANCELLED by the user, superseding historical “tabled” entries below. Install needed fonts through WordPress. Both Hivertise and Menu Manager editors should use the same installed WordPress fonts; carry this requirement into the separate Menu Manager integration without building another font catalog. Hivertise's installed-font support remains included.

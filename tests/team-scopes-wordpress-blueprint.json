@@ -1,0 +1,22 @@
+{
+  "login": true,
+  "steps": [
+    {
+      "step": "activatePlugin",
+      "pluginPath": "hivertise/hpads.php"
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php\nrequire '/wordpress/wp-load.php';wp_set_current_user(1);\n$base=['display_name'=>'Password Test','hpads_role'=>'hpads_producer'];\nforeach(['short7!','a','012345678901234567890123456789'] as $i=>$password){$in=$base+['user_login'=>'password-fixture-'.$i,'user_email'=>'password-fixture-'.$i.'@example.test','user_pass'=>$password];$id=HPADS_Teams::save($in);if(is_wp_error($id)||!wp_check_password($password,get_userdata($id)->user_pass,$id))throw new Exception('Standard WordPress password handling failed');}\n$in=$base+['user_login'=>'empty-fixture','user_email'=>'empty@example.test','user_pass'=>''];if(!is_wp_error(HPADS_Teams::save($in))||username_exists('empty-fixture'))throw new Exception('Missing password accepted');\n$in=$base+['user_login'=>'password-fixture-0','user_email'=>'duplicate@example.test','user_pass'=>'short'];if(!is_wp_error(HPADS_Teams::save($in)))throw new Exception('Duplicate account accepted');\n$subscriber=wp_insert_user(['user_login'=>'password-fixture-subscriber','user_email'=>'password-sub@example.test','user_pass'=>'local-test']);wp_set_current_user($subscriber);$in=$base+['user_login'=>'unauthorized-fixture','user_email'=>'unauthorized@example.test','user_pass'=>'short'];if(!is_wp_error(HPADS_Teams::save($in))||username_exists('unauthorized-fixture'))throw new Exception('Unauthorized account accepted');\necho 'PASS real WordPress: short/one-character/long passwords hash and verify; missing password, duplicate account and unauthorized creation rejected';\n"
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php\nrequire '/wordpress/wp-load.php';wp_set_current_user(1);\n$venue=HPADS_Core::put('company','Role fixture venue',0,['active'=>true]);$location=HPADS_Core::put('location','Role fixture location',$venue,['duration'=>10]);$advertiser=HPADS_Core::put('advertiser','Role fixture advertiser',0,[]);\n$base=['display_name'=>'Existing Designer','hpads_role'=>'hpads_designer','user_login'=>'scope-designer','user_email'=>'scope-designer@example.test','user_pass'=>'local-test','locations'=>[$location]];$designer=HPADS_Teams::save($base);if(is_wp_error($designer))throw new Exception($designer->get_error_message());\n$bad=$base;$bad['user_login']='scope-forged';$bad['user_email']='scope-forged@example.test';$bad['hpads_role']='hpads_producer';if(!is_wp_error(HPADS_Teams::save($bad))||username_exists('scope-forged'))throw new Exception('Forged location scope accepted for non-Designer');\nupdate_option('role_scope_fixture',compact('venue','location','advertiser','designer'));echo 'PASS role assignment server validation retained';\n"
+    },
+    {
+      "step": "writeFile",
+      "path": "/wordpress/test-role-scopes.php",
+      "data": "<?php require '/wordpress/wp-load.php';if(!current_user_can('manage_options'))wp_die('Denied');$u=get_user_by('login','browser-scope-check');header('Content-Type:application/json');echo wp_json_encode(['fixture'=>get_option('role_scope_fixture'),'created'=>$u?['roles'=>$u->roles,'locations'=>get_user_meta($u->ID,'hpads_locations',true)]:null]);"
+    }
+  ]
+}

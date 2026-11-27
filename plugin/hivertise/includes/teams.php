@@ -99,6 +99,14 @@ final class HPADS_Teams {
         $table=new HPADS_Users_Table(); $table->prepare_items();
         echo '<form method="get"><input type="hidden" name="page" value="hpads-users">'; $table->search_box('Search Users','hpads-users'); $table->display(); echo '</form>';
     }
+    /** Assignment controls follow the existing role/permission model. */
+    static function role_scopes($role) {
+        if ($role==='hpads_designer') { return ['companies','advertisers','locations']; }
+        if (strpos($role,'hpads_venue')===0) { return ['companies']; }
+        if (strpos($role,'hpads_advertiser')===0) { return ['advertisers']; }
+        if (in_array($role,['hpads_account_manager','hpads_admin'],true)) { return ['companies','advertisers']; }
+        return [];
+    }
     static function editor($id) {
         $u=$id?get_user_by('id',$id):null;
         if (!self::can_manage() || ($id && (!$u || !self::can_edit($u)))) { HPADS_Admin::fail('This account cannot be edited here.'); }
@@ -112,11 +120,15 @@ final class HPADS_Teams {
         } else { echo '<p>'.esc_html($u->user_login).' · '.esc_html($u->user_email).'</p>'; }
         $current=''; if ($u) { foreach (array_keys(self::role_choices()) as $r) { if ($u->has_cap($r)) { $current=$r; break; } } }
         HPADS_Admin::select('Team role','hpads_role',self::role_choices(),$current);
-        HPADS_Admin::multi('Venue memberships','companies',HPADS_Admin::choices('company'),$u?HPADS_Core::ids(get_user_meta($u->ID,'hpads_companies',true)):[]);
-        HPADS_Admin::multi('Advertiser memberships','advertisers',HPADS_Admin::choices('advertiser'),$u?HPADS_Core::ids(get_user_meta($u->ID,'hpads_advertisers',true)):[]);
-        HPADS_Admin::multi('Designer location assignments (optional)','locations',HPADS_Admin::choices('location'),$u?HPADS_Core::ids(get_user_meta($u->ID,'hpads_locations',true)):[]);
-        echo '<p>Designers can use venue, advertiser or individual location assignments. They edit content and submit revisions, but cannot manage playlists, approvals, devices or teams.</p>';
-        echo '<p>Venue roles use venue memberships; advertiser roles use advertiser memberships. SuperAdmin, HWADS Admin, Producer and Sales have global scopes. Account Managers need venue/advertiser memberships for their assigned work.</p>';
+        $role_scopes=[];foreach (array_keys(self::role_choices()) as $role) { $role_scopes[$role]=self::role_scopes($role); }
+        echo '<div data-hwads-team-scopes="'.esc_attr(wp_json_encode($role_scopes)).'">';
+        foreach (['companies'=>['Venue memberships','company'],'advertisers'=>['Advertiser memberships','advertiser'],'locations'=>['Designer location assignments (optional)','location']] as $key=>$field) {
+            echo '<div data-hwads-team-scope="'.esc_attr($key).'">';
+            HPADS_Admin::multi($field[0],$key,HPADS_Admin::choices($field[1]),$u?HPADS_Core::ids(get_user_meta($u->ID,'hpads_'.$key,true)):[]);
+            if ($key==='locations') { echo '<p class="description">Give this Designer access to ads at selected locations without granting the whole venue. Optional when venue or advertiser memberships already provide the access they need.</p>'; }
+            echo '</div>';
+        }
+        echo '<p data-hwads-team-role-help class="description" aria-live="polite">Venue roles use venue memberships; advertiser roles use advertiser memberships. Designers can use venue, advertiser or individual location assignments. Account Managers use venue/advertiser memberships. SuperAdmin, Hivertise Admin, Producer and Sales have global scopes.</p></div>';
         HPADS_Admin::layout_close('Save User');echo '</form>';
     }
 }

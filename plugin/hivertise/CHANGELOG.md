@@ -1,3 +1,7 @@
+## 0.0.19
+
+Team-user assignment controls now follow the selected role, hiding and disabling irrelevant fields and explaining Designer location access. Server-side permissions and scope validation are retained.
+
 ## 0.0.18
 
 Removed the custom 12-character minimum for initial team-account passwords. Keeps standard WordPress password storage, required initial password, role/team permission checks and existing accounts unchanged.

@@ -15,6 +15,19 @@
             if (!file.checkValidity()) { event.preventDefault(); file.reportValidity(); }
         });
     });
+    document.querySelectorAll('[data-hwads-team-scopes]').forEach(group => {
+        const role=group.closest('form')?.querySelector('[name="hpads_role"]');if(!role)return;
+        const scopes=JSON.parse(group.dataset.hwadsTeamScopes),help=group.querySelector('[data-hwads-team-role-help]');
+        function updateScopes(){
+            const allowed=scopes[role.value]||[];
+            group.querySelectorAll('[data-hwads-team-scope]').forEach(section=>{
+                const enabled=allowed.includes(section.dataset.hwadsTeamScope);section.hidden=!enabled;
+                section.querySelectorAll('input,select,textarea').forEach(input=>{input.disabled=!enabled;});
+            });
+            help.textContent=role.value==='hpads_designer'?'Designers edit ads and submit revisions. Assign a venue, advertiser or individual location; they cannot manage playlists, approvals, devices or teams.':allowed.length===0?'This role has global access; no venue, advertiser or Designer location assignments are needed.':allowed.length===2?'Account Managers use the selected venue and advertiser memberships.':allowed[0]==='companies'?'Select the venue memberships for this role.':'Select the advertiser memberships for this role.';
+        }
+        role.addEventListener('change',updateScopes);updateScopes();
+    });
     const templatePicker=document.getElementById('hpads-template-picker');
     if(templatePicker) templatePicker.addEventListener('change',()=>{
         const url=new URL(window.location.href); url.searchParams.set('source_template_id',templatePicker.value); url.searchParams.delete('owner'); window.location.href=url.toString();

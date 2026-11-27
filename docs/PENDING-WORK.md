@@ -1,3 +1,7 @@
+## November 27 — role-specific assignment controls
+
+Hivertise 0.0.19 shows only assignment options relevant to the selected team role and disables hidden inputs. Designer location access and server permission checks are retained. Local WordPress/browser checks passed. No deployment. Google Fonts browsing remains tabled.
+
 ## November 27 — password handling and tabled font browsing
 
 Hivertise 0.0.18 removes the custom password-length minimum; see HIVERTISE-0.0.18.md. Google Fonts browsing/preview before installation is tabled by the user, not implemented. Installed Font Library support from 0.0.17 remains included. No deployment.

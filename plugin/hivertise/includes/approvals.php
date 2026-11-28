@@ -31,7 +31,7 @@ final class HPADS_Approvals {
         echo '<p><strong>Who needs to approve?</strong></p>';
         foreach (['any'=>'Any one selected reviewer','all'=>'Every selected reviewer'] as $key=>$label) { echo '<p><label><input type="radio" name="ad_approval_mode" value="'.esc_attr($key).'" '.checked($p['mode'],$key,false).'> '.esc_html($label).'</label></p>'; }
         HPADS_Admin::multi('Selected reviewers','ad_approval_reviewers',$choices,$p['reviewers']);
-        if (!$id) { echo '<p>Save this venue, assign its staff in HWADS → Users, then select reviewers here.</p>'; }
+        if (!$id) { echo '<p>Save this venue, assign its staff in HIVE → Users, then select reviewers here.</p>'; }
         echo '<p class="description">Only selected authorized staff can approve. Every selected reviewer means this list, not all venue users. Changes require pending ads to be resubmitted; already published versions keep playing. SuperAdmin-authored revisions have a separate audited bypass.</p>';
     }
     static function save_policy($in,$r,$d) {

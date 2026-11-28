@@ -1,6 +1,6 @@
 # Hivertise project instructions
 
-- Use Hivertise Box in client-facing text. Internal HPADS identifiers remain for compatibility.
+- Use HIVE branding and Hive device / Hive devices in client-facing text. Existing internal HPADS/HWADS identifiers remain for compatibility.
 - The user's cPanel has neither Terminal nor MultiPHP INI Editor; use available graphical controls or hosting support.
 - For WordPress plugin changes, use a temporary local WordPress instance and local browser, then deliver an installable ZIP. Do not request staging/admin access unless explicitly asked to work on that site.
 - Keep communication concise; omit routine narration unless required by the host.

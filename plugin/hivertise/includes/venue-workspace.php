@@ -56,9 +56,9 @@ final class HPADS_Venue_Workspace {
     }
     static function native_context() {
         global $pagenow;if ($pagenow!=='edit.php') { return; }
-        if (!empty($_GET['hwads_location']) && !self::context_location()) { wp_die('Location unavailable.','HWADS',['response'=>403]); }
-        if (!empty($_GET['hwads_venue'])) { $v=HPADS_Core::get(absint($_GET['hwads_venue']),'company');if (!$v || !HPADS_Core::can($v)) { wp_die('Venue unavailable.','HWADS',['response'=>403]); } }
-        $l=self::context_location();if ($l && !empty($_GET['hwads_venue']) && (int)$l['parent_id']!==absint($_GET['hwads_venue'])) { wp_die('Location does not belong to this venue.','HWADS',['response'=>403]); }
+        if (!empty($_GET['hwads_location']) && !self::context_location()) { wp_die('Location unavailable.','HIVE',['response'=>403]); }
+        if (!empty($_GET['hwads_venue'])) { $v=HPADS_Core::get(absint($_GET['hwads_venue']),'company');if (!$v || !HPADS_Core::can($v)) { wp_die('Venue unavailable.','HIVE',['response'=>403]); } }
+        $l=self::context_location();if ($l && !empty($_GET['hwads_venue']) && (int)$l['parent_id']!==absint($_GET['hwads_venue'])) { wp_die('Location does not belong to this venue.','HIVE',['response'=>403]); }
     }
     static function selectors($fleet,$tab,$v=null,$l=null) {
         $types=['playlists'=>'hpads_playlist','devices'=>'hpads_device','locations'=>'hpads_location','templates'=>'hpads_placement'];
@@ -200,7 +200,7 @@ final class HPADS_Venue_Workspace {
     }
     static function render($id) {
         $p=HPADS_Core::get($id,'playlist');$l=$p?HPADS_Core::get($p['parent_id'],'location'):null;
-        if (!$l || !HPADS_Core::can($l) || !$p || !HPADS_Core::can($p)) { wp_die('Playlist unavailable.','HWADS',['response'=>403]); }
+        if (!$l || !HPADS_Core::can($l) || !$p || !HPADS_Core::can($p)) { wp_die('Playlist unavailable.','HIVE',['response'=>403]); }
         echo '<div class="wrap"><h1>Copy playlist</h1>';self::copy_form($p);echo '</div>';
     }
 }

@@ -1,7 +1,7 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
 final class HPADS_Admin {
-    const PAGES=['dashboard'=>'Dashboard','company'=>'Venues','location'=>'Locations','device'=>'Devices','advertiser'=>'Advertisers','creative'=>'Ads','templates'=>'My Ad Templates','shared'=>'Shared with me','playlist'=>'Playlists','users'=>'Users','billing'=>'Billing','settings'=>'Settings','updates'=>'Player Updates','approvals'=>'Approvals'];
+    const PAGES=['dashboard'=>'Dashboard','company'=>'Venues','location'=>'Locations','device'=>'Hive devices','advertiser'=>'Advertisers','creative'=>'Ads','templates'=>'My Ad Templates','shared'=>'Shared with me','playlist'=>'Playlists','users'=>'Users','billing'=>'Billing','settings'=>'Settings','updates'=>'Player Updates','approvals'=>'Approvals'];
     static function can_section($key) {
         if (!current_user_can('hpads_access')) { return false; }
         if ($key==='billing') { return true; }
@@ -18,7 +18,7 @@ final class HPADS_Admin {
     }
     static function menu() {
         add_menu_page('Hivertise','Hivertise','hpads_access','hpads-dashboard',[__CLASS__,'page'],'dashicons-format-video',21);
-        // Native list URLs need a registered HWADS parent for WordPress's own access check.
+        // Native list URLs need a registered HIVE parent for WordPress's own access check.
         $native=['company'=>'hpads_venue','location'=>'hpads_location','device'=>'hpads_device','advertiser'=>'hpads_advertiser','creative'=>'hpads_placement','templates'=>'hpads_template','playlist'=>'hpads_playlist'];
         foreach (self::PAGES as $key=>$label) {
             if($key==='company')$label='Companies';
@@ -62,14 +62,14 @@ final class HPADS_Admin {
         return $data;
     }
     static function expected_address_field($data,$record) {
-        echo '<p><label for="hwads-expected-address"><strong>Expected installation address</strong></label><br><textarea id="hwads-expected-address" name="expected_address" rows="4" maxlength="500" class="large-text">'.esc_textarea($data['expected_address'] ?? '').'</textarea><br><span class="description">Where this Hivertise Box should be: street, city, state/province, postal code and country. This is your reference address; approximate network location cannot confirm a street address.</span></p>';
+        echo '<p><label for="hwads-expected-address"><strong>Expected installation address</strong></label><br><textarea id="hwads-expected-address" name="expected_address" rows="4" maxlength="500" class="large-text">'.esc_textarea($data['expected_address'] ?? '').'</textarea><br><span class="description">Where this Hive device should be: street, city, state/province, postal code and country. This is your reference address; approximate network location cannot confirm a street address.</span></p>';
         if (empty($data['expected_address']) && $record) {
             $location=HPADS_Core::get($record['parent_id'],'location');
             if ($location && HPADS_Core::can($location) && !empty($location['data']['address'])) { echo '<p>Assigned location address: '.nl2br(esc_html($location['data']['address'])).'</p>'; }
         }
     }
     static function url($kind,$id=null) { if ($id===null && in_array($kind,['creative','templates'],true)) { return HPADS_Ad_Library::url($kind==='templates'?'templates':'all'); } if ($id!==null && HPADS_Storage::active() && in_array($kind,['company','location','device','advertiser','creative','templates','playlist'],true) && (!$id || HPADS_Core::can(HPADS_Core::get($id),true))) { return HPADS_Native_Editor::url($kind==='templates'?'hpads_template':($kind==='creative'?'hpads_placement':HPADS_Storage::type($kind)),$id); } $args=['page'=>'hpads-'.$kind]; if ($id!==null) { $args['edit']=$id; } return add_query_arg($args,admin_url('admin.php')); }
-    static function fail($message) { wp_die(esc_html($message),'HWADS',['response'=>400,'back_link'=>true]); }
+    static function fail($message) { wp_die(esc_html($message),'HIVE',['response'=>400,'back_link'=>true]); }
     static function field($label,$name,$value='',$type='text',$hint='',$attributes=[]) {
         $extra='';foreach (['autocomplete','autocapitalize','spellcheck'] as $attribute) { if (isset($attributes[$attribute])) { $extra.=' '.esc_attr($attribute).'="'.esc_attr($attributes[$attribute]).'"'; } }
         echo '<p><label><strong>'.esc_html($label).'</strong><br><input class="regular-text" type="'.esc_attr($type).'" name="'.esc_attr($name).'" value="'.esc_attr($value).'"'.($type==='number'?' min="0"':'').$extra.'></label>';
@@ -127,7 +127,7 @@ final class HPADS_Admin {
         if ($kind==='playlist' && isset($_GET['revision'])) { self::revision_page(absint($_GET['revision']));return; }
         if (!isset(self::PAGES[$kind])) { return; }
         $is_list=in_array($kind,HPADS_Core::KINDS,true) && !isset($_GET['edit']);
-        echo '<div class="wrap hpads'.($is_list?' hpads-list-page':'').'"><h1 class="wp-heading-inline">'.esc_html($kind==='dashboard'?'Main HWADS Dashboard':'HWADS · '.self::PAGES[$kind]).'</h1>';
+        echo '<div class="wrap hpads'.($is_list?' hpads-list-page':'').'"><h1 class="wp-heading-inline">'.esc_html($kind==='dashboard'?'Main HIVE Dashboard':'HIVE · '.self::PAGES[$kind]).'</h1>';
         if ($is_list && $kind==='device' && HPADS_Player_Updates::owner()) { echo ' <a class="page-title-action" href="'.esc_url(self::url('updates')).'">Player Updates</a>'; }
         if ($is_list && $kind!=='creative' && self::can_add($kind)) {
             $singular=['company'=>'Venue','location'=>'Location','device'=>'Device','advertiser'=>'Advertiser','creative'=>'Media / Ad','playlist'=>'Playlist'];
@@ -199,7 +199,7 @@ final class HPADS_Admin {
     }
     static function revision_page($id) {
         global $wpdb;$m=HPADS_Core::version($id);$playlist=$m?HPADS_Core::get($m['playlist_id'],'playlist'):null;
-        if (!$playlist || !HPADS_Core::can($playlist)) { wp_die('Revision unavailable.','HWADS',['response'=>403]); }
+        if (!$playlist || !HPADS_Core::can($playlist)) { wp_die('Revision unavailable.','HIVE',['response'=>403]); }
         $v=$wpdb->get_row($wpdb->prepare('SELECT created_at,created_by FROM '.HPADS_Core::table(true).' WHERE id=%d',$id),ARRAY_A);
         echo '<div class="wrap"><h1>Playlist revision #'.(int)$id.'</h1><h2>'.esc_html($playlist['title']).'</h2><p>Published '.esc_html(HPADS_Core::display_datetime($v['created_at'],true)).' · user #'.(int)$v['created_by'].'</p><p>Read-only published snapshot. Later edits do not change this revision. Placement links open the current editor.</p><table class="widefat striped"><thead><tr><th>Order</th><th>Placement</th><th>Duration</th><th>Start</th><th>End</th></tr></thead><tbody>';
         foreach ($m['items'] as $i=>$item) {
@@ -277,7 +277,7 @@ final class HPADS_Admin {
                 echo '<p>Authorized locations API <code>'.esc_html(rest_url('hpads/v1/usb-writers/'.$r['id'].'/locations')).'</code></p>';
             }
             if ($r) { self::check('Rotate device key (old key stops working immediately)','rotate_key',false); }
-            if (HPADS_Device_Duplicate::allowed($r)) { echo '<p><a class="button" href="'.esc_url(HPADS_Device_Duplicate::url($r)).'">Duplicate device</a></p><p class="description">Copies saved playback settings into a new device at this location for USB setup. Connection details and history are not copied. Rotate the new device key before connecting a Hivertise Box.</p>'; }
+            if (HPADS_Device_Duplicate::allowed($r)) { echo '<p><a class="button" href="'.esc_url(HPADS_Device_Duplicate::url($r)).'">Duplicate device</a></p><p class="description">Copies saved playback settings into a new device at this location for USB setup. Connection details and history are not copied. Rotate the new device key before connecting a Hive device.</p>'; }
             echo '</div>';
         } elseif ($kind==='creative') {
             HPADS_Ads::fields($r);
@@ -331,7 +331,7 @@ final class HPADS_Admin {
     }
     static function settings() {
         echo '<p>Manage teams in Users, advertiser location eligibility in Advertisers, and ad submissions in Ads.</p>';
-        if (!HPADS_Workflow::global_admin()) { echo '<p>Global HWADS Admin access is required to change settings.</p>'; return; }
+        if (!HPADS_Workflow::global_admin()) { echo '<p>Global HIVE Admin access is required to change settings.</p>'; return; }
         self::begin('settings',null,'settings');
         self::layout_open('Settings');
         self::field('Heartbeat / polling interval (seconds)','heartbeat',HPADS_Core::interval(),'number','60–3600 seconds. Default 300.');
@@ -345,7 +345,7 @@ final class HPADS_Admin {
         self::select('Legacy location eligibility','approval_mode',['automatic'=>'Connected venue locations','manual'=>'Explicit advertiser location assignments'],get_option('hpads_settings',[])['approval_mode'] ?? 'automatic');
         echo '<p>This compatibility setting controls advertiser location eligibility and legacy ads. Placement content approvals always follow the venue policy. Saving settings does not publish a playlist.</p>';
         self::layout_close('Save Settings');echo '</form>';
-        echo '<h2>Upload environment</h2><p>PHP upload_max_filesize: <code>'.esc_html(ini_get('upload_max_filesize')).'</code> · post_max_size: <code>'.esc_html(ini_get('post_max_size')).'</code> · WordPress effective maximum: <strong>'.esc_html(size_format(wp_max_upload_size())).'</strong></p><p>These limits are configured in hosting PHP settings, not by HWADS.</p>';
+        echo '<h2>Upload environment</h2><p>PHP upload_max_filesize: <code>'.esc_html(ini_get('upload_max_filesize')).'</code> · post_max_size: <code>'.esc_html(ini_get('post_max_size')).'</code> · WordPress effective maximum: <strong>'.esc_html(size_format(wp_max_upload_size())).'</strong></p><p>These limits are configured in hosting PHP settings, not by HIVE.</p>';
     }
     static function redirect($kind,$id=null) { wp_safe_redirect(add_query_arg('saved',1,self::url($kind,$id))); exit; }
     static function save() {

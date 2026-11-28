@@ -99,14 +99,14 @@ final class HPADS_Placements {
         if($signed){$item=HPADS_Visit_Metrics::resolve('landing',$id,absint($_GET['hwads_publication']??0),$_GET['hwads_landing']??'',HPADS_Visit_Metrics::query_context($_GET));}
         else{$item=self::published_item($id);}
 
-        if (!$item) { status_header(404);nocache_headers();wp_die('This ad is not published.','HWADS',['response'=>404]); }
+        if (!$item) { status_header(404);nocache_headers();wp_die('This ad is not published.','HIVE',['response'=>404]); }
         if($native&&HPADS_Native_Landing::$old_slug&&!$signed){wp_safe_redirect(self::public_url($id),301);exit;}
         if($native)HPADS_Native_Landing::public_context($item);
         nocache_headers();
         if(($_GET['hwads_source']??'')==='qr'&&!$signed){
             HPADS_Visit_Metrics::record('qr_legacy',['placement_id'=>$id]);
             $external=HPADS_Visit_Metrics::external_destination($item);
-            if($external){header('X-Robots-Tag: noindex, nofollow');wp_redirect($external,302,'HWADS');exit;}
+            if($external){header('X-Robots-Tag: noindex, nofollow');wp_redirect($external,302,'HIVE');exit;}
         }
         $item['tracking_context']=HPADS_Event_Ledger::journey($item);
         HPADS_Visit_Metrics::record('landing',$item);
@@ -138,7 +138,7 @@ final class HPADS_Placements {
     static function preview() { self::preview_record(absint($_GET['id'] ?? 0)); }
     static function preview_record($id,$autosave=null) {
         $r=HPADS_Core::get(absint($id),'creative');
-        if (!$r || !is_user_logged_in() || !HPADS_Workflow::can_ad($r)) { wp_die('Preview unavailable.','HWADS',['response'=>403]); }
+        if (!$r || !is_user_logged_in() || !HPADS_Workflow::can_ad($r)) { wp_die('Preview unavailable.','HIVE',['response'=>403]); }
         if($autosave){$r['title']=$autosave->post_title;$r['data']['description']=$autosave->post_content;$r['data']['landing_layout_custom']=true;$r['data']['landing_text']='';}
         nocache_headers();header('Cache-Control: private, no-store');header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
         // Legacy admin-post links authenticate here, then use a real front-end theme request.
@@ -231,7 +231,7 @@ final class HPADS_Placements {
         $ref=explode(':',sanitize_text_field($in['owner'] ?? ''));
         if (count($ref)!==2 || !in_array($ref[0],['company','advertiser'],true) || !HPADS_Core::get(absint($ref[1]),$ref[0]) || (!self::author_owner($ref[0],absint($ref[1])) && !($r && HPADS_Content_Access::grant($r,true) && [$ref[0],absint($ref[1])]===HPADS_Workflow::owner_ref($r)))) { return HPADS_Core::error('Select an owner available for a property you manage.',403); }
         $ref=[$ref[0],absint($ref[1])];
-        if (($r||$source) && $ref!==HPADS_Workflow::owner_ref($r?:$source) && !(HPADS_Workflow::production() || self::manager())) { return HPADS_Core::error('Owner changes require an authorized HWADS manager.',403); }
+        if (($r||$source) && $ref!==HPADS_Workflow::owner_ref($r?:$source) && !(HPADS_Workflow::production() || self::manager())) { return HPADS_Core::error('Owner changes require an authorized HIVE manager.',403); }
         [$type,$oid]=$ref; $rotation=null;
         $is_library=class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::enabled()&&$mode==='placement'&&(!$r||!empty($r['data']['slot_library']));
         if ($mode==='placement' && !$is_library) {

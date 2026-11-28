@@ -80,7 +80,7 @@ final class HPADS_Storage {
     private static function convert() {
         if (self::active()) { return true; }
         global $wpdb;
-        if (!HPADS_Workflow::global_admin()) { return HPADS_Core::error('A global HWADS administrator must run the post-type upgrade.'); }
+        if (!HPADS_Workflow::global_admin()) { return HPADS_Core::error('A global HIVE administrator must run the post-type upgrade.'); }
         $rows=$wpdb->get_results('SELECT * FROM '.HPADS_Core::table().' ORDER BY id',ARRAY_A);
         $max=0;foreach ($rows as $r) { $max=max($max,(int)$r['id']); }
         $wpdb->query('START TRANSACTION');$created=[];

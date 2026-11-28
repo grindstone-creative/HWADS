@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) { exit; }
 /** Stable device settings links: the link is an identifier, never an access credential. */
 final class HPADS_Device_QR {
     static function url($id) {
-        return add_query_arg(['action'=>'hpads_device_settings','device_id'=>absint($id)],admin_url('admin-post.php','https'));
+        return add_query_arg(['action'=>'hive_device','device_id'=>absint($id)],admin_url('admin-post.php','https'));
     }
     static function allowed($device) {
         return is_user_logged_in() && $device && $device['kind']==='device' && HPADS_Core::can($device,true);
@@ -24,16 +24,16 @@ final class HPADS_Device_QR {
             if (($target->get_error_data()['status'] ?? 0)===401) {
                 HPADS_Public_Device::page(); exit;
             }
-            wp_die(esc_html($target->get_error_message()),'HWADS',['response'=>403]);
+            wp_die(esc_html($target->get_error_message()),'HIVE',['response'=>403]);
         }
-        wp_safe_redirect($target); exit;
+        HPADS_Public_Device::page(); exit;
     }
     static function render($device) {
         if (!self::allowed($device)) { return; }
         $url=self::url($device['id']);
         echo '<section id="hpads-device-qr" class="hpads-device-qr" data-device-id="'.(int)$device['id'].'" data-settings-url="'.esc_attr($url).'">';
-        echo '<h2>Device Settings QR</h2><p>Scan to open this device’s settings. WordPress login and device-management permission are required.</p>';
-        echo '<label for="hpads-device-settings-url"><strong>Device settings link</strong></label><p><input id="hpads-device-settings-url" type="url" class="large-text code" readonly value="'.esc_attr($url).'"> <button type="button" class="button hpads-copy-device-url">Copy Link</button> <a class="button" href="'.esc_url($url).'">Open Settings Link</a></p>';
+        echo '<h2>Hive device QR</h2><p>Scan to open this Hive device’s page. WordPress login and device-management permission are required.</p>';
+        echo '<label for="hpads-device-settings-url"><strong>Hive device link</strong></label><p><input id="hpads-device-settings-url" type="url" class="large-text code" readonly value="'.esc_attr($url).'"> <button type="button" class="button hpads-copy-device-url">Copy Link</button> <a class="button" href="'.esc_url($url).'">Open Hive Device Page</a></p>';
         echo '<div class="hpads-qr-image" role="img" aria-label="QR code for device settings"></div><p class="hpads-qr-status" role="status">Preparing QR code…</p>';
         echo '<p><button type="button" class="button hpads-download-device-svg" disabled>Download QR (SVG)</button> <button type="button" class="button hpads-download-device-png" disabled>Download QR (PNG)</button></p>';
         echo '<p class="description">Print this code for the device. It contains no device API key, password, login token or expiry. Downloading it does not bypass login or grant permissions.</p><noscript><p>Enable JavaScript to generate the QR, or copy the settings link above.</p></noscript></section>';

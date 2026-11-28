@@ -10,7 +10,7 @@ final class HPADS_Device_Health {
     static function command($id) { return get_option('hwads_purge_'.(int)$id,[]); }
     static function queue() {
         $id=absint($_POST['hwads_purge_device'] ?? 0);$r=HPADS_Core::get($id,'device');
-        if (!$r || !HPADS_Core::can($r,true) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['hwads_purge_nonce'] ?? '')),'hwads_purge_'.$id)) { wp_die('Device unavailable or invalid nonce.','HWADS',['response'=>403]); }
+        if (!$r || !HPADS_Core::can($r,true) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['hwads_purge_nonce'] ?? '')),'hwads_purge_'.$id)) { wp_die('Device unavailable or invalid nonce.','HIVE',['response'=>403]); }
         $old=self::command($id);
         if (($old['status'] ?? '')!=='pending') { update_option('hwads_purge_'.$id,['id'=>wp_generate_uuid4(),'status'=>'pending','requested_at'=>time()],false); }
         wp_safe_redirect(HPADS_Admin::url('device',$id));exit;

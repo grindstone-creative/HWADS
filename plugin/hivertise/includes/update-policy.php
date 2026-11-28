@@ -17,7 +17,7 @@ final class HPADS_Update_Policy {
         return HPADS_Core::put('location',$l['title'],$l['parent_id'],$data,$l['id'],$l['revision']);
     }
     static function save() {
-        wp_die('Timed software update settings have been retired. Use Player Updates.','HWADS',['response'=>400]);
+        wp_die('Timed software update settings have been retired. Use Player Updates.','HIVE',['response'=>400]);
     }
     static function render($r) { /* Retired UI. Existing queued commands retain their authorization. */ }
 }

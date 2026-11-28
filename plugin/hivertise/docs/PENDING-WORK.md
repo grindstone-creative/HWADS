@@ -1,3 +1,7 @@
+## November 28 — Hive device pages and local setup (0.0.30 / device 0.6.13)
+
+HIVE labels, compatible QR/shortcode aliases, owner-authorized per-device update actions and credential-free local initial setup kits are implemented. Local WordPress/browser, simulated installer and runtime checks pass. Physical launcher/install/sync/playback and live hosting/Divi acceptance remain. USB Writers keep their station installer. Includes all released 0.0.29 features. Analytics and deferred commerce/video work remain separate. No deployment.
+
 ## November 28 — USB export corrections (0.0.28)
 
 QR exports preserve the editor box dimensions and position; ZIP file dates use export time. Local WordPress/Chrome JPEG and archive checks cover landscape, portrait and bottom-edge layouts. Real-ad re-export and physical USB/TV acceptance remain. No Box update or deployment. Analytics, commerce and unrelated acceptance items below remain separate.

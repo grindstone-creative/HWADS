@@ -23,10 +23,10 @@ def operator(root):
     import threading
     c=display_config(root).get('operator')
     if not c:return 0
-    window=tk.Tk(className='hwads-operator');window.title('Hivertise Box controls')
+    window=tk.Tk(className='hwads-operator');window.title('Hive device controls')
     window.geometry(str(c['width'])+'x'+str(c['height'])+'+'+str(c['x'])+'+'+str(c['y']))
     panel=ttk.Frame(window,padding=30);panel.pack(fill='both',expand=True)
-    ttk.Label(panel,text='Hivertise Box',font=('Sans',24,'bold')).pack(anchor='w')
+    ttk.Label(panel,text='Hive device',font=('Sans',24,'bold')).pack(anchor='w')
     try:branding=json.loads((root/'config/branding.json').read_text())
     except (OSError,ValueError):branding={}
     if isinstance(branding,dict) and branding.get('name'):ttk.Label(panel,text=str(branding['name'])[:200],wraplength=600).pack(anchor='w',pady=8)

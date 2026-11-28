@@ -41,7 +41,7 @@
 .hpads-device-qr .hpads-qr-image svg { display:block;max-width:100%;height:auto;background:#fff; }
 .hpads-device-qr input { max-width:100%;box-sizing:border-box; }
 
-/* Slidestone-style media cards, adapted to independent HPADS placements. */
+/* Slidestone-style media cards, adapted to independent HIVE placements. */
 .hpads-card-preview { width:190px;min-height:100px;background:#fff;display:flex;align-items:center;justify-content:center; }
 .hpads-card-preview img,.hpads-card-preview video { max-width:100%;max-height:160px;object-fit:contain; }
 .hpads-item { background:#fff;align-items:center;box-shadow:0 1px 2px #0000000d; }
@@ -83,7 +83,7 @@ body[class*="post-type-hpads_"] #titlediv #title-prompt-text{position:absolute!i
 /* Keep embed controls inside narrow editor/sidebar boxes. */
 .hwads-embed-codes .hwads-embed-partner{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 .hwads-embed-codes .hwads-generate-embed{margin-top:6px;max-width:100%;white-space:normal;height:auto}
-/* Native HWADS meta boxes can move between the main column and narrow sidebar. */
+/* Native HIVE meta boxes can move between the main column and narrow sidebar. */
 .postbox[id^="hwads-"] .inside{min-width:0;overflow-wrap:anywhere}
 .postbox[id^="hwads-"] input.regular-text,
 .postbox[id^="hwads-"] input.widefat,

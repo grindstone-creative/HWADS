@@ -44,7 +44,7 @@ final class HPADS_Event_Ledger {
         global $wpdb;$table=$web?HPADS_Web_Metrics::table():HPADS_Visit_Metrics::table();$formats=[];foreach($row as $key=>$value)$formats[]=in_array($key,['placement_id','playlist_id','version_id','revision','device_id'],true)?'%d':'%s';
         $ok=$wpdb->query($wpdb->prepare('INSERT IGNORE INTO '.$table.' ('.implode(',',array_keys($row)).') VALUES ('.implode(',',$formats).')',array_values($row)));
         if($ok===false){
-            error_log('HWADS engagement event could not be stored ('.$kind.'). Navigation continues.');
+            error_log('HIVE engagement event could not be stored ('.$kind.'). Navigation continues.');
             // Best effort only: a database outage may also prevent saving this health marker.
             update_option('hwads_engagement_last_write_failure',['at'=>time(),'stream'=>$web?'Embed':'QR and landing'],false);
             return false;

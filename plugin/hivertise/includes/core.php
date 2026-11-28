@@ -34,10 +34,10 @@ final class HPADS_Core {
             payload text NOT NULL,
             PRIMARY KEY  (device_id)
         ) ENGINE=InnoDB $c;");
-        foreach (['hpads_owner'=>'HWADS Owner', 'hpads_admin'=>'HWADS Admin / Account Manager', 'hpads_venue'=>'HWADS Venue Manager', 'hpads_advertiser'=>'HWADS Advertiser'] as $role=>$label) {
+        foreach (['hpads_owner'=>'HIVE Owner', 'hpads_admin'=>'HIVE Admin / Account Manager', 'hpads_venue'=>'HIVE Venue Manager', 'hpads_advertiser'=>'HIVE Advertiser'] as $role=>$label) {
             add_role($role, $label, ['read'=>true, 'hpads_access'=>true, $role=>true]);
         }
-        // The installing WP administrator remains an administrator and gains global HPADS ownership.
+        // The installing WP administrator remains an administrator and gains global HIVE ownership.
         $u = wp_get_current_user();
         if ($u->exists() && current_user_can('activate_plugins')) { $u->add_cap('hpads_owner'); $u->add_cap('hpads_access'); }
         add_option('hpads_settings', ['heartbeat'=>300]);
@@ -69,6 +69,8 @@ final class HPADS_Core {
         add_action('admin_bar_menu',['HPADS_Admin_Access','toolbar'],999);
         add_filter('login_redirect',['HPADS_Admin_Access','login'],10,3);
         add_action('admin_enqueue_scripts', ['HPADS_Admin','assets']);
+        add_action('admin_post_hive_device', ['HPADS_Device_QR','route']);
+        add_action('admin_post_nopriv_hive_device', ['HPADS_Device_QR','route']);
         add_action('admin_post_hpads_device_settings', ['HPADS_Device_QR','route']);
         add_action('admin_post_nopriv_hpads_device_settings', ['HPADS_Device_QR','route']);
         add_action('admin_post_hpads_save', ['HPADS_Admin','save']);

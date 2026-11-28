@@ -23,7 +23,7 @@ final class HPADS_Venue_Editor_Dashboard {
         if ($tab==='settings') { $tab='playlists'; }
         if (!isset($types[$tab])) { $tab='playlists'; }
         $lid=absint($_GET['hwads_location'] ?? 0);$l=$lid?HPADS_Core::get($lid,'location'):null;
-        if ($lid && (!$l || !HPADS_Core::can($l) || (int)$l['parent_id']!==(int)$v['id'])) { wp_die('Location does not belong to an available venue.','HWADS',['response'=>403]); }
+        if ($lid && (!$l || !HPADS_Core::can($l) || (int)$l['parent_id']!==(int)$v['id'])) { wp_die('Location does not belong to an available venue.','HIVE',['response'=>403]); }
         self::$html=self::build($v,$tab,$l);
     }
     static function prepare_readonly() {
@@ -31,7 +31,7 @@ final class HPADS_Venue_Editor_Dashboard {
         $v=HPADS_Core::get(absint($_GET['edit']),'company');if (!$v || !HPADS_Core::can($v) || HPADS_Core::can($v,true)) { return; }
         $tab=sanitize_key($_GET['hwads_tab'] ?? 'playlists');if ($tab==='settings') { $tab='playlists'; }
         $lid=absint($_GET['hwads_location'] ?? 0);$l=$lid?HPADS_Core::get($lid,'location'):null;
-        if ($lid && (!$l || !HPADS_Core::can($l) || (int)$l['parent_id']!==(int)$v['id'])) { wp_die('Location unavailable.','HWADS',['response'=>403]); }
+        if ($lid && (!$l || !HPADS_Core::can($l) || (int)$l['parent_id']!==(int)$v['id'])) { wp_die('Location unavailable.','HIVE',['response'=>403]); }
         self::$html=self::build($v,$tab,$l);
     }
     static function display() { echo self::$html;self::$html=''; }

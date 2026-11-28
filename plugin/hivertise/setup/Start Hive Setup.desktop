@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Start Hive Setup
+Comment=Install software on this Hive device
+Exec=sh -c "exec python3 \"$(dirname \"$1\")/hive_setup.py\"" hive-setup %k
+Terminal=false
+Icon=system-software-install

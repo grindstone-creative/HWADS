@@ -2,7 +2,7 @@
 if (!defined('ABSPATH')) { exit; }
 /** Local, aggregate-only dashboard presentation. No remote chart libraries or tracking requests. */
 final class HPADS_Engagement_Widgets {
-    const SOURCES=['box'=>['Hivertise Box / TV','#2271b1'],'client'=>['Venue website','#008a20'],'third_party'=>['Third-party websites','#c27c00'],'unknown'=>['Unknown / unclassified','#787c82'],'local'=>['Legacy: HWADS-site referrer','#7958a5'],'remote'=>['Legacy: other-site referrer','#a63b70']];
+    const SOURCES=['box'=>['Hive device / TV','#2271b1'],'client'=>['Venue website','#008a20'],'third_party'=>['Third-party websites','#c27c00'],'unknown'=>['Unknown / unclassified','#787c82'],'local'=>['Legacy: HWADS-site referrer','#7958a5'],'remote'=>['Legacy: other-site referrer','#a63b70']];
     static function value($row,$metric) {
         if($metric==='screen_minutes')return ($row['elapsed_ms']??0)/60000;
         if(in_array($metric,['embed_impressions','embed_clicks'],true)){ $suffix=$metric==='embed_clicks'?'_clicks':'';$n=0;foreach(['client','third_party','unknown','local','remote'] as $source)$n+=$row[$source.$suffix]??0;return $n; }

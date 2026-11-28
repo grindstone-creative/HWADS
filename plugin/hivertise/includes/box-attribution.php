@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
-/** Stable public Box references, issued only in authenticated playback payloads. */
+/** Stable public Hive device references, issued only in authenticated playback payloads. */
 final class HPADS_Box_Attribution {
     static function context($device) {
         $id=(int)($device['id']??0);if(!$id)return ['source'=>'box'];

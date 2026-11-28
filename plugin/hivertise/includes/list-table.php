@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
-/** Use the native WordPress list table, retaining HPADS record-level scope checks. */
+/** Use the native WordPress list table, retaining HIVE record-level scope checks. */
 final class HPADS_List_Table extends WP_List_Table {
     private $kind;
     function __construct($kind) {

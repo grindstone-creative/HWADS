@@ -11,7 +11,7 @@ final class HPADS_Dashboards {
         echo '<section class="hwads-dashboard-cards" aria-label="'.esc_attr($label).'">';foreach ($values as $name=>$value) { echo '<div class="hwads-dashboard-card"><span>'.esc_html($name).'</span><strong>'.esc_html(number_format_i18n($value)).'</strong></div>'; }echo '</section>';
     }
     static function profile() {
-        foreach(['hpads_owner'=>'SuperAdmin','hpads_team_admin'=>'HWADS Admin','hpads_designer'=>'Designer','hpads_producer'=>'Producer','hpads_sales'=>'Sales','hpads_account_manager'=>'Account Manager','hpads_admin'=>'Account Manager','hpads_venue_admin'=>'Venue Admin','hpads_venue'=>'Venue Admin','hpads_venue_user'=>'Venue User','hpads_advertiser_admin'=>'Advertiser Admin','hpads_advertiser_user'=>'Advertiser User','hpads_advertiser'=>'Advertiser User'] as $cap=>$label)if(current_user_can($cap))return $label;
+        foreach(['hpads_owner'=>'SuperAdmin','hpads_team_admin'=>'HIVE Admin','hpads_designer'=>'Designer','hpads_producer'=>'Producer','hpads_sales'=>'Sales','hpads_account_manager'=>'Account Manager','hpads_admin'=>'Account Manager','hpads_venue_admin'=>'Venue Admin','hpads_venue'=>'Venue Admin','hpads_venue_user'=>'Venue User','hpads_advertiser_admin'=>'Advertiser Admin','hpads_advertiser_user'=>'Advertiser User','hpads_advertiser'=>'Advertiser User'] as $cap=>$label)if(current_user_can($cap))return $label;
         return HPADS_Core::owner()?'SuperAdmin':'My work';
     }
     static function placement_status($ad) {
@@ -30,7 +30,7 @@ final class HPADS_Dashboards {
     static function work_url($status){if(HPADS_Admin::can_section('creative'))return add_query_arg('work_status',$status,HPADS_Ad_Library::url('placements'));return HPADS_Admin::can_section('approvals')?add_query_arg(['view'=>'all','status'=>$status],HPADS_Admin::url('approvals')):'';}
     static function panel($title,$count,$description,$label,$url,$primary=false){echo '<section class="hwads-work-panel"><h2>'.esc_html($title).'</h2><strong class="hwads-work-count">'.number_format_i18n($count).'</strong><p>'.esc_html($description).'</p>';if($url)echo '<a class="button'.($primary?' button-primary':'').'" href="'.esc_url($url).'">'.esc_html($label).'</a>';echo '</section>';}
     static function main() {
-        $profile=self::profile();$t=self::work_totals();$oversight=in_array($profile,['SuperAdmin','HWADS Admin','Account Manager','Venue Admin'],true);$sales=$profile==='Sales';
+        $profile=self::profile();$t=self::work_totals();$oversight=in_array($profile,['SuperAdmin','HIVE Admin','Account Manager','Venue Admin'],true);$sales=$profile==='Sales';
         echo '<div class="hwads-role-dashboard" data-dashboard-role="'.esc_attr($profile).'" data-dashboard-layout="'.($profile==='SuperAdmin'?'approvals-first':'action-focused').'"><p>'.esc_html($profile).' · Your accessible records only. Published content stays live while changes are reviewed.</p>';
         if(HPADS_View_As::state())echo '<p>Role preview: assigned review actions remain read-only.</p>';
         if($profile==='Designer'){

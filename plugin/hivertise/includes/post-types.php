@@ -1,7 +1,7 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
 final class HPADS_Post_Types {
-    const TYPES=['hpads_venue'=>'Venues','hpads_location'=>'Locations','hpads_device'=>'Devices','hpads_advertiser'=>'Advertisers','hpads_template'=>'My Ad Templates','hpads_placement'=>'Ads','hpads_playlist'=>'Playlists'];
+    const TYPES=['hpads_venue'=>'Venues','hpads_location'=>'Locations','hpads_device'=>'Hive devices','hpads_advertiser'=>'Advertisers','hpads_template'=>'My Ad Templates','hpads_placement'=>'Ads','hpads_playlist'=>'Playlists'];
     const KINDS=['hpads_venue'=>'company','hpads_location'=>'location','hpads_device'=>'device','hpads_advertiser'=>'advertiser','hpads_template'=>'creative','hpads_placement'=>'creative','hpads_playlist'=>'playlist'];
     static function landing_permalink($html,$pid,$new_title=null,$new_slug=null,$post=null) {
         return $html; // Keep WordPress's native permalink and slug editor.
@@ -44,7 +44,7 @@ final class HPADS_Post_Types {
         if (strpos($cap,'create_hpads_')===0) { $type=substr($cap,7);return (int)$uid===get_current_user_id() && isset(self::KINDS[$type]) && HPADS_Admin::can_add(self::KINDS[$type])?['hpads_access']:['do_not_allow']; }
         if (!in_array($cap,['edit_post','read_post','delete_post'],true) || empty($args[0])) { return $caps; }
         $p=get_post($args[0]);if (!$p || !isset(self::TYPES[$p->post_type])) { return $caps; }
-        // HPADS record checks are based on the logged-in actor, matching native admin requests.
+        // HIVE record checks are based on the logged-in actor, matching native admin requests.
         if($cap==='delete_post'&&(int)$uid===get_current_user_id()&&class_exists('HPADS_Ad_Trash')&&$p->post_type==='hpads_placement'){if($p->post_status==='trash'){$r=self::record($p->ID);return $r&&!HPADS_View_As::state()&&HPADS_Workflow::can_ad($r,true)?['hpads_access']:['do_not_allow'];}return HPADS_Ad_Trash::eligible($p)?['hpads_access']:['do_not_allow'];}
         if ((int)$uid!==get_current_user_id() || $cap==='delete_post') { return ['do_not_allow']; }
         $r=self::record($p->ID);if($r && $cap==='edit_post' && $p->post_type==='hpads_playlist' && class_exists('HPADS_Ad_Slots') && HPADS_Ad_Slots::playlist($r) && HPADS_Core::can($r))return ['hpads_access'];if (!$r && HPADS_Native_Editor::supports($p->post_type) && (int)$p->post_author===(int)$uid && HPADS_Admin::can_add(self::KINDS[$p->post_type])) { return ['hpads_access']; }return $r && HPADS_Core::can($r,$cap==='edit_post')?['hpads_access']:['do_not_allow'];
@@ -93,7 +93,7 @@ final class HPADS_Post_Types {
         $p=get_post(absint($_REQUEST['post']));if (!$p || !isset(self::KINDS[$p->post_type])) { return; }
         if (HPADS_Native_Editor::supports($p->post_type)) { return; }
         $r=self::record($p->ID);if (!$r || !HPADS_Core::can($r)) { HPADS_Admin::fail('Entry unavailable.'); }
-        if (($_SERVER['REQUEST_METHOD'] ?? '')!=='GET') { HPADS_Admin::fail('Save this record through its HWADS editor.'); }
+        if (($_SERVER['REQUEST_METHOD'] ?? '')!=='GET') { HPADS_Admin::fail('Save this record through its HIVE editor.'); }
         wp_safe_redirect(HPADS_Admin::url(self::kind_page($p),$r['id']));exit;
     }
     static function actions($actions,$p) {
@@ -152,10 +152,10 @@ final class HPADS_Post_Types {
     static function notice() {
         if (HPADS_Storage::active() || !HPADS_Workflow::global_admin()) { return; }
         global $wpdb;$count=(int)$wpdb->get_var('SELECT COUNT(*) FROM '.HPADS_Core::table());
-        echo '<div class="notice notice-warning"><p><strong>HWADS post-type upgrade:</strong> '.(int)$count.' records will be copied to WordPress posts. Existing IDs, device keys, media and published versions are preserved; legacy tables are retained. Back up your database and uploads first.</p><form action="'.esc_url(admin_url('admin-post.php')).'" method="post"><input type="hidden" name="action" value="hpads_migrate">';wp_nonce_field('hpads_migrate');submit_button('Migrate HWADS Records','primary','submit',false);echo '</form><p>Editing is temporarily unavailable while the upgrade runs.</p></div>';
+        echo '<div class="notice notice-warning"><p><strong>HIVE post-type upgrade:</strong> '.(int)$count.' records will be copied to WordPress posts. Existing IDs, device keys, media and published versions are preserved; legacy tables are retained. Back up your database and uploads first.</p><form action="'.esc_url(admin_url('admin-post.php')).'" method="post"><input type="hidden" name="action" value="hpads_migrate">';wp_nonce_field('hpads_migrate');submit_button('Migrate HIVE Records','primary','submit',false);echo '</form><p>Editing is temporarily unavailable while the upgrade runs.</p></div>';
     }
     static function migrate() {
-        if (!HPADS_Workflow::global_admin()) { wp_die('Not allowed.','HWADS',['response'=>403]); }
+        if (!HPADS_Workflow::global_admin()) { wp_die('Not allowed.','HIVE',['response'=>403]); }
         check_admin_referer('hpads_migrate');$result=HPADS_Storage::migrate();if (is_wp_error($result)) { HPADS_Admin::fail($result->get_error_message()); }
         wp_safe_redirect(HPADS_Admin::url('dashboard'));exit;
     }

@@ -1,4 +1,4 @@
-/* Saved per-ad thumbnail frames; shared by HWADS lists and template pickers. */
+/* Saved per-ad thumbnail frames; shared by HIVE lists and template pickers. */
 (()=>{'use strict';
 const pending=[],seen=new WeakSet();let active=0;
 function drain(){while(active<2&&pending.length){const host=pending.shift();if(!host.isConnected)continue;active++;draw(host).finally(()=>{active--;drain();});}}

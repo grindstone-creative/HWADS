@@ -3,17 +3,17 @@ if (!defined('ABSPATH')) { exit; }
 /** Team permissions and ad submission rules; no device or public authentication bypasses. */
 final class HPADS_Workflow {
     const ROLES=[
-        'hpads_owner'=>'HWADS SuperAdmin / Owner',
-        'hpads_team_admin'=>'HWADS Admin',
-        'hpads_producer'=>'HWADS Producer',
+        'hpads_owner'=>'HIVE SuperAdmin / Owner',
+        'hpads_team_admin'=>'HIVE Admin',
+        'hpads_producer'=>'HIVE Producer',
         'hpads_designer'=>'Designer',
-        'hpads_account_manager'=>'HWADS Account Manager',
-        'hpads_sales'=>'HWADS Sales',
+        'hpads_account_manager'=>'HIVE Account Manager',
+        'hpads_sales'=>'HIVE Sales',
         'hpads_advertiser_admin'=>'Advertiser Admin',
         'hpads_advertiser_user'=>'Advertiser User',
         'hpads_venue_admin'=>'Venue Admin',
         'hpads_venue_user'=>'Venue User',
-        'hpads_admin'=>'HWADS Account Manager (legacy, scoped)',
+        'hpads_admin'=>'HIVE Account Manager (legacy, scoped)',
         'hpads_venue'=>'Venue Manager (legacy)',
         'hpads_advertiser'=>'Advertiser User (legacy)'
     ];
@@ -101,7 +101,7 @@ final class HPADS_Workflow {
         return in_array($id,HPADS_Core::assigned($type==='advertiser'?'advertisers':'companies'),true);
     }
     static function manager_review($ad,$decision,$note='') {
-        if (!self::can_manager_review($ad)) { return HPADS_Core::error('This ad must be reviewed by its assigned HWADS account manager.',403); }
+        if (!self::can_manager_review($ad)) { return HPADS_Core::error('This ad must be reviewed by its assigned HIVE account manager.',403); }
         if (!in_array($decision,['approved','rejected'],true)) { return HPADS_Core::error('Invalid account manager decision.'); }
         $d=$ad['data']; $entry=['status'=>$decision,'revision'=>(int)$d['content_revision'],'by'=>get_current_user_id(),'at'=>gmdate('c'),'note'=>substr(sanitize_textarea_field($note),0,1000)];
         $d['manager_review']=$entry; $d['state']=$decision==='approved'?'venue_review':'changes_requested';
@@ -156,8 +156,9 @@ final class HPADS_Workflow {
     }
     static function upgrade() {
         foreach (self::ROLES as $key=>$label) { add_role($key,$label,['read'=>true,'hpads_access'=>true,$key=>true]); }
+        $roles=wp_roles();$renamed=false;foreach(array_keys(self::ROLES) as $key){if(isset($roles->roles[$key]['name'])){$name=preg_replace('/\b(?:HWADS|HPADS)\b/','HIVE',$roles->roles[$key]['name']);if($name!==$roles->roles[$key]['name']){$roles->roles[$key]['name']=$name;$roles->role_names[$key]=$name;$renamed=true;}}}if($renamed)update_option($roles->role_key,$roles->roles);
         foreach (array_keys(self::ROLES) as $role_key) { $role=get_role($role_key);if ($role && $role_key!=='hpads_sales' && !$role->has_cap('upload_files')) { $role->add_cap('upload_files'); } }
-        // Current HWADS Admins and the previously supported legacy role use the native uploader.
+        // Current HIVE Admins and the previously supported legacy role use the native uploader.
         foreach (['hpads_team_admin','hpads_admin'] as $role_key) { $upload_admin=get_role($role_key);if ($upload_admin) { foreach (['install_plugins','upload_plugins','update_plugins','activate_plugins'] as $cap) { if (!$upload_admin->has_cap($cap)) { $upload_admin->add_cap($cap); } } } }
         if (get_option('hpads_workflow_schema')==='2') { return; }
         global $wpdb;

@@ -18,7 +18,7 @@ final class HPADS_Landing_Layout {
         $options=[0=>'Built-in layout (no shared page)'];
         foreach (get_posts(['post_type'=>'page','post_status'=>['publish','private'],'numberposts'=>-1,'orderby'=>'title','order'=>'ASC']) as $p) { if (self::candidate($p->ID,true)) { $options[$p->ID]=$p->post_title; } }
         HPADS_Admin::select('Default landing-page layout','landing_page_id',$options,get_option('hpads_settings',[])['landing_page_id'] ?? 0);
-        echo '<p>Choose a WordPress page for the shared layout. Put <code>[hwads_ad_content]</code> where each ad’s simple-editor text should appear. Optional: <code>[hwads_ad_title]</code> and <code>[hwads_ad_media]</code>. Changing this page updates the shared design for all ads using it; published ad text remains frozen until its playlist is updated. Existing custom ad layouts keep their saved content.</p>';
+        echo '<p>Choose a WordPress page for the shared layout. Put <code>[hive_ad_content]</code> where each ad’s simple-editor text should appear. Optional: <code>[hive_ad_title]</code> and <code>[hive_ad_media]</code>. Changing this page updates the shared design for all ads using it; published ad text remains frozen until its playlist is updated. Existing custom ad layouts keep their saved content.</p>';
     }
     static function placeholder($text) { return is_user_logged_in() && current_user_can('edit_pages')?'<p class="hwads-layout-placeholder">'.esc_html($text).'</p>':''; }
     static function is_layout($body) {
@@ -36,8 +36,8 @@ final class HPADS_Landing_Layout {
     /** Inline old ad-text placeholders without evaluating unrelated shortcodes or Divi modules. */
     static function editor_body($body,$data) {
         $text=(string)($data['landing_text']??'');
-        $body=preg_replace('~<p>\s*(\[hwads_ad_content\s*\])\s*</p>~i','$1',$body);
-        if(preg_match('/(?<!\[)\[hwads_ad_content\s*\](?!\])/i',$body))return preg_replace_callback('/(?<!\[)\[hwads_ad_content\s*\](?!\])/i',function()use($text){return $text;},$body);
+        $body=preg_replace('~<p>\s*(\[(?:hwads|hive)_ad_content\s*\])\s*</p>~i','$1',$body);
+        if(preg_match('/(?<!\[)\[(?:hwads|hive)_ad_content\s*\](?!\])/i',$body))return preg_replace_callback('/(?<!\[)\[(?:hwads|hive)_ad_content\s*\](?!\])/i',function()use($text){return $text;},$body);
         if(trim($body)==='')return $text;
         if($text==='' || str_contains($body,$text))return $body;
         if(preg_match('/\[et_pb_[a-z0-9_]+\b/i',$body))return $body."\n".'[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_text]'.$text.'[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]';
@@ -74,8 +74,8 @@ final class HPADS_Landing_Layout {
     static function default_body($content,$post) {
         if ($content!=='' || !in_array($post->post_type ?? '',['hpads_template','hpads_placement'],true)) { return $content; }
         $source=!empty($_GET['source_template_id'])?HPADS_Placements::source(absint($_GET['source_template_id'])):null;
-        return $source?self::editor_body($source['data']['description'] ?? '',$source['data']):'[hwads_ad_title heading="1"]
-[hwads_ad_media]';
+        return $source?self::editor_body($source['data']['description'] ?? '',$source['data']):'[hive_ad_title heading="1"]
+[hive_ad_media]';
     }
     static function draft_item($r) {
         $d=$r['data'];$pid=HPADS_Storage::post_id($r['id']);$builder=HPADS_Divi::custom_layout($r['id']);

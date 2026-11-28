@@ -62,14 +62,14 @@ final class HPADS_Landing_Links {
     static function route() {
         if(!isset($_GET['hwads_landing_click']))return;
         $link=$_GET['hwads_landing_click'];$id=absint($_GET['placement']??0);$version=absint($_GET['publication']??0);$context=HPADS_Visit_Metrics::query_context($_GET);$grant=$_GET['link_grant']??'';
-        if(!is_string($link)||!preg_match('/^content_[a-f0-9]{32}$/D',$link)||!is_array($context)||!is_string($grant))wp_die('This published link is unavailable.','HWADS',['response'=>404]);
+        if(!is_string($link)||!preg_match('/^content_[a-f0-9]{32}$/D',$link)||!is_array($context)||!is_string($grant))wp_die('This published link is unavailable.','HIVE',['response'=>404]);
         $expected=hash_hmac('sha256','landing-content:'.$id.':'.$version.':'.$link.'|'.wp_json_encode($context),wp_salt('auth'));
-        if(!hash_equals($expected,$grant))wp_die('This published link is unavailable.','HWADS',['response'=>404]);
+        if(!hash_equals($expected,$grant))wp_die('This published link is unavailable.','HIVE',['response'=>404]);
         $item=HPADS_Visit_Metrics::item($id,$version);$catalog=$item?self::catalog($item):[];$entry=$catalog[$link]??null;$url=$entry?self::destination($entry['url']??''):'';
-        if(!$url)wp_die('This published link is unavailable.','HWADS',['response'=>404]);
+        if(!$url)wp_die('This published link is unavailable.','HIVE',['response'=>404]);
         $item['tracking_context']=$context;$item['link_id']=$link;
         nocache_headers();header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
         HPADS_Visit_Metrics::record('landing_content',$item,HPADS_Event_Ledger::request_id());
-        wp_redirect($url,302,'HWADS');exit;
+        wp_redirect($url,302,'HIVE');exit;
     }
 }

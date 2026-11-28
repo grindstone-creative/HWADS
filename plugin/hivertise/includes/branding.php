@@ -15,10 +15,10 @@ final class HPADS_Branding {
             echo '<section class="hwads-branding"><h3>'.esc_html($label).'</h3>';
             if($kind!=='parent'){
                 echo '<p><label>Branding source <select name="'.esc_attr($key.'_mode').'">';
-                foreach(['inherit'=>'Inherit from parent (default)','default'=>($key==='startup_branding_attachment_id'?'Use global HWADS startup logo':'Use generic HWADS fallback'),'custom'=>'Use custom logo'] as $value=>$text)echo '<option value="'.$value.'" '.selected($mode,$value,false).'>'.esc_html($text).'</option>';
+                foreach(['inherit'=>'Inherit from parent (default)','default'=>($key==='startup_branding_attachment_id'?'Use global HIVE startup logo':'Use generic HIVE fallback'),'custom'=>'Use custom logo'] as $value=>$text)echo '<option value="'.$value.'" '.selected($mode,$value,false).'>'.esc_html($text).'</option>';
                 echo '</select></label></p>';
             }
-            echo '<input type="hidden" name="'.esc_attr($key).'" value="'.$id.'"><img alt="Selected logo" style="max-width:240px;max-height:120px;display:'.($url&&($kind==='parent'||$mode==='custom')?'block':'none').'" src="'.esc_url($url).'"><p><button type="button" class="button" data-branding-choose>Choose / upload PNG logo</button> <button type="button" class="button" data-branding-clear>Clear / inherit</button></p><p class="description">PNG, maximum 8 MB and 4096 × 4096. '.($kind==='parent'?($key==='startup_branding_attachment_id'?'Global HWADS startup logo.':'Generic fallback only; venue branding starts at the venue company.'):'Custom logos apply only when Use custom logo is selected.').'</p></section>';
+            echo '<input type="hidden" name="'.esc_attr($key).'" value="'.$id.'"><img alt="Selected logo" style="max-width:240px;max-height:120px;display:'.($url&&($kind==='parent'||$mode==='custom')?'block':'none').'" src="'.esc_url($url).'"><p><button type="button" class="button" data-branding-choose>Choose / upload PNG logo</button> <button type="button" class="button" data-branding-clear>Clear / inherit</button></p><p class="description">PNG, maximum 8 MB and 4096 × 4096. '.($kind==='parent'?($key==='startup_branding_attachment_id'?'Global HIVE startup logo.':'Generic fallback only; venue branding starts at the venue company.'):'Custom logos apply only when Use custom logo is selected.').'</p></section>';
         }
     }
     static function save($in,$old){
@@ -26,7 +26,7 @@ final class HPADS_Branding {
             if(!array_key_exists($key,$in)&&!array_key_exists($key.'_mode',$in))continue;
             if($key==='startup_branding_attachment_id'&&!self::staff()){
                 // Reject forged changes; do not clear staff settings during ordinary venue edits.
-                if((array_key_exists($key,$in)&&absint($in[$key])!==(int)($old[$key]??0)) || (isset($in[$key.'_mode'])&&$in[$key.'_mode']!==self::mode($old,$key)))return HPADS_Core::error('Startup branding can only be changed by HWADS staff.',403);
+                if((array_key_exists($key,$in)&&absint($in[$key])!==(int)($old[$key]??0)) || (isset($in[$key.'_mode'])&&$in[$key.'_mode']!==self::mode($old,$key)))return HPADS_Core::error('Startup branding can only be changed by HIVE staff.',403);
                 continue;
             }
             $id=array_key_exists($key,$in)?absint($in[$key]):(int)($old[$key]??0);

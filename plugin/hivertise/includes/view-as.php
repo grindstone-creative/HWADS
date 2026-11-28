@@ -36,11 +36,11 @@ final class HPADS_View_As {
         echo '<button class="button" type="submit">Preview team</button></form><p>Preview applies to this login session, including other tabs. Content changes remain read-only.'.(HPADS_Admin_Access::plugin_upload_admin() && current_user_can('install_plugins')?' Plugin uploads, replacements and activation are available and make real changes to this site.':' Exit preview before saving changes.').'</p></div>';
     }
     static function change() {
-        if (!self::owner()) { wp_die('Only SuperAdmin can preview roles.','HWADS',['response'=>403]); }check_admin_referer('hwads_view_as');
+        if (!self::owner()) { wp_die('Only SuperAdmin can preview roles.','HIVE',['response'=>403]); }check_admin_referer('hwads_view_as');
         $role=sanitize_key($_REQUEST['role'] ?? '');
         if ($role && $role!=='hpads_owner') {
-            if (!isset(HPADS_Workflow::ROLES[$role])) { wp_die('Unknown role.','HWADS',['response'=>400]); }
-            $v=['role'=>$role];foreach (['companies'=>'company','advertisers'=>'advertiser','locations'=>'location'] as $key=>$kind) { $id=absint($_POST[$key] ?? 0);if ($id && !HPADS_Core::get($id,$kind)) { wp_die('Unknown team.','HWADS',['response'=>400]); }$v[$key]=$id; }set_transient(self::key(),$v,8*HOUR_IN_SECONDS);
+            if (!isset(HPADS_Workflow::ROLES[$role])) { wp_die('Unknown role.','HIVE',['response'=>400]); }
+            $v=['role'=>$role];foreach (['companies'=>'company','advertisers'=>'advertiser','locations'=>'location'] as $key=>$kind) { $id=absint($_POST[$key] ?? 0);if ($id && !HPADS_Core::get($id,$kind)) { wp_die('Unknown team.','HIVE',['response'=>400]); }$v[$key]=$id; }set_transient(self::key(),$v,8*HOUR_IN_SECONDS);
         } else { delete_transient(self::key()); }
         wp_safe_redirect(admin_url('admin.php?page=hpads-dashboard'));exit;
     }
@@ -54,6 +54,6 @@ final class HPADS_View_As {
         if ($action==='hwads_view_as') { return; }
         $safe_ajax=wp_doing_ajax() && in_array($action,['heartbeat','query-attachments','hpads_owner_playlists','hwads_embed_code'],true);
         global $pagenow;if(self::plugin_change_allowed($pagenow,array_merge($_GET,$_POST))) { return; }$unsafe_route=$pagenow==='admin-post.php' && !in_array($action,['hpads_ad_review_preview','hpads_playlist_preview','hpads_landing_preview'],true);
-        if ($unsafe_route || ($_SERVER['REQUEST_METHOD'] ?? 'GET')==='POST' && !$safe_ajax || in_array($action,['delete','trash','untrash','activate','deactivate','update','install-plugin','delete-plugin'],true)) { wp_die('Role preview is read-only. Return to SuperAdmin before making changes.','HWADS',['response'=>403,'back_link'=>true]); }
+        if ($unsafe_route || ($_SERVER['REQUEST_METHOD'] ?? 'GET')==='POST' && !$safe_ajax || in_array($action,['delete','trash','untrash','activate','deactivate','update','install-plugin','delete-plugin'],true)) { wp_die('Role preview is read-only. Return to SuperAdmin before making changes.','HIVE',['response'=>403,'back_link'=>true]); }
     }
 }

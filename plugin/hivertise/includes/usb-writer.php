@@ -104,7 +104,7 @@ final class HPADS_USB_Writer {
             unset($publication['analytics_grant']);
             foreach ($publication['items'] as &$item) {
                 $placement = (int)($item['placement_id'] ?? 0);
-                // Use the destination directly, without a Box or venue tracking reference.
+                // Use the destination directly, without a Hive device or venue tracking reference.
                 $item['qr_url'] = !empty($item['qr_enabled']) && $placement
                     ? (HPADS_Visit_Metrics::external_destination($item) ?:
                         HPADS_Visit_Metrics::landing_url($placement, $publication['version_id'],

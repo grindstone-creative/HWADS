@@ -80,7 +80,7 @@ final class HPADS_Migration {
         if (is_array($v)) { $out=[];foreach($v as $k=>$x)$out[$k]=self::value($k,$x,$map,$assets,$urls);return $out; }
         if (is_string($v)) {
             $v=strtr($v,$urls);
-            return preg_replace_callback('/(\[hwads_(?:playlist|placement)\b[^\]]*\bid\s*=\s*[\x22\x27]?)([0-9]+)/',function($m)use($map){return $m[1].($map[(int)$m[2]] ?? $m[2]);},$v);
+            return preg_replace_callback('/(\[(?:hwads|hive)_(?:playlist|placement)\b[^\]]*\bid\s*=\s*[\x22\x27]?)([0-9]+)/',function($m)use($map){return $m[1].($map[(int)$m[2]] ?? $m[2]);},$v);
         }
         return $v;
     }
@@ -124,15 +124,15 @@ final class HPADS_Migration {
     static function matches_type($r,$type){return $type==='all'||($r['kind']==='creative'?($r['data']['record_type']??'placement'):$r['kind'])===$type;}
     static function fingerprint($plan){return hash('sha256',wp_json_encode($plan['records']));}
     static function export_preview() {
-        if(!self::allowed())wp_die('Access denied.','HWADS',['response'=>403]);check_admin_referer('hwads_export');
+        if(!self::allowed())wp_die('Access denied.','HIVE',['response'=>403]);check_admin_referer('hwads_export');
         try{$type=sanitize_key($_POST['export_type']??'');if(!isset(self::types()[$type]))throw new RuntimeException('Choose an export type.');$roots=$type==='all'?null:HPADS_Core::ids($_POST['export_ids']??[]);if($roots!==null){$by=[];foreach(self::records() as $r)$by[$r['id']]=$r;foreach($roots as $id)if(!isset($by[$id])||!self::matches_type($by[$id],$type))throw new RuntimeException('Choose records of the selected export type.');}$plan=self::export_plan($roots);if(count($plan['records'])>2000)throw new RuntimeException('Selection exceeds 2000 records.');set_transient('hwads_export_preview_'.get_current_user_id(),['roots'=>$roots,'plan'=>$plan,'fingerprint'=>self::fingerprint($plan),'token'=>wp_generate_uuid4()],600);wp_safe_redirect(admin_url('admin.php?page=hwads-migration'));exit;}catch(Throwable $e){wp_die(esc_html($e->getMessage()),'Export',['back_link'=>true]);}
     }
     static function download() {
-        if(!self::allowed())wp_die('Access denied.','HWADS',['response'=>403]);check_admin_referer('hwads_export');
+        if(!self::allowed())wp_die('Access denied.','HIVE',['response'=>403]);check_admin_referer('hwads_export');
         try{$preview=get_transient('hwads_export_preview_'.get_current_user_id());if(!$preview||!hash_equals($preview['token'],(string)($_POST['preview_token']??'')))throw new RuntimeException('Preview expired. Preview the export again.');$plan=self::export_plan($preview['roots']);if(!hash_equals($preview['fingerprint'],self::fingerprint($plan)))throw new RuntimeException('Selected content changed. Preview the export again.');$bundle=self::bundle($preview['roots']);self::validate($bundle);$json=wp_json_encode($bundle,JSON_UNESCAPED_SLASHES);if(strlen($json)>64*1024*1024)throw new RuntimeException('Bundle exceeds 64 MB.');nocache_headers();header('Content-Type: application/json');header('Content-Disposition: attachment; filename="hwads-content.json"');echo $json;}catch(Throwable $e){wp_die(esc_html($e->getMessage()),'Export',['back_link'=>true]);}exit;
     }
     static function handle() {
-        if(!self::allowed())wp_die('Access denied.','HWADS',['response'=>403]);check_admin_referer('hwads_import');
+        if(!self::allowed())wp_die('Access denied.','HIVE',['response'=>403]);check_admin_referer('hwads_import');
         try{$key='hwads_import_preview_'.get_current_user_id();
             if(!empty($_POST['commit'])||!empty($_POST['review_selection'])){
                 $preview=get_transient($key);if(!$preview||!hash_equals($preview['token'],(string)($_POST['preview_token']??'')))throw new RuntimeException('Preview expired. Upload again.');
@@ -154,7 +154,7 @@ final class HPADS_Migration {
     static function action_fingerprint($bundle,$mode,$reuse){$prior=get_option('hwads_import_map',[])[self::import_profile($bundle,$reuse)]??[];$actions=[];foreach($bundle['records'] as $r){$id=$reuse[$r['id']]??($mode==='skip'?($prior[$r['id']]??0):0);$dest=$id?HPADS_Core::get($id,$r['kind']):null;$actions[$r['id']]=$dest?[$id,$dest['revision']]:[0,0];}return hash('sha256',wp_json_encode($actions));}
     static function needed_media($records,$media){$needed=[];foreach($records as $r)foreach(self::media_ids($r['data']) as $id)$needed[$id]=true;$strings=html_entity_decode(wp_json_encode(array_column($records,'data'),JSON_UNESCAPED_SLASHES),ENT_QUOTES);foreach($media as $id=>$m)foreach(array_merge([$m['url']],$m['aliases']??[]) as $url)if($url!==''&&strpos($strings,$url)!==false){$needed[$id]=true;break;}return $needed;}
     static function page() {
-        if(!self::allowed())wp_die('Access denied.','HWADS',['response'=>403]);
+        if(!self::allowed())wp_die('Access denied.','HIVE',['response'=>403]);
         echo '<div class="wrap"><h1>Import / Export</h1><p>Choose individual records or a complete venue, location or playlist. Required owners, relationships and media are included automatically and shown before download. Imports create independent drafts without overwriting existing content.</p><p>Content only: no devices, credentials, users, sharing, approval history, analytics or published versions. Maximum 2000 records / 64 MB, subject to hosting upload limits.</p>';
         $result=get_transient('hwads_import_result_'.get_current_user_id());if($result)echo '<div class="notice notice-success"><p>Created '.(int)$result['created'].' records; reused '.(int)($result['reused']??0).' destinations; skipped '.(int)$result['skipped'].' prior imports; copied '.(int)$result['media'].' media files.</p></div>';
         $type=sanitize_key($_GET['export_type']??'all');if(!isset(self::types()[$type]))$type='all';

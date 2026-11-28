@@ -75,14 +75,14 @@ final class HPADS_Web_Metrics {
     static function click_route(){
         if(!isset($_GET['hwads_embed_click']))return;
         $id=absint($_GET['placement']??0);$version=absint($_GET['publication']??0);$source=$_GET['embed_source']??'';$partner=$_GET['partner']??'';$grant=$_GET['click_grant']??'';
-        if(!is_string($source)||!self::valid_context($source,$partner)||!is_string($grant)||!hash_equals(self::click_token($id,$version,$source,$partner),$grant))wp_die('This embedded ad link is unavailable.','HWADS',['response'=>404]);
+        if(!is_string($source)||!self::valid_context($source,$partner)||!is_string($grant)||!hash_equals(self::click_token($id,$version,$source,$partner),$grant))wp_die('This embedded ad link is unavailable.','HIVE',['response'=>404]);
         $item=HPADS_Visit_Metrics::item($id,$version);
-        if(!$item||(!empty($item['start_utc'])&&strtotime($item['start_utc'])>time())||(!empty($item['end_utc'])&&strtotime($item['end_utc'])<=time()))wp_die('This published ad is unavailable.','HWADS',['response'=>404]);
+        if(!$item||(!empty($item['start_utc'])&&strtotime($item['start_utc'])>time())||(!empty($item['end_utc'])&&strtotime($item['end_utc'])<=time()))wp_die('This published ad is unavailable.','HIVE',['response'=>404]);
         nocache_headers();header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
         $event_id=HPADS_Event_Ledger::request_id();$context=['source'=>$source,'partner'=>$partner,'origin'=>'embed','journey'=>HPADS_Event_Ledger::identity($event_id,'journey')];
         if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&!HPADS_Event_Ledger::prefetch()&&self::ready()&&self::quota())HPADS_Event_Ledger::store('click',$item,$context,$event_id);
         $external=HPADS_Visit_Metrics::external_destination($item);
-        if($external)wp_redirect($external,302,'HWADS');else wp_safe_redirect(HPADS_Visit_Metrics::landing_url($id,$version,$context),302);exit;
+        if($external)wp_redirect($external,302,'HIVE');else wp_safe_redirect(HPADS_Visit_Metrics::landing_url($id,$version,$context),302);exit;
     }
     static function code_ajax(){
         check_ajax_referer('hwads_embed_code','nonce');$type=sanitize_key($_POST['type']??'');$id=absint($_POST['id']??0);$partner=wp_unslash($_POST['partner']??'');
@@ -90,7 +90,7 @@ final class HPADS_Web_Metrics {
         $account=wp_unslash($_POST['partner_account']??'');
         if($account!==''){$partner=HPADS_Partner_Accounts::code($account);if($partner==='')wp_send_json_error(['message'=>'Choose an accessible partner account.'],403);}
         if(!self::valid_context('third_party',$partner))wp_send_json_error(['message'=>'Choose an accessible ad and a partner identifier using up to 64 lowercase letters, numbers, hyphens or underscores.'],403);
-        wp_send_json_success(['iframe'=>HPADS_Embeds::frame($type,$id,'16/9',['embed_source'=>'third_party','partner'=>$partner]),'shortcode'=>'[hwads_'.$type.' id="'.$id.'" source="third_party"'.($partner!==''?' partner="'.$partner.'"':'').']']);
+        wp_send_json_success(['iframe'=>HPADS_Embeds::frame($type,$id,'16/9',['embed_source'=>'third_party','partner'=>$partner]),'shortcode'=>'[hive_'.$type.' id="'.$id.'" source="third_party"'.($partner!==''?' partner="'.$partner.'"':'').']']);
     }
     static function receive($request) {
         if(!self::ready())return HPADS_Core::error('Embed activity storage upgrade is incomplete.',503);
@@ -130,7 +130,7 @@ final class HPADS_Web_Metrics {
         return $wpdb->get_results($wpdb->prepare('SELECT source,event_kind,'.($partners?'partner,':'').'COUNT(*) event_count FROM '.self::table()." WHERE $field=%d AND report_day>=%s AND report_day<=%s".($partners?" AND source='third_party' AND partner<>''":'').' GROUP BY source,event_kind'.($partners?',partner':''),$id,$from,$to),ARRAY_A);
     }
     static function report($kind,$id,$from,$to) {
-        if(!self::ready()){echo '<p>Embedded ad activity storage is not ready. Ask HWADS staff to check the plugin database upgrade.</p>';return;}
+        if(!self::ready()){echo '<p>Embedded ad activity storage is not ready. Ask HIVE staff to check the plugin database upgrade.</p>';return;}
         $labels=['client'=>'Venue website','third_party'=>'Third-party websites','unknown'=>'Unknown / unclassified','local'=>'Legacy: HWADS-site referrer','remote'=>'Legacy: other-site referrer'];$counts=[];
         foreach(self::totals($kind,$id,$from,$to) as $r)$counts[$r['source']][$r['event_kind']]=(int)$r['event_count'];
         echo '<h3>Embedded ad activity</h3><table class="widefat striped"><thead><tr><th>Embed source</th><th>Impressions</th><th>Ad clicks</th></tr></thead><tbody>';

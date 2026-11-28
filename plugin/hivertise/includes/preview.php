@@ -13,14 +13,14 @@ final class HPADS_Preview {
     }
     static function route() {
         if (!is_user_logged_in()) { auth_redirect(); }
-        $id=absint($_GET['id'] ?? 0);$items=self::items($id);if (is_wp_error($items)) { wp_die('Playlist unavailable.','HWADS',['response'=>403]); }
+        $id=absint($_GET['id'] ?? 0);$items=self::items($id);if (is_wp_error($items)) { wp_die('Playlist unavailable.','HIVE',['response'=>403]); }
         nocache_headers();header('Cache-Control: private, no-store');header('Referrer-Policy: no-referrer');header('X-Robots-Tag: noindex, nofollow');
         $p=HPADS_Core::get($id,'playlist');
         self::render($items,$p['title']);
     }
     static function ad_route() {
         $ad=HPADS_Core::get(absint($_GET['id'] ?? 0),'creative');
-        if (!is_user_logged_in() || !$ad || !HPADS_Approvals::placement($ad) || !HPADS_Workflow::can_ad($ad)) { wp_die('Placement unavailable.','HWADS',['response'=>403]); }
+        if (!is_user_logged_in() || !$ad || !HPADS_Approvals::placement($ad) || !HPADS_Workflow::can_ad($ad)) { wp_die('Placement unavailable.','HIVE',['response'=>403]); }
         nocache_headers();header('Cache-Control: private, no-store');header('Referrer-Policy: no-referrer');header('X-Robots-Tag: noindex, nofollow');
         $d=$ad['data'];$item=array_merge(HPADS_Visuals::payload($d),['id'=>$ad['id'],'title'=>$ad['title'],'url'=>wp_get_attachment_url($d['attachment_id']),'video'=>strpos((string)get_post_mime_type($d['attachment_id']),'video/')===0,'width'=>$d['width'] ?? 1920,'height'=>$d['height'] ?? 1080,'seconds'=>$d['duration'] ?? HPADS_Core::inherited_duration($ad),'qr_url'=>HPADS_Placements::qr_url($ad['id']),'entrance'=>$d['transition_in'] ?? 'none','exit'=>$d['transition_out'] ?? 'none']);
         self::render([$item],$ad['title']);

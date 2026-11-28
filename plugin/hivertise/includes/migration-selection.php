@@ -34,7 +34,7 @@ final class HPADS_Migration_Selection {
         }
         return ['records'=>$out,'roots'=>$roots,'contexts'=>array_map('intval',array_keys($context))];
     }
-    static function shortcodes($data,$visit){foreach($data as $v){if(is_array($v))self::shortcodes($v,$visit);elseif(is_string($v)&&preg_match_all('/\[hwads_(playlist|placement)\b[^\]]*\bid\s*=\s*[\x22\x27]?([0-9]+)/',$v,$m))foreach($m[2] as $i=>$id)$visit((int)$id,$m[1][$i]);}}
+    static function shortcodes($data,$visit){foreach($data as $v){if(is_array($v))self::shortcodes($v,$visit);elseif(is_string($v)&&preg_match_all('/\[(?:hwads|hive)_(playlist|placement)\b[^\]]*\bid\s*=\s*[\x22\x27]?([0-9]+)/',$v,$m))foreach($m[2] as $i=>$id)$visit((int)$id,$m[1][$i]);}}
     static function trim($data,$keep){
         $out=[];foreach($data as $key=>$v){
             if(isset(HPADS_Migration::REFS[$key])||$key==='owner_id')$v=$v&&isset($keep[$v])?$v:0;

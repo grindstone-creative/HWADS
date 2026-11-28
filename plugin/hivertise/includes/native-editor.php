@@ -144,7 +144,7 @@ final class HPADS_Native_Editor {
         if($r&&$post->post_type==='hpads_placement'){
             $published=HPADS_Placements::published_item($r['id']);
             $saved_text=$d['landing_text']??(HPADS_Divi::uses_builder($post->ID)?'':($d['description']??''));
-            if($published&&(($d['description']??'')!==($published['landing']['description']??'')||$saved_text!==HPADS_Landing_Layout::text($published['landing']??[])))echo '<div class="notice notice-warning inline"><p>Saved landing page differs from the published version. Update the containing playlist after any required approval to make it public. Existing QR links may still refer to an older publication until the Hivertise Box syncs.</p></div>';
+            if($published&&(($d['description']??'')!==($published['landing']['description']??'')||$saved_text!==HPADS_Landing_Layout::text($published['landing']??[])))echo '<div class="notice notice-warning inline"><p>Saved landing page differs from the published version. Update the containing playlist after any required approval to make it public. Existing QR links may still refer to an older publication until the Hive device syncs.</p></div>';
         }
 
     }
@@ -214,9 +214,9 @@ final class HPADS_Native_Editor {
         if(self::preview_request()&&in_array($data['post_type']??'',['hpads_placement','hpads_template'],true))return $data;
         if(!self::$writing && $update && ($data['post_type']??'')==='hpads_playlist' && class_exists('HPADS_Ad_Slots')){$record=self::record((int)($postarr['ID']??$raw['ID']??0));if(HPADS_Ad_Slots::playlist($record)&&!HPADS_Core::can($record,true))wp_die('You may manage authorized Ad Slots, but cannot change this playlist configuration.','Hivertise',['response'=>403]);}
         if (self::$writing || !self::supports($data['post_type'] ?? '') || empty($_POST['hwads_native_nonce'])) { return $data; }
-        if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['hwads_native_nonce'])),'hwads_native_save')) { wp_die('Invalid editor nonce.','HWADS',['response'=>403]); }
+        if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['hwads_native_nonce'])),'hwads_native_save')) { wp_die('Invalid editor nonce.','HIVE',['response'=>403]); }
         $pid=absint($_POST['post_ID'] ?? 0);$post=get_post($pid);
-        if (!$post || $data['post_type']!==$post->post_type || !current_user_can('edit_post',$pid)) { wp_die('Entry unavailable.','HWADS',['response'=>403]); }
+        if (!$post || $data['post_type']!==$post->post_type || !current_user_can('edit_post',$pid)) { wp_die('Entry unavailable.','HIVE',['response'=>403]); }
         $r=self::record($pid);$input=wp_unslash($_POST);
         if ($r && (int)($input['hwads_revision'] ?? 0)!==(int)$r['revision']) { HPADS_Editor_Guard::fail($pid,HPADS_Core::error('This entry changed. Reload before saving.'),$input); }
         if (isset(self::CONFIG[$post->post_type])) { $check=self::prepare_config(self::CONFIG[$post->post_type],$input,$r);if (is_wp_error($check)) { HPADS_Editor_Guard::fail($pid,$check,$input); } }

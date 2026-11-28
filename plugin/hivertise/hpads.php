@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hivertise
  * Description: Central venue, device, media and playlist management.
- * Version: 0.0.29
+ * Version: 0.0.30
  * Requires at least: 6.4
  * Requires PHP: 8.0
  * Author: Hivertise
@@ -10,7 +10,7 @@
  * Text Domain: hpads
  */
 if (!defined('ABSPATH')) { exit; }
-define('HPADS_VERSION', '0.0.29');
+define('HPADS_VERSION', '0.0.30');
 define('HPADS_FILE', __FILE__);
 require_once __DIR__ . '/includes/post-types.php';
 add_action('init',['HPADS_Post_Types','register']);
@@ -80,6 +80,10 @@ HPADS_Engagement::init();
 
 require_once __DIR__ . '/includes/public-device.php';
 HPADS_Public_Device::init();
+require_once __DIR__ . '/includes/hive-device-updates.php';
+HIVE_Device_Updates::init();
+// New HIVE shortcodes coexist with all saved legacy shortcodes.
+add_action('init',function(){global $shortcode_tags;foreach($shortcode_tags as $tag=>$callback){if(strpos($tag,'hwads_')===0){$alias='hive_'.substr($tag,6);if(!shortcode_exists($alias))add_shortcode($alias,$callback);}}},100);
 
 require_once __DIR__ . '/includes/visit-metrics.php';
 HPADS_Visit_Metrics::init();

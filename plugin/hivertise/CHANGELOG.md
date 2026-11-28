@@ -1,3 +1,9 @@
+## 0.0.30 — November 28, 2026
+
+- Use HIVE/Hive device labels with legacy record, QR and shortcode compatibility.
+- Add permission-checked device-page software actions through the existing signed updater.
+- Generate credential-free initial setup kits with a local setup window for prepared devices.
+
 ## 0.0.29 — November 28, 2026
 
 - Add Remote shell and Screen share links to USB Writer device records.

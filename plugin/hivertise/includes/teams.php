@@ -80,7 +80,7 @@ final class HPADS_Teams {
             $password=(string)($in['user_pass'] ?? '');
             if (!$login || !is_email($email) || $password==='') { return HPADS_Core::error('Enter a username, valid email and initial password.'); }
             // Do not attach team access to an existing email/account: that requires a global administrator.
-            if (username_exists($login) || email_exists($email)) { return HPADS_Core::error('That account already exists. Ask the global administrator to add an HWADS role through WordPress Users first.'); }
+            if (username_exists($login) || email_exists($email)) { return HPADS_Core::error('That account already exists. Ask the global administrator to add a HIVE role through WordPress Users first.'); }
             $new=wp_insert_user(['user_login'=>$login,'user_email'=>$email,'display_name'=>$name,'user_pass'=>$password,'role'=>$role]);
             if (is_wp_error($new)) { return $new; } $u=new WP_User($new);
         } else {
@@ -97,7 +97,7 @@ final class HPADS_Teams {
         require_once ABSPATH.'wp-admin/includes/class-wp-list-table.php'; require_once __DIR__.'/users-table.php';
         if (self::can_manage()) { echo '<p><a class="page-title-action" href="'.esc_url(HPADS_Admin::url('users',0)).'">Add New User</a></p>'; }
         echo '<p><a class="button" href="'.esc_url(admin_url('profile.php')).'">Edit My Profile</a></p>';
-        echo '<p>Only HWADS staff and members of relevant advertiser/venue teams appear here. Existing unrelated WordPress accounts are excluded.</p>';
+        echo '<p>Only HIVE staff and members of relevant advertiser/venue teams appear here. Existing unrelated WordPress accounts are excluded.</p>';
         $table=new HPADS_Users_Table(); $table->prepare_items();
         echo '<form method="get"><input type="hidden" name="page" value="hpads-users">'; $table->search_box('Search Users','hpads-users'); $table->display(); echo '</form>';
     }
@@ -118,7 +118,7 @@ final class HPADS_Teams {
         HPADS_Admin::field('Display name','display_name',$u?$u->display_name:'','text','',['autocomplete'=>'off']);
         if (!$u) {
             HPADS_Admin::field('Username','user_login','','text','',['autocomplete'=>'off','autocapitalize'=>'none','spellcheck'=>'false']); HPADS_Admin::field('Email','user_email','','email','',['autocomplete'=>'off','autocapitalize'=>'none','spellcheck'=>'false']);
-            HPADS_Admin::field('Initial password','user_pass','','password','Share the initial credentials yourself. HWADS does not send account emails in this release.',['autocomplete'=>'new-password']);
+            HPADS_Admin::field('Initial password','user_pass','','password','Share the initial credentials yourself. HIVE does not send account emails in this release.',['autocomplete'=>'new-password']);
         } else { echo '<p>'.esc_html($u->user_login).' · '.esc_html($u->user_email).'</p>'; }
         $current=''; if ($u) { foreach (array_keys(self::role_choices()) as $r) { if ($u->has_cap($r)) { $current=$r; break; } } }
         HPADS_Admin::select('Team role','hpads_role',self::role_choices(),$current);

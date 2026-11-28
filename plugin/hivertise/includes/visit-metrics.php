@@ -98,11 +98,11 @@ final class HPADS_Visit_Metrics {
         $item=self::resolve($channel,absint($_GET['placement']??0),absint($_GET['publication']??0),$_GET['grant']??'',$context);
         if($item)$item['tracking_context']=HPADS_Event_Ledger::journey($item,$channel==='qr'?'qr':'unknown');
         $url=$item&&in_array($channel,['qr','link','landing_link'],true)?self::destination($channel,$item):null;
-        if(!$url)wp_die('This published link is unavailable.','HWADS',['response'=>404]);
+        if(!$url)wp_die('This published link is unavailable.','HIVE',['response'=>404]);
         nocache_headers();header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
         if($channel==='landing_link')$item['link_id']='website';
         self::record($channel,$item,HPADS_Event_Ledger::request_id());
-        if($channel==='qr'&&!self::external_destination($item))wp_safe_redirect($url,302);else wp_redirect($url,302,'HWADS');exit;
+        if($channel==='qr'&&!self::external_destination($item))wp_safe_redirect($url,302);else wp_redirect($url,302,'HIVE');exit;
     }
     static function totals($kind,$id,$from,$to){if(!HPADS_Analytics::can_report($kind,$id))return [];global $wpdb;$field=$kind==='playlist'?'playlist_id':'placement_id';return $wpdb->get_results($wpdb->prepare('SELECT channel,COUNT(*) visits FROM '.self::table()." WHERE $field=%d AND report_day>=%s AND report_day<=%s GROUP BY channel",$id,$from,$to),ARRAY_A);}
     static function qr_totals($kind,$id,$from,$to,$partners=false){
@@ -116,11 +116,11 @@ final class HPADS_Visit_Metrics {
         foreach([$counts['qr']+$counts['qr_legacy'],$counts['landing'],$counts['landing_link']+$counts['landing_content'],$counts['landing_link'],$counts['link']] as $n)echo '<td>'.number_format_i18n($n).'</td>';echo '</tr></tbody></table>';
         if(self::ready()){
             $sources=['box'=>0,'client'=>0,'third_party'=>0,'unknown'=>0];foreach(self::qr_totals($kind,$id,$from,$to) as $r)if(isset($sources[$r['source']]))$sources[$r['source']]=(int)$r['scans'];
-            echo '<h4>QR scan source</h4><table class="widefat striped"><thead><tr><th>Hivertise Box / TV</th><th>Venue website embed</th><th>Third-party embed</th><th>Unknown / legacy</th></tr></thead><tbody><tr>';foreach($sources as $n)echo '<td>'.number_format_i18n($n).'</td>';echo '</tr></tbody></table>';
+            echo '<h4>QR scan source</h4><table class="widefat striped"><thead><tr><th>Hive device / TV</th><th>Venue website embed</th><th>Third-party embed</th><th>Unknown / legacy</th></tr></thead><tbody><tr>';foreach($sources as $n)echo '<td>'.number_format_i18n($n).'</td>';echo '</tr></tbody></table>';
             $partners=self::qr_totals($kind,$id,$from,$to,true);if($partners){echo '<h4>Third-party QR partners</h4><table class="widefat striped"><thead><tr><th>Partner identifier</th><th>QR code scans</th></tr></thead><tbody>';foreach($partners as $r)echo '<tr><td>'.esc_html($r['partner']).'</td><td>'.number_format_i18n($r['scans']).'</td></tr>';echo '</tbody></table>';}
-        }else echo '<p>QR source storage is not ready. Ask HWADS staff to check the plugin database upgrade.</p>';
+        }else echo '<p>QR source storage is not ready. Ask HIVE staff to check the plugin database upgrade.</p>';
         if($counts['qr_legacy'])echo '<p>Includes '.number_format_i18n($counts['qr_legacy']).' older QR arrivals without publication attribution; these are included only in placement reports.</p>';
-        echo '<p>QR counts are requests through issued QR links, not unique people or verified physical scans. Source identifies the issued code; a copied code retains its source. Older links and historical records remain Unknown / legacy. New Box attribution starts after the Box syncs the updated QR links. External QR destinations do not create HWADS landing loads or website-button clicks. An internal QR destination may also load an HWADS landing page; do not add the columns together. Website-button clicks are included in Landing-page link clicks, not additional clicks. Both are separate from embedded-ad clicks. Legacy outbound clicks retain older links whose origin cannot be reliably reclassified. Repeat requests and automated traffic can count; Published editor links are tracked separately in Landing-page link clicks. Records are retained for 90 days.</p>';
+        echo '<p>QR counts are requests through issued QR links, not unique people or verified physical scans. Source identifies the issued code; a copied code retains its source. Older links and historical records remain Unknown / legacy. New Hive device attribution starts after the Hive device syncs the updated QR links. External QR destinations do not create HIVE landing loads or website-button clicks. An internal QR destination may also load a HIVE landing page; do not add the columns together. Website-button clicks are included in Landing-page link clicks, not additional clicks. Both are separate from embedded-ad clicks. Legacy outbound clicks retain older links whose origin cannot be reliably reclassified. Repeat requests and automated traffic can count; Published editor links are tracked separately in Landing-page link clicks. Records are retained for 90 days.</p>';
     }
     static function cleanup(){global $wpdb;$n=$wpdb->query($wpdb->prepare('DELETE FROM '.self::table().' WHERE received_at<%s LIMIT 5000',gmdate('Y-m-d H:i:s',time()-90*DAY_IN_SECONDS)));if($n===5000&&!wp_next_scheduled('hwads_visit_cleanup_batch'))wp_schedule_single_event(time()+60,'hwads_visit_cleanup_batch');}
 }

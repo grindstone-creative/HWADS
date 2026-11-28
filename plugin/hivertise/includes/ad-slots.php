@@ -158,9 +158,9 @@ final class HPADS_Ad_Slots {
     static function form_start($op){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="hwads_slot_action"><input type="hidden" name="operation" value="'.esc_attr($op).'">';wp_nonce_field('hwads_slot_action');}
     static function page(){if(!current_user_can('hpads_access'))wp_die('Access denied.','Hivertise',['response'=>403]);HPADS_Slot_Commerce::billing();}
     static function route(){
-        check_admin_referer('hwads_slot_action');if(!self::enabled()||!current_user_can('hpads_access')||HPADS_View_As::state())wp_die('Access denied.','HWADS',['response'=>403]);
+        check_admin_referer('hwads_slot_action');if(!self::enabled()||!current_user_can('hpads_access')||HPADS_View_As::state())wp_die('Access denied.','HIVE',['response'=>403]);
         $op=sanitize_key($_POST['operation']??'');$id=absint($_POST['reservation']??0);
         if($op==='assign')$result=self::assign($id,absint($_POST['approval']??0));elseif($op==='cancel'&&!empty($_POST['confirm']))$result=self::cancel($id);elseif($op==='buy'){HPADS_Slot_Commerce::checkout();return;}else$result=HPADS_Core::error('Choose a valid action.');
-        set_transient('hwads_slot_notice_'.get_current_user_id(),is_wp_error($result)?$result->get_error_message():'Ad Slot updated. Online Hivertise Boxes receive the publication on their next sync.',120);wp_safe_redirect(admin_url('admin.php?page=hwads-ad-slots'));exit;
+        set_transient('hwads_slot_notice_'.get_current_user_id(),is_wp_error($result)?$result->get_error_message():'Ad Slot updated. Online Hive devices receive the publication on their next sync.',120);wp_safe_redirect(admin_url('admin.php?page=hwads-ad-slots'));exit;
     }
 }

@@ -24,7 +24,7 @@ final class HPADS_Divi {
         $d=$r['data'];$d['description']=$post->post_content;if(!has_shortcode($post->post_content,'hwads_ad_content'))$d['landing_text']='';$d['landing_layout_custom']=true;$d['content_revision']=(int)($d['content_revision'] ?? 0)+1;
         $d['state']='draft';$d['submission_revision']=0;$d['reviews']=[];$d['manager_review']=[];$d['approved_locations']=[];$d=HPADS_Approvals::authored($d,$r,$post->post_title);
         self::$syncing=true;
-        try { $result=HPADS_Core::put('creative',$post->post_title,$r['parent_id'],$d,$r['id'],$r['revision']);if (is_wp_error($result)) { wp_die('The landing page changed in another tab. Reload before saving.','HWADS',['response'=>409]); } }
+        try { $result=HPADS_Core::put('creative',$post->post_title,$r['parent_id'],$d,$r['id'],$r['revision']);if (is_wp_error($result)) { wp_die('The landing page changed in another tab. Reload before saving.','HIVE',['response'=>409]); } }
         finally { self::$syncing=false; }
     }
     // Read stored metadata independently of the admin-only builder UI override.
@@ -40,7 +40,7 @@ final class HPADS_Divi {
         if(class_exists('HPADS_Native_Landing')&&HPADS_Native_Landing::$native_request&&!isset($_GET['et_fb'])){if(!empty($_GET['preview']))HPADS_Native_Landing::preview();return;}
         if (!is_singular(self::types())) { return; }$pid=get_queried_object_id();
         // Templates and actual front-end builder sessions remain private editing routes.
-        if (!is_user_logged_in() || !current_user_can('edit_post',$pid)) { global $wp_query;$wp_query->set_404();status_header(404);nocache_headers();wp_die('Ad editing preview unavailable.','HWADS',['response'=>404]); }
+        if (!is_user_logged_in() || !current_user_can('edit_post',$pid)) { global $wp_query;$wp_query->set_404();status_header(404);nocache_headers();wp_die('Ad editing preview unavailable.','HIVE',['response'=>404]); }
         if (isset($_GET['et_fb']) && !self::editor_enabled()) { wp_safe_redirect(add_query_arg(['post'=>$pid,'action'=>'edit'],admin_url('post.php')));exit; }
         $record=HPADS_Post_Types::record($pid);if ($record) { HPADS_Landing_Layout::$context=HPADS_Landing_Layout::draft_item($record); }
         nocache_headers();header('Cache-Control: private, no-store');header('X-Robots-Tag: noindex, nofollow');

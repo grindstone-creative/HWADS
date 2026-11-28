@@ -162,14 +162,14 @@ final class HPADS_Analytics {
     static function request_queue() {
         $id=absint($_POST['device_id'] ?? 0);check_admin_referer('hwads_queue_snapshot_'.$id);
         $device=HPADS_Core::get($id,'device');
-        if (!$device || !HPADS_Core::can($device) || HPADS_View_As::state()) { wp_die('Device diagnostics unavailable.','HWADS',['response'=>403]); }
+        if (!$device || !HPADS_Core::can($device) || HPADS_View_As::state()) { wp_die('Device diagnostics unavailable.','HIVE',['response'=>403]); }
         $request=get_option('hwads_pending_snapshot_'.$id,[]);$request=array_merge($request,['id'=>wp_generate_uuid4(),'status'=>'pending','requested_at'=>time(),'requested_by'=>get_current_user_id()]);update_option('hwads_pending_snapshot_'.$id,$request,false);
         wp_safe_redirect(self::queue_url($id));exit;
     }
     static function request_purge() {
         $id=absint($_POST['device_id'] ?? 0);check_admin_referer('hwads_queue_purge_'.$id);
         $device=HPADS_Core::get($id,'device');
-        if (!$device || !HPADS_Core::can($device,true) || HPADS_View_As::state() || empty($_POST['confirm_purge'])) { wp_die('Purge not authorized.','HWADS',['response'=>403]); }
+        if (!$device || !HPADS_Core::can($device,true) || HPADS_View_As::state() || empty($_POST['confirm_purge'])) { wp_die('Purge not authorized.','HIVE',['response'=>403]); }
         $snapshot=get_option('hwads_pending_snapshot_'.$id,[]);$data=$snapshot['data'] ?? [];
         if (time()-($data['received_at'] ?? 0)>900) { wp_die('Refresh the snapshot before purging.'); }
         $records=[];foreach ($data['records'] ?? [] as $r) {
@@ -200,11 +200,11 @@ final class HPADS_Analytics {
     }
     static function queue_page() {
         $id=absint($_GET['device_id'] ?? 0);$device=HPADS_Core::get($id,'device');
-        if (!$device || !HPADS_Core::can($device)) { wp_die('Device diagnostics unavailable.','HWADS',['response'=>403]); }
+        if (!$device || !HPADS_Core::can($device)) { wp_die('Device diagnostics unavailable.','HIVE',['response'=>403]); }
         $request=get_option('hwads_pending_snapshot_'.$id,[]);$data=$request['data'] ?? null;
-        echo '<div class="wrap"><h1>Pending playback records</h1><h2>'.esc_html($device['title']).'</h2><p>These are the pending upload records last received from this Hivertise Box, not a live playback list. Every row is awaiting upload confirmation. Successful uploads clear matching records automatically; newer checkpoints can briefly remain queued. Purge is a manual recovery action for stuck records and requires the matching Hivertise Box software update. Older software will leave a purge request unacknowledged.</p>';
+        echo '<div class="wrap"><h1>Pending playback records</h1><h2>'.esc_html($device['title']).'</h2><p>These are the pending upload records last received from this Hive device, not a live playback list. Every row is awaiting upload confirmation. Successful uploads clear matching records automatically; newer checkpoints can briefly remain queued. Purge is a manual recovery action for stuck records and requires the matching Hive device software update. Older software will leave a purge request unacknowledged.</p>';
         $purge=get_option('hwads_queue_purge_'.$id,[]);
-        if ($purge) { $purge_state=$purge['status']==='pending' && time()-$purge['requested_at']>=3600?'expired':$purge['status'];echo '<p>Purge: '.esc_html($purge_state).(($purge['status'] ?? '')==='completed'?' · '.(int)$purge['deleted'].' records removed':' · waiting for the Hivertise Box; request expires after one hour').'</p>'; }
+        if ($purge) { $purge_state=$purge['status']==='pending' && time()-$purge['requested_at']>=3600?'expired':$purge['status'];echo '<p>Purge: '.esc_html($purge_state).(($purge['status'] ?? '')==='completed'?' · '.(int)$purge['deleted'].' records removed':' · waiting for the Hive device; request expires after one hour').'</p>'; }
         if (!HPADS_View_As::state() && HPADS_Core::can($device,true) && $data && time()-$data['received_at']<=900) {
             echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="hwads_queue_purge"><input type="hidden" name="device_id" value="'.$id.'">';wp_nonce_field('hwads_queue_purge_'.$id);
             echo '<p><label><input required type="checkbox" name="confirm_purge" value="1"> Discard '.count($data['records']).' pending records shown in this snapshot. Unreported metrics can be lost. Newer checkpoints are preserved. Playback continues; an active play may queue a newer checkpoint again.</label></p>';submit_button('Purge pending queue','delete','submit',false);echo '</form>';
@@ -212,7 +212,7 @@ final class HPADS_Analytics {
         if (!HPADS_View_As::state()) { echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="hwads_queue_snapshot"><input type="hidden" name="device_id" value="'.$id.'">';wp_nonce_field('hwads_queue_snapshot_'.$id);submit_button('Check pending records','secondary','submit',false);echo '</form>'; }
         if (($request['status'] ?? '')==='pending') {
             $until=(int)($request['requested_at']??0)+120;$auto=$until>time();
-            echo '<p'.($auto?' data-hwads-pending-until="'.esc_attr($until).'"':'').'>'.($data?'Checking for newer pending records. The previous results remain below until the Hivertise Box responds.':'Waiting for pending records from the Hivertise Box.').($auto?' This page checks for results automatically for up to two minutes.':' Automatic checking has stopped. Reload this page later, or choose Check pending records to try again.').'</p>';
+            echo '<p'.($auto?' data-hwads-pending-until="'.esc_attr($until).'"':'').'>'.($data?'Checking for newer pending records. The previous results remain below until the Hive device responds.':'Waiting for pending records from the Hive device.').($auto?' This page checks for results automatically for up to two minutes.':' Automatic checking has stopped. Reload this page later, or choose Check pending records to try again.').'</p>';
             if($auto)wp_enqueue_script('hwads-pending-records',plugins_url('assets/pending-records.js',HPADS_FILE),[],HPADS_VERSION,true);
         }
         if (!$data) { echo '<p>No pending-record check has been received yet. Choose Check pending records to request one.</p></div>';return; }
@@ -266,7 +266,7 @@ final class HPADS_Analytics {
         $qualified=HPADS_Engagement::record_data($kind,$id,$from,$to);
         if(is_wp_error($qualified))echo '<p>'.esc_html($qualified->get_error_message()).'</p>';
         else { $q=$qualified['totals'];echo '<p><strong>Plays: '.esc_html(HPADS_Engagement::metric($q['plays'],$qualified['screen_ready'])).' · Screen-minutes: '.esc_html(HPADS_Engagement::metric($q['elapsed_ms']/60000,$qualified['screen_ready'],2)).'</strong></p>';if($q['observations']>$q['assessed'])echo '<p>Some historical video records lack a frozen qualification rule or usable duration. Their screen time is included, but they are not counted as qualifying plays.</p>'; }
-        echo '<h3>Playback upload diagnostics</h3><p>Starts and completions below are diagnostic observations, not qualifying play counts.</p><table class="widefat striped"><thead><tr><th>Device</th><th>Location</th><th>Channel</th><th>Recorded starts</th><th>Completed</th><th>Screen-minutes</th><th>Last received</th><th>Queue status <abbr title="Pending: awaiting confirmation. Rejected: refused observations retained on the Hivertise Box. Dropped: observations discarded by the Hivertise Box. These counts describe upload health, not qualifying plays." tabindex="0" aria-label="Upload queue definitions">(?)</abbr></th></tr></thead><tbody>';
+        echo '<h3>Playback upload diagnostics</h3><p>Starts and completions below are diagnostic observations, not qualifying play counts.</p><table class="widefat striped"><thead><tr><th>Device</th><th>Location</th><th>Channel</th><th>Recorded starts</th><th>Completed</th><th>Screen-minutes</th><th>Last received</th><th>Queue status <abbr title="Pending: awaiting confirmation. Rejected: refused observations retained on the Hive device. Dropped: observations discarded by the Hive device. These counts describe upload health, not qualifying plays." tabindex="0" aria-label="Upload queue definitions">(?)</abbr></th></tr></thead><tbody>';
         foreach (self::totals($kind,$id,$dates[0],$dates[1],true) as $row) {
             $device=HPADS_Core::get($row['device_id'],'device');$location=HPADS_Core::get($row['location_id'],'location');
             if(!HPADS_Core::can($device)||!HPADS_Core::can($location))continue;

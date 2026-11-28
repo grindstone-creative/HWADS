@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '0.6.11'
+VERSION = '0.6.13'
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -342,8 +342,8 @@ class SystemHealth:
 
 def default_logo():
     import struct,zlib
-    letters={'H':['101','101','111','101','101'],'W':['10001','10001','10101','10101','01010'],'A':['010','101','111','101','101'],'D':['110','101','101','101','110'],'S':['111','100','111','001','111']}
-    scale=10;width,height=640,360;text='HWADS';glyphs=[letters[c] for c in text];total=sum(len(g[0])+1 for g in glyphs)*scale;start=(width-total)//2;top=(height-5*scale)//2;rows=[]
+    letters={'I':['111','010','010','010','111'],'V':['101','101','101','101','010'],'E':['111','100','110','100','111'],'H':['101','101','111','101','101'],'W':['10001','10001','10101','10101','01010'],'A':['010','101','111','101','101'],'D':['110','101','101','101','110'],'S':['111','100','111','001','111']}
+    scale=10;width,height=640,360;text='HIVE';glyphs=[letters[c] for c in text];total=sum(len(g[0])+1 for g in glyphs)*scale;start=(width-total)//2;top=(height-5*scale)//2;rows=[]
     for y in range(height):
         row=bytearray(bytes([14,20,29])*width);x=start
         for glyph in glyphs:

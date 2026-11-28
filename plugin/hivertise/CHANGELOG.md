@@ -1,3 +1,8 @@
+## 0.0.29 — November 28, 2026
+
+- Add Remote shell and Screen share links to USB Writer device records.
+- Apply newer approved QR settings when manually managed playlists are explicitly published or updated.
+
 ## 0.0.28 — November 28, 2026
 
 - Preserve the editor QR box dimensions and position in USB JPEG exports, including dense tracking codes.

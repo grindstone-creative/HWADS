@@ -222,7 +222,7 @@ final class HPADS_Core {
         }
         return $out;
     }
-    static function publish($id) { if(class_exists('HPADS_Playlist_Manager')&&HPADS_Playlist_Manager::applies(self::get($id,'playlist')))return HPADS_Playlist_Manager::publish($id);if(class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::playlist(self::get($id,'playlist'))){if(!self::can(self::get($id,'playlist'),true))return self::error('Access denied.',403);return HPADS_Ad_Slots::publish($id);}return HPADS_Playlist_Limits::locked($id,function() use($id){return self::publish_locked($id);}); }
+    static function publish($id) { if(class_exists('HPADS_Playlist_Manager')&&HPADS_Playlist_Manager::applies(self::get($id,'playlist')))return HPADS_Playlist_Manager::publish($id,true);if(class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::playlist(self::get($id,'playlist'))){if(!self::can(self::get($id,'playlist'),true))return self::error('Access denied.',403);return HPADS_Ad_Slots::publish($id);}return HPADS_Playlist_Limits::locked($id,function() use($id){return self::publish_locked($id);}); }
     private static function publish_locked($id) {
         global $wpdb;
         $p=HPADS_Playlist_Limits::fresh($id,'playlist');

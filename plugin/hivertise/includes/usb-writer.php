@@ -62,7 +62,7 @@ final class HPADS_USB_Writer {
         $data['type'] = 'usb_writer';
         $data['usb_all_locations'] = $all;
         $data['usb_locations'] = array_values($ids);
-        return $data;
+        return HPADS_Admin::remote_access_input($input, $data);
     }
 
     static function routes() {

@@ -95,7 +95,7 @@ final class HPADS_Admin {
         foreach (['action'=>'hpads_save','operation'=>$action,'kind'=>$kind,'id'=>$r['id'] ?? 0,'revision'=>$r['revision'] ?? 0] as $k=>$v) { echo '<input type="hidden" name="'.esc_attr($k).'" value="'.esc_attr($v).'">'; }
     }
     static function remote_access_fields($d) {
-        echo '<h3>Remote access</h3><p class="description">Optional Hivertise Box remote access links. Leave blank until you have the URLs. Each saved link opens in a new tab using your Connect login.</p>';
+        echo '<h3>Remote access</h3><p class="description">Optional device remote access links. Leave blank until you have the URLs. Each saved link opens in a new tab using your Connect login.</p>';
         foreach (['remote_shell_url'=>['Remote shell URL','Open remote shell'],'screen_share_url'=>['Screen share URL','Open screen share']] as $key=>$labels) {
             self::field($labels[0],$key,$d[$key] ?? '','url');
             if (!empty($d[$key])) { echo '<p><a class="button" href="'.esc_url($d[$key],['https']).'" target="_blank" rel="noopener noreferrer">'.esc_html($labels[1]).'</a></p>'; }
@@ -257,13 +257,13 @@ final class HPADS_Admin {
             self::select('Location','parent_id',self::choices('location'),$r['parent_id'] ?? absint($_GET['location_id'] ?? 0));
             self::check('Allow device API access','enabled',$d['enabled'] ?? true);
             if ($writer || !$r) { HPADS_USB_Writer::fields($d); }
+            self::remote_access_fields($d);
             if (!$writer) {
                 echo '<div class="hpads-playback-device-fields">';
                 HPADS_Branding::field($d,$kind);
                 self::expected_address_field($d,$r);
                 self::select('Display orientation','orientation',['horizontal'=>'Horizontal / landscape','vertical'=>'Vertical / portrait'],$d['orientation'] ?? 'horizontal');
                 self::field('Custom type label','custom_type',$d['custom_type'] ?? '');
-                self::remote_access_fields($d);
                 self::playlist_selects($r['parent_id'] ?? 0,$d,true);
                 HPADS_Playback_Mix::render('device',$r,$d,$r['parent_id'] ?? 0);
                 if ($r) {

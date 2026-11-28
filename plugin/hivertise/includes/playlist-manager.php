@@ -84,17 +84,32 @@ final class HPADS_Playlist_Manager {
         if(!is_wp_error($result)&&($in['operation']??'')==='choose')self::activate_pending(absint($in['ad']??0));
         return $result;
     }
-    static function publish($id){return HPADS_Playlist_Limits::locked($id,function()use($id){
+    private static function has_new_qr_settings($ad,$item,$playlist) {
+        $data=$ad['data'];
+        if ((int)($data['content_revision'] ?? 0)<=(int)($item['placement_revision'] ?? 0) ||
+            !self::can_use($ad,$playlist) || !HPADS_Workflow::approved($ad,(int)$playlist['parent_id']) ||
+            ($data['orientation'] ?? '')!==($item['orientation'] ?? '')) { return false; }
+        $enabled=!empty($data['qr_enabled']);
+        return $enabled!==!empty($item['qr_enabled']) ||
+            ($enabled && HPADS_Visuals::qr($data['qr_layout'] ?? [])!==HPADS_Visuals::qr($item['qr_layout'] ?? []));
+    }
+    static function publish($id,$refresh_qr=false){return HPADS_Playlist_Limits::locked($id,function()use($id,$refresh_qr){
         global $wpdb;$p=HPADS_Playlist_Limits::fresh($id,'playlist');if(!self::can_manage($p))return HPADS_Core::error('Publishing access required.',403);$items=[];$l=HPADS_Core::get($p['parent_id'],'location');if(!$l)return HPADS_Core::error('Location missing.');
-        foreach(self::entries($p) as $entry){$ad=HPADS_Core::get($entry['creative_id']??0,'creative');if(!$ad)continue;$item=$entry['snapshot']??null;if(!$item&&empty($ad['data']['active']))continue;
-            if(!$item){$item=self::snapshot($ad,$p);if(is_wp_error($item))return $item;}
+        $entries=self::entries($p);
+        foreach($entries as $index=>$entry){$ad=HPADS_Core::get($entry['creative_id']??0,'creative');if(!$ad)continue;$item=$entry['snapshot']??null;if(!$item&&empty($ad['data']['active']))continue;
+            if($item&&(int)($item['placement_id']??0)!==(int)$ad['id'])return HPADS_Core::error('Approved snapshot does not match its ad.');
+            // Use the full approved revision so its signed QR keeps the matching destination.
+            if(!$item||($refresh_qr&&empty($entry['pending_id'])&&self::has_new_qr_settings($ad,$item,$p))){
+                $item=self::snapshot($ad,$p);if(is_wp_error($item))return $item;
+                $entries[$index]['snapshot']=$item;
+            }
             if((int)($item['placement_id']??0)!==(int)$ad['id'])return HPADS_Core::error('Approved snapshot does not match its ad.');
             [$type,$owner]=HPADS_Workflow::owner_ref($ad);if($type==='advertiser'&&!HPADS_Ad_Slots::location_allowed($owner,$l['id'])||$type==='company'&&(int)$owner!==(int)$l['parent_id'])continue;
             $items[]=$item;
         }if(count($items)>HPADS_Playlist_Limits::cap($p))return HPADS_Core::error('Playlist exceeds its active capacity.');
         $manifest=['schema'=>1,'playlist_id'=>(int)$id,'location_id'=>(int)$l['id'],'purpose'=>$p['data']['purpose'],'published_at'=>gmdate('c'),'timezone'=>'UTC','site_timezone'=>wp_timezone_string(),'items'=>$items];
         $wpdb->query('START TRANSACTION');if(!$wpdb->insert(HPADS_Core::table(true),['playlist_id'=>$id,'manifest'=>wp_json_encode($manifest),'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>get_current_user_id()])){$wpdb->query('ROLLBACK');return HPADS_Core::error('Could not publish playlist.',503);}
-        $version=(int)$wpdb->insert_id;$d=$p['data'];$d['published_version']=$version;$d['managed_editor']=1;$saved=HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$id,$p['revision']);if(is_wp_error($saved)){$wpdb->query('ROLLBACK');return $saved;}$wpdb->query('COMMIT');$writing=HPADS_Native_Editor::$writing;HPADS_Native_Editor::$writing=true;try{HPADS_Storage::mark_published($id);}finally{HPADS_Native_Editor::$writing=$writing;}return $version;
+        $version=(int)$wpdb->insert_id;$d=$p['data'];$d['published_version']=$version;$d['managed_editor']=1;if($refresh_qr)$d['items']=$entries;$saved=HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$id,$p['revision']);if(is_wp_error($saved)){$wpdb->query('ROLLBACK');return $saved;}$wpdb->query('COMMIT');$writing=HPADS_Native_Editor::$writing;HPADS_Native_Editor::$writing=true;try{HPADS_Storage::mark_published($id);}finally{HPADS_Native_Editor::$writing=$writing;}return $version;
     });}
     static function activate_pending($adid){
         if(self::$activating)return;self::$activating=true;$actor=get_current_user_id();

@@ -158,7 +158,7 @@ final class HPADS_Native_Editor {
             if ($kind==='company') { HPADS_Admin::check('Venue active','venue_active',$d['active'] ?? true);echo '<p>A saved venue is available immediately; it does not require approval. Active/inactive is its administrative status. Device playback is managed separately.</p>'; }return;
         }
         if ($post->post_type==='hpads_playlist' && class_exists('HPADS_Ad_Slots') && HPADS_Ad_Slots::playlist($r)) { HPADS_Slot_Editor::render($r);echo '<p class="description">Manage assignments here. Edit ad content in its separate ad editor; location approval and the ad schedule apply independently of the paid reservation.</p>';return; }
-        if($post->post_type==='hpads_playlist'&&$r&&class_exists('HPADS_Playlist_Manager')&&HPADS_Playlist_Manager::applies($r)){HPADS_Slot_Editor::render($r,true);echo '<p>Manage playlist membership here. Edit ad content in its separate ad editor. Manually managed playlists do not require credits or reservations.</p>';return;}
+        if($post->post_type==='hpads_playlist'&&$r&&class_exists('HPADS_Playlist_Manager')&&HPADS_Playlist_Manager::applies($r)){HPADS_Slot_Editor::render($r,true);echo '<p>Manage playlist membership here. Edit ad content in its separate ad editor. Update this playlist to publish approved QR changes. Manually managed playlists do not require credits or reservations.</p>';return;}
         if ($post->post_type==='hpads_playlist') {
             // Reuse the tested bucket controls inside WordPress's own post form, not a nested form.
             ob_start();HPADS_Admin::editor('playlist',(int)($r['id'] ?? 0));$html=ob_get_clean();

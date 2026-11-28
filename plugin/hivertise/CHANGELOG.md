@@ -1,3 +1,7 @@
+## 0.0.27 — November 28, 2026
+
+- Show USB Writers in the existing Hivertise Player Updates device table with their native device links and installation status.
+
 ## 0.0.25 — November 27, 2026
 
 - Infer new-ad destinations from authorized context or one eligible location; require an explicit destination for ambiguous uploads.

@@ -248,6 +248,7 @@ final class HPADS_Placements {
         $base=$r;
         if (!$base && $source) { $base=$source; $base['data']=self::fresh_data($source,$mode,$rotation); $base['data']['content_revision']=0; }
         $in=HPADS_Landing_Layout::normalize_input($in,$base['data']??[],$r?HPADS_Divi::custom_layout($r['id']):false);
+        if($is_library&&!$r){$destinations=HPADS_Ad_Destination::resolve($type,$oid,$in['locations']??[],$in);if(is_wp_error($destinations))return $destinations;$in['locations']=$destinations;}
         $content_input=$in; $content_input['locations']=$is_library?HPADS_Core::ids($in['locations']??($r['data']['locations']??[])):($rotation?[(int)$rotation['parent_id']]:[]); $content_input['target_mode']='selected';
         $d=HPADS_Ads::record($content_input,$base,$type,$oid,$content_input['locations']); if (is_wp_error($d)) { return $d; }
         if (!$r) { $d['content_revision']=1; }
@@ -280,7 +281,7 @@ final class HPADS_Placements {
     static function upgrade_playlist_refs() {
         if (get_option('hwads_playlist_refs_schema')==='1' || !HPADS_Workflow::global_admin() || HPADS_View_As::state()) { return; }
         foreach (HPADS_Core::entity_ids('playlist') as $id) {
-            $p=HPADS_Core::get($id,'playlist');$d=$p['data'];$changed=false;
+            $p=HPADS_Core::get($id,'playlist');$d=$p['data'];if(!empty($d['managed_editor'])||!empty($d['ad_slots']))continue;$changed=false;
             foreach ($d['items'] ?? [] as $i=>$item) {
                 $ad=HPADS_Core::get($item['creative_id'] ?? 0,'creative');
                 if (($ad['data']['record_type'] ?? '')==='placement') {

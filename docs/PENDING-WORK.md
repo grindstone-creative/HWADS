@@ -1,3 +1,7 @@
+## November 27 — ad destinations and playlist QR (0.0.25)
+
+New ads infer one eligible/contextual location; ambiguous uploads require an explicit destination. Playlist previews gain presentation-only draft/live QR URLs. Legacy reference migration now preserves managed/reservation snapshots. Existing assignments and historical publications are not rewritten. The released USB writer update is preserved. GA4/Meta remains pending.
+
 ## November 27 — manual Vendor Ads and editor fixes (0.0.23)
 
 Company defaults apply to new Vendor Ads playlists; existing playlists switch explicitly. Manual management uses normal approval/publication without credits. Active/held reservations block conversion; history and saved manual assignments remain intact. Includes checkbox sizing and Quick Editor QR/overlay preview fixes. The generic critical error still needs its fatal-error log if reproduced. Analytics connector remains pending.

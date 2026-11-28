@@ -1,3 +1,5 @@
+Current upload behavior (0.0.25): Upload destination is required. A single eligible location or compatible selected Location is selected automatically; otherwise choose explicitly. All accessible locations filters the list only. See docs/AD-DESTINATIONS-AND-QR.md.
+
 # Hivertise 0.0.15 — Quick Ad Editor
 
 Based on the complete released hivertise-0.0.14.2.zip, not the older updater/plugin/hpads branch. All existing files except the bootstrap/version are preserved byte-for-byte. No demo content is added. No Box runtime change or deployment.

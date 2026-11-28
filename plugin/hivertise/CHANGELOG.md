@@ -1,3 +1,9 @@
+## 0.0.25 — November 27, 2026
+
+- Infer new-ad destinations from authorized context or one eligible location; require an explicit destination for ambiguous uploads.
+- Restore draft/live QR overlays in playlist canvases without modifying frozen data or counting preview engagement.
+- Protect managed/reservation snapshots from legacy reference migration.
+
 ## 0.0.24 — November 27, 2026
 
 - Allow scoped USB Writers to download selected published playlists for offline screensavers without generating playback or venue engagement metrics.

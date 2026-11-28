@@ -38,6 +38,7 @@ final class HPADS_Playlist_Manager {
         for($i=0;$i<max(HPADS_Playlist_Limits::cap($p),count($entries));$i++){
             $entry=$entries[$i]??[];$id=(int)($entry['creative_id']??0);$ad=$id?HPADS_Core::get($id,'creative'):null;$item=$entry['snapshot']??null;
             if(!$item&&$ad)foreach($published['items']??[] as $live)if((int)($live['placement_id']??0)===$id){$item=$live;break;}
+            $item=HPADS_Playlist_QR_Preview::item($item,$published);
             $pending=!empty($entry['pending_id'])?HPADS_Core::get($entry['pending_id'],'creative'):null;
             $slots[]=['number'=>$i+1,'reservation'=>$i+1,'token'=>(string)$p['revision'],'reserved'=>false,'held'=>false,'manage'=>$can,'item'=>$item,'ad_id'=>$id,'edit'=>$ad&&HPADS_Workflow::can_ad($ad,true)?HPADS_Admin::url('creative',$id):'','thumbnail'=>$item&&strpos($item['mime']??'','image/')===0?$item['url']:($ad&&$item&&(int)($ad['data']['content_revision']??1)===(int)($item['placement_revision']??0)?wp_get_attachment_image_url(get_post_thumbnail_id(HPADS_Storage::post_id($id)),'medium'):''),'pending'=>$pending&&$can?$pending['title'].' · revision '.(int)$entry['pending_revision']:'','period'=>''];
         }return ['slots'=>$slots,'reorder'=>self::can_manage($p)&&HPADS_Slot_Editor::can_reorder($p),'revision'=>(int)$p['revision']];

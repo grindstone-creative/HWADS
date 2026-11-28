@@ -1,12 +1,12 @@
 # Hivertise
 
-Current packaged source: **Hivertise 0.0.22**, **Hivertise Box 0.6.10**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.23**, **Hivertise Box 0.6.10**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [Hivertise 0.0.22](dist/hivertise-0.0.22.zip) — upload through Plugins. Adds approval-safe same-site Menu Manager slides and approved output-matching playlist choices, retaining the 0.0.20 role and credential fixes.
+- [Hivertise 0.0.23](dist/hivertise-0.0.23.zip) — upload through Plugins. Adds manual Vendor Ads management, company defaults, normal checkbox sizing and live Quick Editor QR previews; retains device duplication and Menu Manager integration.
 - [Menu Manager 0.9.0](dist/high-pockets-menu-manager-0.9.0.zip) — standalone menu editor, portrait/landscape TV PNGs and print PDF; optional same-site Hivertise integration.
 - [Hivertise Box 0.6.10](dist/hivertise-box-0.6.10.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
 - [Hivertise theme 1.0.0](dist/hivertise-theme-1.0.0.zip) — upload through Appearance → Themes.
@@ -16,12 +16,12 @@ Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the 
 
 ## Source and validation
 
-- `plugin/hivertise/`: exact plugin source from the 0.0.22 package.
+- `plugin/hivertise/`: exact plugin source from the 0.0.23 package.
 - `player/`: packaged 0.6.10 runtime plus engineering tests.
 - `pending/box-after-0.6.7/`: historical reconciliation evidence; released 0.6.9 USB controls are preserved in 0.6.10.
 - `themes/` and `standalone-plugins/`: companion sources.
 - `tests/quick-ads/`: temporary local WordPress/Chrome regression fixtures.
-- [0.0.20 release and validation](docs/HIVERTISE-0.0.20.md).
+- [0.0.23 setup and validation](docs/HIVERTISE-0.0.23.md).
 - [Repository snapshot and known limits](docs/REPOSITORY-SNAPSHOT-2026-11-25.md).
 - [Release and GitHub synchronization procedure](docs/RELEASE-WORKFLOW.md).
 
@@ -34,6 +34,6 @@ Historical notes and legacy tests are retained for engineering reference; not ev
 
 ## Menu Manager integration
 
-Install both 0.0.22 and Menu Manager 0.9.0 on the same WordPress site. In a placement's Ad Editor use **+ Menu Block**, select a published menu/output, save, select eligible locations and complete normal ad approval. Playlist pickers now show approved ads matching the chosen landscape/portrait output. Menu Publish refreshes linked images through normal approval rules without changing assignment, order or schedule. Menu Save Draft leaves delivery unchanged. The Box uses normal downloaded media and keeps its last complete slide offline. No Box runtime update is needed for this integration.
+Install both 0.0.23 and Menu Manager 0.9.0 on the same WordPress site. In a placement's Ad Editor use **+ Menu Block**, select a published menu/output, save, select eligible locations and complete normal ad approval. Playlist pickers now show approved ads matching the chosen landscape/portrait output. Menu Publish refreshes linked images through normal approval rules without changing assignment, order or schedule. Menu Save Draft leaves delivery unchanged. The Box uses normal downloaded media and keeps its last complete slide offline. No Box runtime update is needed for this integration.
 
-See [0.0.22 verification and limits](docs/HIVERTISE-0.0.22.md). This release does not add Google Fonts browsing, GA4/Meta integration, cross-site menu connections or device deployment.
+See [0.0.23 verification and limits](docs/HIVERTISE-0.0.23.md). This release does not add Google Fonts browsing, GA4/Meta integration, cross-site menu connections or device deployment.

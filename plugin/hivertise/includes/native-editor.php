@@ -119,6 +119,7 @@ final class HPADS_Native_Editor {
         HPADS_Admin::select('Location','parent_id',HPADS_Admin::choices('location'),$r['parent_id'] ?? absint($_GET['location_id'] ?? 0));
         HPADS_Admin::select('Purpose','purpose',['primary'=>'Primary','house'=>'House / placeholder'],$d['purpose'] ?? (HPADS_Workflow::venue_admin()&&!HPADS_Core::staff()?'house':'primary'));
         HPADS_Admin::select('Content type','category',HPADS_Playlist_Limits::TYPES,HPADS_Playlist_Limits::category(['data'=>$d]));
+        HPADS_Playlist_Management::fields($r);
         HPADS_Admin::field(!empty($d['ad_slots'])?'Ad Slot capacity':'Maximum active placements','active_limit',HPADS_Playlist_Limits::cap(['data'=>$d]),'number',!empty($d['ad_slots'])?'1–100 simultaneous reserved Ad Slots. Existing reservations are preserved.':'1–100. Counts Active switches, including scheduled or expired slides. This playlist can hold 100 placements total.');
     }
     static function context($post) {
@@ -157,7 +158,7 @@ final class HPADS_Native_Editor {
             if ($kind==='company') { HPADS_Admin::check('Venue active','venue_active',$d['active'] ?? true);echo '<p>A saved venue is available immediately; it does not require approval. Active/inactive is its administrative status. Device playback is managed separately.</p>'; }return;
         }
         if ($post->post_type==='hpads_playlist' && class_exists('HPADS_Ad_Slots') && HPADS_Ad_Slots::playlist($r)) { HPADS_Slot_Editor::render($r);echo '<p class="description">Manage assignments here. Edit ad content in its separate ad editor; location approval and the ad schedule apply independently of the paid reservation.</p>';return; }
-        if($post->post_type==='hpads_playlist'&&$r&&class_exists('HPADS_Playlist_Manager')&&HPADS_Playlist_Manager::applies($r)){HPADS_Slot_Editor::render($r,true);echo '<p>Manage playlist membership here. Edit ad content in its separate ad editor. Approval does not spend credits for Community or House content.</p>';return;}
+        if($post->post_type==='hpads_playlist'&&$r&&class_exists('HPADS_Playlist_Manager')&&HPADS_Playlist_Manager::applies($r)){HPADS_Slot_Editor::render($r,true);echo '<p>Manage playlist membership here. Edit ad content in its separate ad editor. Manually managed playlists do not require credits or reservations.</p>';return;}
         if ($post->post_type==='hpads_playlist') {
             // Reuse the tested bucket controls inside WordPress's own post form, not a nested form.
             ob_start();HPADS_Admin::editor('playlist',(int)($r['id'] ?? 0));$html=ob_get_clean();
@@ -249,7 +250,7 @@ final class HPADS_Native_Editor {
                 $lid=absint($in['parent_id'] ?? 0);$l=HPADS_Core::get($lid,'location');$purpose=sanitize_key($in['purpose'] ?? 'primary');$candidate=['kind'=>'playlist','parent_id'=>$lid,'data'=>['purpose'=>$purpose]];
                 if (!$l || !in_array($purpose,['primary','house'],true) || !HPADS_Core::can($candidate,true) || !HPADS_Admin::can_add('playlist')) { return HPADS_Core::error('Choose an accessible playlist location.',403); }
                 $settings=HPADS_Playlist_Limits::settings($in,['purpose'=>$purpose]);if (is_wp_error($settings)) { return $settings; }
-                $result=HPADS_Storage::put('playlist',sanitize_text_field($in['title']),$lid,array_merge(['purpose'=>$purpose,'items'=>[],'description'=>$post->post_content,'ad_slots'=>class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::enabled()&&$settings['category']==='ads'?1:0],$settings),0,0,$pid);
+                $result=HPADS_Storage::put('playlist',sanitize_text_field($in['title']),$lid,array_merge(['purpose'=>$purpose,'items'=>[],'description'=>$post->post_content,'ad_slots'=>class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::enabled()&&$settings['category']==='ads'&&HPADS_Playlist_Management::default_mode($lid)==='reserved'?1:0],$settings),0,0,$pid);
             }
             if (!is_wp_error($result) && self::publishing($raw)) { $published=HPADS_Core::publish($result);if (is_wp_error($published)) { return $published; } }
             return $result;
@@ -278,7 +279,7 @@ final class HPADS_Native_Editor {
         if ($r && $parent!==(int)$r['parent_id']) { return HPADS_Core::error('The parent cannot be changed. Create a new record instead.'); }
         if (in_array($kind,['company','advertiser'],true)) {
             $parent=0;$d['email']=sanitize_email($in['email'] ?? '');
-            if ($kind==='company') { $d['active']=!empty($in['venue_active']);$d=HPADS_Approvals::save_policy($in,$r,$d);if (is_wp_error($d)) { return $d; } }
+            if ($kind==='company') { $d=HPADS_Playlist_Management::company_input($in,$d);if(is_wp_error($d))return $d;$d['active']=!empty($in['venue_active']);$d=HPADS_Approvals::save_policy($in,$r,$d);if (is_wp_error($d)) { return $d; } }
             else {
                 if (HPADS_Workflow::relations()) { $d['venues']=HPADS_Core::ids($in['venues'] ?? []);foreach ($d['venues'] as $cid) { if (!HPADS_Core::can(HPADS_Core::get($cid,'company'))) { return HPADS_Core::error('Venue outside your scope.',403); } } }
                 if (HPADS_Workflow::global_admin() || current_user_can('hpads_admin') || current_user_can('hpads_account_manager')) {

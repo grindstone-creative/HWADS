@@ -26,7 +26,7 @@ final class HPADS_Playlist_Manager {
     static function settings($p,$in){return HPADS_Playlist_Limits::locked($p['id'],function()use($p,$in){
         $fresh=HPADS_Playlist_Limits::fresh($p['id'],'playlist');if(!self::can_manage($fresh))return HPADS_Core::error('Playlist configuration access required.',403);
         if((int)$fresh['revision']!==absint($in['revision']??0))return HPADS_Core::error('Playlist changed. Reload before saving.',409);
-        $settings=HPADS_Playlist_Limits::settings($in,$fresh['data']);if(is_wp_error($settings))return $settings;if($settings['category']==='ads')return HPADS_Core::error('Create a separate Vendor Ads playlist for paid Ad Slots.');
+        $settings=HPADS_Playlist_Limits::settings($in,$fresh['data']);if(is_wp_error($settings))return $settings;
         $entries=self::entries($fresh);$purpose=sanitize_key($in['purpose']??$fresh['data']['purpose']);
         foreach($entries as $i=>$entry){if($i>=$settings['active_limit']&&(!empty($entry['creative_id'])||!empty($entry['pending_id'])))return HPADS_Core::error('Remove occupied positions before reducing playlist capacity.');
             if($purpose==='house')foreach(['creative_id','pending_id'] as $key){$ad=!empty($entry[$key])?HPADS_Core::get($entry[$key],'creative'):null;if($ad&&HPADS_Workflow::owner_ref($ad)[0]!=='company')return HPADS_Core::error('Remove advertiser ads before changing this playlist to House.');}}

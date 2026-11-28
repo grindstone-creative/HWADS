@@ -1,3 +1,9 @@
+## 0.0.23 — November 27, 2026
+
+- Company defaults for new Vendor Ads playlists and explicit manual/reservation switches on existing playlists; protect reservations, saved assignments and publication history.
+- Permit manual Vendor Ads settings and approved ad selection/publication without credits.
+- Restore normal landing checkbox sizing and live Quick Ad Editor QR/overlay previews within bounded responsive canvases.
+
 ## 0.0.22 — November 27, 2026
 
 - Duplicate playback devices at the same location, copying saved playback settings with a new identity and no shared credentials/history. Rotate the new key before connecting a Hivertise Box. USB writer records themselves are not duplicated.

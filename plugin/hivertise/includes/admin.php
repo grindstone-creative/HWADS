@@ -233,7 +233,7 @@ final class HPADS_Admin {
         self::field('Name','title',$r['title'] ?? '');
         if ($kind==='company' || $kind==='advertiser') {
             self::field('Contact email','email',$d['email'] ?? '','email');
-            if ($kind==='company') { HPADS_Branding::field($d,$kind);HPADS_Approvals::settings($r); }
+            if ($kind==='company') { HPADS_Branding::field($d,$kind);HPADS_Playlist_Management::company_fields($d);HPADS_Approvals::settings($r); }
             if ($kind==='advertiser') {
                 if (HPADS_Workflow::relations()) { self::multi('Connected venues','venues',self::choices('company'),$d['venues'] ?? []); }
                 if (HPADS_Workflow::global_admin() || current_user_can('hpads_admin') || current_user_can('hpads_account_manager')) { self::multi('Locations approved for this advertiser','approved_placements',self::choices('location'),$d['approved_placements'] ?? []); }
@@ -409,7 +409,7 @@ final class HPADS_Admin {
         if (in_array($kind,['company','advertiser'],true)) {
             if (!$id && !HPADS_Workflow::relations()) { self::fail('Only global admins and Sales can create venues/advertisers.'); }
             $d['email']=sanitize_email($in['email'] ?? ''); $parent=0;
-            if ($kind==='company') { $d=HPADS_Approvals::save_policy($in,$r,$d);if (is_wp_error($d)) { self::fail($d->get_error_message()); } }
+            if ($kind==='company') { $d=HPADS_Playlist_Management::company_input($in,$d);if(is_wp_error($d))self::fail($d->get_error_message());$d=HPADS_Approvals::save_policy($in,$r,$d);if (is_wp_error($d)) { self::fail($d->get_error_message()); } }
             if ($kind==='advertiser') {
                 if (HPADS_Workflow::relations()) {
                     $venues=HPADS_Core::ids($in['venues'] ?? []); foreach ($venues as $cid) { if (!HPADS_Core::can(HPADS_Core::get($cid,'company'))) { self::fail('Venue is outside your scope.'); } } $d['venues']=$venues;

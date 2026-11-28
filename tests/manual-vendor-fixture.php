@@ -1,0 +1,26 @@
+<?php
+require '/wordpress/wp-load.php';wp_set_current_user(1);
+function mv_check($condition,$message){if(!$condition)throw new Exception($message);}
+$ads=get_option('quick_fixture_ids');$ad=HPADS_Core::get($ads[1],'creative');$location=$ad['data']['locations'][0];$l=HPADS_Core::get($location,'location');$company=HPADS_Core::get($l['parent_id'],'company');
+mv_check(HPADS_Playlist_Management::default_mode($location)==='manual','Fresh company default');
+$pid=HPADS_Core::put('playlist','Vendor manual test',$location,['purpose'=>'primary','category'=>'ads','active_limit'=>5,'ad_slots'=>1,'items'=>[]]);$p=HPADS_Core::get($pid,'playlist');
+$r=HPADS_Playlist_Management::change($pid,'manual',$p['revision']);mv_check(!is_wp_error($r),'Switch to manual');$p=HPADS_Core::get($pid,'playlist');mv_check(HPADS_Playlist_Manager::applies($p),'Manual manager unavailable');
+mv_check(is_wp_error(HPADS_Playlist_Management::change($pid,'reserved',$p['revision']-1)),'Stale switch accepted');
+$settings=HPADS_Playlist_Manager::settings($p,['title'=>$p['title'],'category'=>'ads','active_limit'=>5,'purpose'=>'primary','revision'=>$p['revision']]);mv_check(!is_wp_error($settings),'Vendor settings rejected');$p=HPADS_Core::get($pid,'playlist');
+// Same-company ads have automatic own-venue approval under normal policy.
+$result=HPADS_Playlist_Manager::update($p,['operation'=>'choose','reservation'=>1,'token'=>$p['revision'],'ad'=>$ad['id'],'revision'=>$ad['data']['content_revision'],'record_revision'=>$ad['revision'],'orientation'=>'horizontal']);mv_check(!is_wp_error($result),is_wp_error($result)?$result->get_error_message():'Choose failed');
+$version=HPADS_Core::publish($pid);mv_check(!is_wp_error($version),is_wp_error($version)?$version->get_error_message():'Publish failed');$p=HPADS_Core::get($pid,'playlist');$data=$p['data'];$manifest=HPADS_Core::version($version);mv_check(count($manifest['items'])===1,'Manual publish empty');
+mv_check(!is_wp_error(HPADS_Playlist_Management::change($pid,'reserved',$p['revision'])),'Switch back');$p=HPADS_Core::get($pid,'playlist');mv_check($p['data']['items']===$data['items']&&$p['data']['published_version']===$version,'Switch altered assignments/publication');
+global $wpdb;$row=['playlist_id'=>$pid,'location_id'=>$location,'advertiser_id'=>0,'month_key'=>'2026-11','slot_no'=>1,'status'=>'held','created_at'=>gmdate('Y-m-d H:i:s')];mv_check($wpdb->insert(HPADS_Ad_Slots::table(),$row)!==false,'Reservation fixture failed');$rid=$wpdb->insert_id;
+mv_check(is_wp_error(HPADS_Playlist_Management::change($pid,'manual',$p['revision'])),'Held reservation bypass');$wpdb->update(HPADS_Ad_Slots::table(),['status'=>'expired'],['id'=>$rid]);mv_check(!is_wp_error(HPADS_Playlist_Management::change($pid,'manual',$p['revision'])),'Historical reservation blocked');mv_check((bool)HPADS_Ad_Slots::get($rid),'History deleted');
+$companyData=HPADS_Playlist_Management::company_input(['vendor_playlist_default'=>'reserved'],$company['data']);HPADS_Core::put('company',$company['title'],0,$companyData,$company['id'],$company['revision']);mv_check(HPADS_Playlist_Management::default_mode($location)==='reserved','Company default missing');mv_check(HPADS_Playlist_Manager::applies(HPADS_Core::get($pid,'playlist')),'Company default changed existing playlist');
+function mv_new($location,$title){$post=wp_insert_post(['post_type'=>'hpads_playlist','post_status'=>'auto-draft','post_title'=>$title]);$result=HPADS_Native_Editor::save_record($post,['post_title'=>$title,'parent_id'=>$location,'purpose'=>'primary','category'=>'ads','active_limit'=>5]);mv_check(!is_wp_error($result),is_wp_error($result)?$result->get_error_message():'Native creation failed');return HPADS_Core::get($result,'playlist');}
+mv_check(HPADS_Ad_Slots::playlist(mv_new($location,'New reserved vendor')),'Native creation ignored reserved company default');
+$company=HPADS_Core::get($company['id'],'company');$companyData=HPADS_Playlist_Management::company_input(['vendor_playlist_default'=>'manual'],$company['data']);HPADS_Core::put('company',$company['title'],0,$companyData,$company['id'],$company['revision']);
+mv_check(HPADS_Playlist_Manager::applies(mv_new($location,'New manual vendor')),'Native creation ignored manual company default');
+mv_check(is_wp_error(HPADS_Playlist_Management::company_input(['vendor_playlist_default'=>'bogus'],[])),'Invalid default accepted');
+$device=HPADS_Core::put('device','Manual USB TV',$location,['type'=>'mixed','orientation'=>'horizontal','enabled'=>true,'primary_playlist'=>$pid,'playback_mix_mode'=>'legacy','key_hash'=>hash('sha256','local-only')]);
+$plan=HPADS_USB_Export::plan(HPADS_Core::get($device,'device'),true,100,time());mv_check(!is_wp_error($plan),is_wp_error($plan)?$plan->get_error_message():'USB plan failed');mv_check(count($plan['slides'])===1,'Manual ad missing from USB export');
+update_option('manual_vendor_fixture',['playlist'=>$pid,'company'=>$company['id'],'location'=>$location,'ad'=>$ad['id'],'version'=>$version]);
+wp_set_current_user(get_user_by('login','limited-quick')->ID);mv_check(is_wp_error(HPADS_Playlist_Management::change($pid,'reserved',HPADS_Core::get($pid,'playlist')['revision'])),'Unauthorized switch');
+echo 'PASS manual Vendor Ads selection/publication, company defaults, stale/permission rejection, protected reservations and preserved history';

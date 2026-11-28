@@ -1,3 +1,7 @@
+## November 27 — manual Vendor Ads and editor fixes (0.0.23)
+
+Company defaults apply to new Vendor Ads playlists; existing playlists switch explicitly. Manual management uses normal approval/publication without credits. Active/held reservations block conversion; history and saved manual assignments remain intact. Includes checkbox sizing and Quick Editor QR/overlay preview fixes. The generic critical error still needs its fatal-error log if reproduced. Analytics connector remains pending.
+
 ## November 27 — device duplication and analytics hierarchy
 
 0.0.22 adds playback-device duplication for USB setup; fresh identity, no copied connection credentials or history; rotate key before connecting. Company-level GA4/Meta defaults with optional location overrides recommended. Connector and linked setup guides remain pending; IDs are not configured by this release.

@@ -1,3 +1,7 @@
+## November 27 — manual Vendor Ads and editor fixes (0.0.23)
+
+Company defaults apply to new Vendor Ads playlists; existing playlists switch explicitly. Manual management uses normal approval/publication without credits. Active/held reservations block conversion; history and saved manual assignments remain intact. Includes checkbox sizing and Quick Editor QR/overlay preview fixes. The generic critical error still needs its fatal-error log if reproduced. Analytics connector remains pending.
+
 ## November 27 — Menu Manager integration
 
 Released Hivertise 0.0.21 and standalone Menu Manager 0.9.0: same-site published landscape/portrait PNG ingestion, approval-safe automatic refresh, approved matching-output pickers and offline cached playback through the existing Box runtime. Local WordPress/browser and production sync checks passed. No deployment or physical-device acceptance claimed. Cross-site connections remain outside this version. Existing font-browser cancellation, analytics research and device-font cleanup policy entries below are unchanged.

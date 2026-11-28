@@ -1,3 +1,8 @@
+## 0.0.24 — November 27, 2026
+
+- Allow scoped USB Writers to download selected published playlists for offline screensavers without generating playback or venue engagement metrics.
+- Fill USB export TV slots from the selected location and retain Skip in every slot.
+
 ## 0.0.23 — November 27, 2026
 
 - Company defaults for new Vendor Ads playlists and explicit manual/reservation switches on existing playlists; protect reservations, saved assignments and publication history.

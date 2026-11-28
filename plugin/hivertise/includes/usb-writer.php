@@ -71,6 +71,61 @@ final class HPADS_USB_Writer {
             'permission_callback'=>[self::class,'authenticate'],
             'callback'=>[self::class,'locations'],
         ]);
+        register_rest_route('hpads/v1','/usb-writers/(?P<id>\d+)/locations/(?P<location>\d+)/screensaver(?:/(?P<playlist>\d+))?',[
+            'methods'=>'GET',
+            'permission_callback'=>[self::class,'authenticate'],
+            'callback'=>[self::class,'screensaver'],
+        ]);
+    }
+
+    static function screensaver($request) {
+        $params = $request->get_url_params();
+        $location = absint($params['location'] ?? 0);
+        $writer = $request->get_param('_hpads_usb_writer');
+        if (!in_array($location, array_column(self::authorized_locations($writer), 'id'), true)) {
+            return HPADS_Core::error('This writer is not authorized for that location.', 403);
+        }
+        $selected = absint($params['playlist'] ?? 0);
+        $choices = [];
+        foreach (HPADS_Core::all('playlist') as $playlist) {
+            if ((int)$playlist['parent_id'] !== $location ||
+                empty($playlist['data']['published_version']) ||
+                ($selected && (int)$playlist['id'] !== $selected)) {
+                continue;
+            }
+            if (!$selected) {
+                $choices[] = ['id'=>(int)$playlist['id'], 'name'=>$playlist['title']];
+                continue;
+            }
+            $publication = HPADS_Core::version($playlist['data']['published_version']);
+            if (!$publication || (int)$publication['playlist_id'] !== $selected) {
+                break;
+            }
+            unset($publication['analytics_grant']);
+            foreach ($publication['items'] as &$item) {
+                $placement = (int)($item['placement_id'] ?? 0);
+                // Use the destination directly, without a Box or venue tracking reference.
+                $item['qr_url'] = !empty($item['qr_enabled']) && $placement
+                    ? (HPADS_Visit_Metrics::external_destination($item) ?:
+                        HPADS_Visit_Metrics::landing_url($placement, $publication['version_id'],
+                            ['source'=>'screensaver', 'origin'=>'qr'])) : '';
+            }
+            unset($item);
+            $manifest = HPADS_API::player_manifest($publication);
+            foreach ($manifest['items'] as $i=>&$item) {
+                foreach ($item['overlays'] as $j=>&$overlay) {
+                    $font = $publication['items'][$i]['overlays'][$j]['font_asset'] ?? null;
+                    if ($font) {
+                        $overlay['font_asset'] = array_intersect_key($font, array_flip(['url','sha256','bytes','mime']));
+                    }
+                }
+                unset($overlay);
+            }
+            unset($item);
+            return rest_ensure_response($manifest);
+        }
+        return $selected ? HPADS_Core::error('Published playlist unavailable.', 404)
+                         : rest_ensure_response(['playlists'=>$choices]);
     }
 
     static function authenticate($request) {

@@ -1,5 +1,28 @@
 (()=>{'use strict';
-const stage=document.getElementById('stage');let selectionToken='',observedSeconds=0,selectionFailed=false,selectionRequest='';let current=null,index=0,lastAdvance=Date.now(),lastMediaTime=-1,lastVideoProgress=Date.now(),lastError='',playing=false,navigation=0;
+const stage=document.getElementById('stage');
+const options=new URLSearchParams(window.location.search);
+const screensaver=options.get('screensaver')==='1';
+const audio=screensaver && options.get('audio')==='1';
+const blankAfter=Number(options.get('blank'));
+let blanked=false;
+if(screensaver && Number.isFinite(blankAfter) && blankAfter>0){
+ setTimeout(()=>{
+  blanked=true;
+  const cover=document.createElement('div');
+  Object.assign(cover.style,{position:'fixed',inset:'0',background:'#000',zIndex:'2147483647'});
+  document.body.append(cover);
+  stage.querySelectorAll('video').forEach(video=>{video.muted=true;});
+ },blankAfter*1000);
+}
+if(screensaver){
+ const events=['pointerdown','pointermove','touchstart','keydown','wheel'];
+ const wake=()=>{
+  events.forEach(event=>document.removeEventListener(event,wake,true));
+  fetch('wake',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
+ };
+ events.forEach(event=>document.addEventListener(event,wake,true));
+}
+let selectionToken='',observedSeconds=0,selectionFailed=false,selectionRequest='';let current=null,index=0,lastAdvance=Date.now(),lastMediaTime=-1,lastVideoProgress=Date.now(),lastError='',playing=false,navigation=0;
 // Arrow keys interrupt only playback, keeping automatic advancement and transitions intact.
 document.addEventListener('keydown',event=>{
  if(!current || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target?.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(event.target?.tagName))return;
@@ -12,7 +35,7 @@ async function report(){try{await fetch('status',{method:'POST',headers:{'Conten
 function frames(name,out){let a={opacity:0},b={opacity:1};if(name?.startsWith('slide-')){const dir=name.slice(6),axis=['left','right'].includes(dir)?'X':'Y',sign=['left','up'].includes(dir)?-1:1;a={transform:`translate${axis}(${sign*100}%)`};b={transform:`translate${axis}(0)`};}else if(name==='zoom'){a={opacity:0,transform:'scale(.8)'};b={opacity:1,transform:'scale(1)'};}if(name && name.startsWith('wipe-')){const shapes={'wipe-left':'inset(0 0 0 100%)','wipe-right':'inset(0 100% 0 0)','wipe-up':'inset(100% 0 0 0)','wipe-down':'inset(0 0 100% 0)','wipe-diagonal':'polygon(0 0,0 0,0 0)','wipe-circle':'circle(0% at 50% 50%)','wipe-split':'inset(0 50% 0 50%)'};a={clipPath:shapes[name]||'inset(0 100% 0 0)'};b={clipPath:name==='wipe-circle'?'circle(75% at 50% 50%)':name==='wipe-diagonal'?'polygon(0 0,200% 0,0 200%)':'inset(0 0 0 0)'};}return out?[b,a]:[a,b];}
 async function animate(el,name,out){if(!name||name==='none')return;try{await el.animate(frames(name,out),{duration:500,easing:'ease-in-out',fill:'forwards'}).finished;}catch{}}
 function qr(url){if(!url||!window.HPADSQRCode)return null;try{const code=HPADSQRCode.QrCode.encodeText(url,HPADSQRCode.QrCode.Ecc.QUARTILE),n=code.size+8,ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${n} ${n}`);svg.setAttribute('shape-rendering','crispEdges');const bg=document.createElementNS(ns,'rect');bg.setAttribute('width',n);bg.setAttribute('height',n);bg.setAttribute('fill','#fff');svg.append(bg);const path=document.createElementNS(ns,'path'),segments=[];for(let y=0;y<code.size;y++)for(let x=0;x<code.size;x++)if(code.getModule(x,y))segments.push(`M${x+4},${y+4}h1v1h-1z`);path.setAttribute('d',segments.join(''));path.setAttribute('fill','#000');svg.append(path);const wrapper=document.createElement('div');wrapper.className='qr';wrapper.append(svg);return wrapper;}catch{lastError='QR generation failed';return null;}}
-async function load(item){const slide=document.createElement('div');slide.className='slide';slide.dataset.file=item.file;const video=item.type==='video',media=document.createElement(video?'video':'img');if(video){media.autoplay=false;media.muted=true;media.playsInline=true;media.preload='auto';}else media.alt='';const surface=document.createElement('div');surface.className='hwads-player-surface';surface.append(media);slide.append(surface);const fit=()=>{const w=Number(item.width)||media.videoWidth||media.naturalWidth||16,h=Number(item.height)||media.videoHeight||media.naturalHeight||9,r=Math.min(stage.clientWidth/w,stage.clientHeight/h);surface.style.width=(w*r)+'px';surface.style.height=(h*r)+'px';};slide._fit=fit;HWADSOverlays.render(surface,item);surface.querySelectorAll('[data-overlay]').forEach(el=>{const o=item.overlays?.[Number(el.dataset.overlay)];if(o?.file)el.dataset.file=o.file;if(o?.font_asset?.file)el.dataset.fontFile=o.font_asset.file;});let timer;
+async function load(item){const slide=document.createElement('div');slide.className='slide';slide.dataset.file=item.file;const video=item.type==='video',media=document.createElement(video?'video':'img');if(video){media.autoplay=false;media.muted=!audio||blanked;media.playsInline=true;media.preload='auto';}else media.alt='';const surface=document.createElement('div');surface.className='hwads-player-surface';surface.append(media);slide.append(surface);const fit=()=>{const w=Number(item.width)||media.videoWidth||media.naturalWidth||16,h=Number(item.height)||media.videoHeight||media.naturalHeight||9,r=Math.min(stage.clientWidth/w,stage.clientHeight/h);surface.style.width=(w*r)+'px';surface.style.height=(h*r)+'px';};slide._fit=fit;HWADSOverlays.render(surface,item);surface.querySelectorAll('[data-overlay]').forEach(el=>{const o=item.overlays?.[Number(el.dataset.overlay)];if(o?.file)el.dataset.file=o.file;if(o?.font_asset?.file)el.dataset.fontFile=o.font_asset.file;});let timer;
  const ready=new Promise((resolve,reject)=>{media.addEventListener(video?'loadeddata':'load',resolve,{once:true});media.addEventListener('error',()=>reject(Error('Media failed to decode')),{once:true});timer=setTimeout(()=>reject(Error('Media load timeout')),30000);});media.src=item.url;
  try{await Promise.all([ready,HWADSOverlays.ready(surface)]);slide._fit();return {slide,media,item,video};}catch(e){media.removeAttribute('src');if(video)media.load();throw e;}finally{clearTimeout(timer);}}
 // Cumulative checkpoints are safe to retry and never block playback on network delivery.
@@ -20,7 +43,7 @@ let analyticsPending=0;
 function observation(row){if(analyticsPending>=64)return;analyticsPending++;(async()=>{try{for(let attempt=0;attempt<3;attempt++){try{const r=await fetch('events',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(row),signal:AbortSignal.timeout(3000)});if(r.ok)return;}catch{}await wait(250*(attempt+1));}}finally{analyticsPending--;}})();}
 async function playback(next){
  let ended=false,failed=false,elapsed=0,seq=0,started=false,startedAt=0,last=performance.now(),lastPos=Number(next.media.currentTime)||0,saved=last,outcome='interrupted';
- const enabled=!!(next.item.analytics_grant&&next.item.placement_id&&next.item.version_id),id=enabled?crypto.randomUUID():'';
+ const enabled=!screensaver&&!!(next.item.analytics_grant&&next.item.placement_id&&next.item.version_id),id=enabled?crypto.randomUUID():'';
  const save=result=>{const duration=next.video&&Number.isFinite(next.media.duration)&&next.media.duration>0?Math.min(86400000,Math.round(next.media.duration*1000)):0;if(enabled&&started)observation({play_id:id,placement_id:next.item.placement_id,version_id:next.item.version_id,grant:next.item.analytics_grant,seq:++seq,elapsed_ms:Math.floor(elapsed),duration_ms:duration,started_at:startedAt,outcome:result,engine:'browser'});saved=performance.now();};
  const begin=()=>{if(!started){startedAt=Date.now()/1000;started=true;save('playing');}};
  const measure=(final=false)=>{const now=performance.now(),dt=Math.max(0,now-last);if(next.video){const pos=Number(next.media.currentTime)||0;if(started&&(!next.media.paused||final))elapsed+=Math.min(dt,Math.max(0,(pos-lastPos)*1000));lastPos=pos;}else if(started)elapsed+=dt;last=now;};

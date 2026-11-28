@@ -24,9 +24,10 @@ STOP = threading.Event()
 
 class LocalServer(ThreadingHTTPServer):
     daemon_threads = True
-    def __init__(self, root, assets):
+    def __init__(self, root, assets, *, screensaver=False):
         self.root, self.assets = root, assets
-        self.analytics = Recorder(root)
+        self.screensaver = screensaver
+        self.analytics = None if screensaver else Recorder(root)
         self.mixer = PlaybackMixer(root)
         self.token = secrets.token_urlsafe(24)
         self.last_ping = time.monotonic()
@@ -34,7 +35,8 @@ class LocalServer(ThreadingHTTPServer):
         super().__init__(('127.0.0.1', 0), Handler)
 
     def server_close(self):
-        self.analytics.close()
+        if self.analytics is not None:
+            self.analytics.close()
         super().server_close()
 
 class Handler(BaseHTTPRequestHandler):
@@ -91,6 +93,8 @@ class Handler(BaseHTTPRequestHandler):
         self.serve_file(self.server.assets / name)
     def row_output(self, row):
         value={k:row.get(k) for k in ('file','type','duration','start_utc','end_utc','placement_id','version_id','analytics_grant','transition_in','transition_out','qr_enabled','qr_url','qr_layout','overlays','width','height','mix_group','mix_weight','mix_signature','mix_fallback')}
+        if self.server.screensaver:
+            value.pop('analytics_grant', None)
         value['url']='media/'+urllib.parse.quote(row['file'],safe='')
         value['overlays']=[dict(o,**({'url':'media/'+urllib.parse.quote(o['file'],safe='')} if o.get('file') else {})) for o in row.get('overlays',[])]
         for overlay in value['overlays']:
@@ -134,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
     def do_POST(self):
         route = self.route()
-        if route not in ('status', 'events', 'next'):
+        if route not in ('status', 'events', 'next') and not (route == 'wake' and self.server.screensaver):
             self.send(b'', 'text/plain', 404);return
         expected = 'http://127.0.0.1:' + str(self.server.server_port)
         if self.headers.get('Origin') != expected:
@@ -143,12 +147,19 @@ class Handler(BaseHTTPRequestHandler):
             length=int(self.headers.get('Content-Length','0'))
             if length<=0 or length>(8192 if route=='events' else 2048):raise ValueError()
             data=json.loads(self.rfile.read(length))
+            if route == 'wake':
+                self.send(b'{}')
+                STOP.set()
+                return
             if route == 'next':
                 row,token=self.server.mixer.select(items(self.server.root,include_fallback=True),
                     previous=str(data.get('previous',''))[:64],elapsed=data.get('elapsed',0),navigation=-1 if data.get('navigation')==-1 else 1,
                     request_id=str(data.get('request_id',''))[:64],failed=data.get('failed') is True)
                 self.send(json.dumps({'item':self.row_output(row) if row else None,'token':token}).encode());return
             if route == 'events':
+                if self.server.screensaver:
+                    self.send(b'{}', status=202)
+                    return
                 ok = self.server.analytics.submit(data)
                 self.send(b'{}', status=202 if ok else 503)
                 return
@@ -165,6 +176,10 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root',default='~/hpads')
+    parser.add_argument('--screensaver',action='store_true')
+    parser.add_argument('--audio',action='store_true')
+    parser.add_argument('--blank-after',type=int,default=0)
+    parser.add_argument('--compositor-fullscreen',action='store_true')
     args=parser.parse_args();root=Path(args.root).expanduser().resolve()
     for name in ('config','logs','media','placeholders'):(root/name).mkdir(parents=True,exist_ok=True)
     disabled=root/'config/player.disabled'
@@ -178,13 +193,16 @@ def main():
         if not executable:
             logging.error('Chromium missing; use hwads-control.py enable --engine mpv for fallback')
             return 1
-        server=LocalServer(root,Path(__file__).parent/'browser')
+        server=LocalServer(root,Path(__file__).parent/'browser',screensaver=args.screensaver)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         url='http://127.0.0.1:'+str(server.server_port)+'/'+server.token+'/'
-        command=[executable,'--password-store=basic','--kiosk','--no-first-run','--no-default-browser-check','--disable-session-crashed-bubble','--autoplay-policy=no-user-gesture-required',
-                 '--user-data-dir='+str(root/'config/chromium-profile'),url]
+        if args.screensaver:
+            url += '?' + urllib.parse.urlencode({'screensaver': '1', 'audio': int(args.audio), 'blank': args.blank_after})
+        command=[executable,'--password-store=basic','--no-first-run','--no-default-browser-check','--disable-session-crashed-bubble','--autoplay-policy=no-user-gesture-required',
+                 '--user-data-dir='+str(root/'config/chromium-profile')]
+        command.extend(['--app='+url] if args.screensaver and args.compositor_fullscreen else ['--kiosk',url])
         from hwads_launch import window_args
-        command[1:1]=window_args(root)
+        command[1:1]=['--class=hivertise-writer-screensaver','--ozone-platform=wayland'] if args.screensaver else window_args(root)
         child=None;restarts=0
         try:
             while not STOP.is_set() and not disabled.exists():
@@ -200,6 +218,7 @@ def main():
                 except subprocess.TimeoutExpired:
                     os.killpg(child.pid,signal.SIGKILL);child.wait()
                 if STOP.is_set() or disabled.exists():break
+                if args.screensaver:break
                 restarts=1 if time.monotonic()-launched>600 else restarts+1
                 if restarts>=3:
                     disabled.touch(mode=0o600)

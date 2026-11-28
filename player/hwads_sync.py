@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '0.6.10'
+VERSION = '0.6.11'
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -438,6 +438,42 @@ class Sync:
             finally:os.close(fd)
         atomic_json(self.root/'config'/('startup-branding.json' if startup else 'branding.json'),{'source':branding['source'],'name':str(branding.get('name',''))[:200],'sha256':hashlib.sha256(raw).hexdigest()})
 
+    def cache_items(self, manifest, orientation=None, *, screensaver=False):
+        rows = []
+        for item in manifest['items']:
+            if orientation is not None and item.get('orientation') != orientation:
+                continue
+            duration = item.get('duration_seconds')
+            video = item.get('mime', '').startswith('video/')
+            if not video and (not isinstance(duration, (float, int)) or duration <= 0):
+                raise ValueError('Invalid image duration')
+            overlays = []
+            raw_overlays = item.get('overlays', [])
+            if not isinstance(raw_overlays, list) or len(raw_overlays) > 8:
+                raise ValueError('Invalid overlays')
+            for overlay in raw_overlays:
+                if not isinstance(overlay, dict) or overlay.get('type') not in ('text','image'):
+                    raise ValueError('Invalid overlay')
+                visual = {k: overlay.get(k) for k in ('type','x','y','width','text','size','color','background','align','font')}
+                if overlay['type'] == 'image':
+                    if overlay.get('mime') not in ('image/jpeg','image/png','image/webp') or overlay.get('bytes', 0) > 5*1024*1024:
+                        raise ValueError('Invalid overlay image')
+                    visual['file'] = self.download(overlay)
+                font = overlay.get('font_asset')
+                if overlay['type'] == 'text' and font:
+                    if not isinstance(font, dict) or font.get('mime') not in ('font/woff2','font/woff','font/ttf','font/otf') or not 0 < font.get('bytes', 0) <= 5*1024*1024:
+                        raise ValueError('Invalid font asset')
+                    visual['font_asset'] = {**font, 'file': self.download(font)}
+                overlays.append(visual)
+            rows.append({'file': self.download(item), 'type': 'video' if video else 'image', 'duration': None if video else duration,
+                         'overlays': overlays, 'qr_layout': item.get('qr_layout', {'size':15,'x':82,'y':70}), 'width':item.get('width'), 'height':item.get('height'),
+                         'active': True, 'order': len(rows), 'start_utc': item.get('start_utc'), 'end_utc': item.get('end_utc'),
+                         'transition_in': item.get('transition_in', 'none'), 'transition_out': item.get('transition_out', 'none'),
+                         'qr_enabled': bool(item.get('qr_enabled')) and bool(item.get('placement_id')),
+                         'qr_url': item.get('qr_url') if screensaver else item.get('qr_url') or self.config['site_url'] + '/?' + urllib.parse.urlencode({'hpads_ad':item.get('placement_id'), 'hwads_source':'qr'}) if item.get('placement_id') else '',
+                         'analytics_grant': '' if screensaver else manifest.get('analytics_grant', ''), 'placement_id': item.get('placement_id'), 'version_id': manifest['version_id']})
+        return rows
+
     def sync(self):
         headers = self.headers()
         if self.etag:
@@ -479,38 +515,7 @@ class Sync:
                 if manifest.get('schema') != 1 or not isinstance(manifest.get('items'), list):
                     raise ValueError('Invalid playlist manifest')
                 versions[slot] = int(manifest['version_id'])
-                for item in manifest['items']:
-                    if item.get('orientation') != orientation:
-                        continue
-                    duration = item.get('duration_seconds')
-                    video = item.get('mime', '').startswith('video/')
-                    if not video and (not isinstance(duration, (float, int)) or duration <= 0):
-                        raise ValueError('Invalid image duration')
-                    overlays = []
-                    raw_overlays = item.get('overlays', [])
-                    if not isinstance(raw_overlays, list) or len(raw_overlays) > 8:
-                        raise ValueError('Invalid overlays')
-                    for overlay in raw_overlays:
-                        if not isinstance(overlay, dict) or overlay.get('type') not in ('text','image'):
-                            raise ValueError('Invalid overlay')
-                        visual = {k: overlay.get(k) for k in ('type','x','y','width','text','size','color','background','align','font')}
-                        if overlay['type'] == 'image':
-                            if overlay.get('mime') not in ('image/jpeg','image/png','image/webp') or overlay.get('bytes', 0) > 5*1024*1024:
-                                raise ValueError('Invalid overlay image')
-                            visual['file'] = self.download(overlay)
-                        font = overlay.get('font_asset')
-                        if overlay['type'] == 'text' and font:
-                            if not isinstance(font, dict) or font.get('mime') not in ('font/woff2','font/woff','font/ttf','font/otf') or not 0 < font.get('bytes', 0) <= 5*1024*1024:
-                                raise ValueError('Invalid font asset')
-                            visual['font_asset'] = {**font, 'file': self.download(font)}
-                        overlays.append(visual)
-                    rows.append({'file': self.download(item), 'type': 'video' if video else 'image', 'duration': None if video else duration,
-                                 'overlays': overlays, 'qr_layout': item.get('qr_layout', {'size':15,'x':82,'y':70}), 'width':item.get('width'), 'height':item.get('height'),
-                                 'active': True, 'order': len(rows), 'start_utc': item.get('start_utc'), 'end_utc': item.get('end_utc'),
-                                 'transition_in': item.get('transition_in', 'none'), 'transition_out': item.get('transition_out', 'none'),
-                                 'qr_enabled': bool(item.get('qr_enabled')) and bool(item.get('placement_id')),
-                                 'qr_url': item.get('qr_url') or self.config['site_url'] + '/?' + urllib.parse.urlencode({'hpads_ad':item.get('placement_id'), 'hwads_source':'qr'}) if item.get('placement_id') else '',
-                                 'analytics_grant': manifest.get('analytics_grant', ''), 'placement_id': item.get('placement_id'), 'version_id': manifest['version_id']})
+                rows = self.cache_items(manifest, orientation)
             slots[slot] = rows
         # Single atomic activation: all media already verified. Existing files retained for offline playback.
         active = {'schema': 1, 'device_id': payload['device_id'], 'orientation': orientation, 'house_in_rotation': bool(payload.get('house_in_rotation')),

@@ -32,17 +32,31 @@ final class HPADS_USB_Export {
     static function page() {
         $devices = self::devices();
         if (!$devices) { wp_die('No editable TV records are available.', '', ['response'=>403]); }
+        $locations = [];
+        foreach ($devices as $device) {
+            $id = (int)$device['parent_id'];
+            $locations[$id] = HPADS_Core::get($id, 'location');
+        }
         ?>
         <div class="wrap">
         <h1>Export for USB</h1>
-        <p>Use a Devices record for each TV. Select the records in drive order to assign folders TV-01 through TV-09. Stills are exported as of now. Refresh the drives when schedules or publications change.</p>
+        <p>Choose a location to fill the TV slots. Use Skip to omit a TV or change the selections to match your drives.</p>
         <form id="hpads-usb-form">
+        <p><label>Fill TV slots <select id="hpads-usb-fill">
+        <option value="">Select a location</option>
+        <?php foreach ($locations as $location) :
+            $property = HPADS_Core::get($location['parent_id'], 'company'); ?>
+        <option value="<?php echo (int)$location['id']; ?>" <?php selected(count($locations), 1); ?>><?php
+            echo esc_html(($property['title'] ?? 'Property').' / '.$location['title']);
+        ?></option>
+        <?php endforeach; ?>
+        </select></label></p>
         <?php for ($number = 1; $number <= self::MAX_TVS; $number++) : ?>
         <p><label>TV-<?php echo esc_html(sprintf('%02d', $number)); ?>
         <select name="tv[<?php echo (int)$number; ?>]"><option value="">Skip</option>
         <?php foreach ($devices as $device) : ?>
-        <option value="<?php echo (int)$device['id']; ?>"><?php
-        $location = HPADS_Core::get($device['parent_id'], 'location');
+        <option value="<?php echo (int)$device['id']; ?>" data-location="<?php echo (int)$device['parent_id']; ?>"><?php
+            $location = $locations[(int)$device['parent_id']];
         echo esc_html($location['title'].' / '.$device['title'].' (#'.$device['id'].')');
         ?></option>
         <?php endforeach; ?>

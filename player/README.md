@@ -1,3 +1,5 @@
+> **Hivertise Box 0.6.11:** adds the standalone Writer playlist screensaver. Run `python3 hwads-control.py screensaver configure` and `python3 hwads-control.py screensaver run` on the Writer desktop. Hivertise 0.0.24 is required for screensaver downloads.
+
 > **Hivertise Box 0.6.10:** loads checksum-verified published Font Library assets offline. Preserves the released 0.6.9 USB writer controls. Physical playback/USB checks remain required.
 
 > **Hivertise Box 0.6.6:** client-facing hardware wording updated. Secondary playback behavior is unchanged from 0.6.5. Physical testing remains required; this package is not installed automatically.

@@ -29,6 +29,7 @@ final class HPADS_Event_Ledger {
         $web=in_array($kind,['impression','click'],true);$visit=in_array($kind,['qr','qr_legacy','landing','landing_link','landing_content','link'],true);
         if(!$web&&!$visit)return false;
         $source=$context['source']??'unknown';$partner=$context['partner']??'';$origin=$context['origin']??($web?'embed':'unknown');$journey=$context['journey']??'';
+        if ($source==='screensaver') { return false; }
         $valid_source=$web?(HPADS_Web_Metrics::valid_context($source,$partner)||(in_array($source,['local','remote'],true)&&$partner==='')):HPADS_Visit_Metrics::valid_qr_context($source,$partner);
         if(!$valid_source||!in_array($origin,['qr','embed','direct','unknown'],true)||($journey!==''&&!self::uuid($journey)))return false;
         if($web&&$source==='box')return false;

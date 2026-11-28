@@ -1,14 +1,14 @@
 # Hivertise
 
-Current packaged source: **Hivertise 0.0.23**, **Hivertise Box 0.6.10**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.24**, **Hivertise Box 0.6.11**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [Hivertise 0.0.23](dist/hivertise-0.0.23.zip) — upload through Plugins. Adds manual Vendor Ads management, company defaults, normal checkbox sizing and live Quick Editor QR previews; retains device duplication and Menu Manager integration.
+- [Hivertise 0.0.24](dist/hivertise-0.0.24.zip) — upload through Plugins. Adds scoped Writer screensaver playlist downloads and fills USB export slots by location.
 - [Menu Manager 0.9.0](dist/high-pockets-menu-manager-0.9.0.zip) — standalone menu editor, portrait/landscape TV PNGs and print PDF; optional same-site Hivertise integration.
-- [Hivertise Box 0.6.10](dist/hivertise-box-0.6.10.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
+- [Hivertise Box 0.6.11](dist/hivertise-box-0.6.11.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
 - [Hivertise theme 1.0.0](dist/hivertise-theme-1.0.0.zip) — upload through Appearance → Themes.
 - [Site Identity 1.0.0](dist/site-identity-1.0.0.zip) — optional admin-footer/login-logo plugin.
 
@@ -16,11 +16,12 @@ Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the 
 
 ## Source and validation
 
-- `plugin/hivertise/`: exact plugin source from the 0.0.23 package.
-- `player/`: packaged 0.6.10 runtime plus engineering tests.
+- `plugin/hivertise/`: exact plugin source from the 0.0.24 package.
+- `player/`: packaged 0.6.11 runtime plus engineering tests.
 - `pending/box-after-0.6.7/`: historical reconciliation evidence; released 0.6.9 USB controls are preserved in 0.6.10.
 - `themes/` and `standalone-plugins/`: companion sources.
 - `tests/quick-ads/`: temporary local WordPress/Chrome regression fixtures.
+- [Writer screensaver setup and validation](docs/HIVERTISE-WRITER-SCREENSAVER.md).
 - [0.0.23 setup and validation](docs/HIVERTISE-0.0.23.md).
 - [Repository snapshot and known limits](docs/REPOSITORY-SNAPSHOT-2026-11-25.md).
 - [Release and GitHub synchronization procedure](docs/RELEASE-WORKFLOW.md).

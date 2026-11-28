@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
 """Enable/disable HWADS playback without interrupting media sync."""
 import argparse
+from contextlib import contextmanager
+import fcntl
+import getpass
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import shlex
+import shutil
 import signal
 import subprocess
 import sys
+import threading
 
 def stop_players(root):
     # Match only this installation's legacy launcher or new Python player.
@@ -208,6 +216,12 @@ def load_usb_drive(node, selected, tv, files, reformat, authorize=None):
     return True
 
 
+class USBWriterResponseError(ValueError):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
 class USBWriterConnection:
     """HTTPS client for a USB Writer's own location and batch endpoints."""
 
@@ -242,12 +256,12 @@ class USBWriterConnection:
         except HTTPError as error:
             with error:
                 if error.code in (401, 403):
-                    raise ValueError('The writer key or location authorization was rejected.') from None
+                    raise USBWriterResponseError(error.code, 'The writer key or location authorization was rejected.') from None
                 if error.code == 404:
-                    raise ValueError('No batch is available. Send an export for this location in Hivertise.') from None
+                    raise USBWriterResponseError(error.code, 'No batch is available. Send an export for this location in Hivertise.') from None
                 if error.code == 409:
-                    raise ValueError('A newer batch is ready. Run the writer again to use it.') from None
-                raise ValueError(f'Hivertise returned HTTP {error.code}. Use the final HTTPS address.') from None
+                    raise USBWriterResponseError(error.code, 'A newer batch is ready. Run the writer again to use it.') from None
+                raise USBWriterResponseError(error.code, f'Hivertise returned HTTP {error.code}. Use the final HTTPS address.') from None
 
     def json(self, path=''):
         with self.open(path) as result:
@@ -322,6 +336,11 @@ class USBWriterConnection:
 
 
 def usb_write_batch(archive, args, authorize=None, location_label=''):
+    with inhibit():
+        return write_usb_drives(archive, args, authorize, location_label)
+
+
+def write_usb_drives(archive, args, authorize=None, location_label=''):
     import time
 
     folders = usb_exports(archive)
@@ -440,7 +459,251 @@ def usb_check(archive):
     return 0
 
 
+SCRIPT = Path(__file__).resolve().parent
+ROOT = Path.home() / '.config/hivertise-writer'
+DEFAULTS = {'enabled': False, 'timeout': 300, 'audio': False, 'display': '', 'blank': 0}
+
+
+@contextmanager
+def lock(name, wait=True):
+    ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (ROOT / (name + '.lock')).open('a') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+
+
+@contextmanager
+def inhibit():
+    with lock('usb'), lock('screensaver-display'):
+        yield
+
+
+def settings():
+    try:
+        with (ROOT / 'screensaver.json').open() as source:
+            info = os.fstat(source.fileno())
+            if info.st_uid != os.getuid() or info.st_mode & 0o077:
+                raise ValueError('Screensaver settings must be owned by you and private.')
+            return {**DEFAULTS, **json.load(source)}
+    except FileNotFoundError:
+        return dict(DEFAULTS)
+
+
+def menu(choices, label):
+    if not choices:
+        raise ValueError(f'No {label.lower()} is available.')
+    if len(choices) == 1:
+        return choices[0]
+    for i, choice in enumerate(choices, 1):
+        name = ''.join(c for c in str(choice['name']) if c.isprintable())
+        print(f'{i}. {name}')
+    while True:
+        answer = input(f'{label} number: ').strip()
+        if answer.isascii() and answer.isdecimal() and len(answer) < 9 and 1 <= int(answer) <= len(choices):
+            return choices[int(answer) - 1]
+        print('Choose a displayed number, or press Ctrl+C to cancel.')
+
+
+def seconds(label, default, minimum):
+    while True:
+        value = input(f'{label} [{default}]: ').strip() or str(default)
+        if value.isascii() and value.isdecimal() and len(value) <= 5 and minimum <= int(value) <= 86400:
+            return int(value)
+        print(f'Enter a whole number from {minimum} to 86400.')
+
+
+def configure(connection_type):
+    from hwads_sync import atomic_json
+
+    current = settings()
+    print('Screensaver')
+    if input('Enable screensaver? [y/N] ').strip().lower() != 'y':
+        atomic_json(ROOT / 'screensaver.json', {**current, 'enabled': False})
+        return
+    site = (input('Hivertise site URL: ').strip() or current.get('site', '')).rstrip('/')
+    writer = int(input('USB Writer device ID: ').strip() or current.get('writer', 0))
+    key = getpass.getpass('USB Writer key: ').strip() or (
+        current.get('key', '') if (site, writer) == (current.get('site'), current.get('writer')) else '')
+    connection = connection_type(site, writer, key)
+    location = connection.choose_location()
+    if location is None:
+        return
+    choices = connection.json(f"/{location['id']}/screensaver")['playlists']
+    playlist = menu(choices, 'Playlist')
+    timeout = seconds('Inactivity in seconds', current['timeout'], 1)
+    audio = input('Enable audio? [y/N] ').strip().lower() == 'y'
+    blank = seconds('Blank after activation in seconds (0 = never)', current['blank'], 0)
+    display = input('Display name (Enter for single-screen mode): ').strip()
+    if display and not re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', display):
+        raise ValueError('Enter a display name such as HDMI-A-1.')
+    atomic_json(ROOT / 'screensaver.json', {
+        'enabled': True, 'site': site, 'writer': writer, 'key': key,
+        'location': location['id'], 'playlist': playlist['id'], 'timeout': timeout,
+        'audio': audio, 'blank': blank, 'display': display,
+    })
+    if display:
+        print(f'Configure the Labwc screensaver window rule for {display} before starting.')
+    print('Screensaver settings saved. Restart the desktop screensaver process to apply changes.')
+
+
+def cache_root(config):
+    identity = [config[name] for name in ('site', 'writer', 'location', 'playlist', 'key')]
+    return ROOT / 'cache' / hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:32]
+
+
+def sync_playlist(connection, config, root):
+    from hwads_player import items
+    from hwads_sync import Sync, atomic_json
+
+    path = f"/{config['location']}/screensaver/{config['playlist']}"
+    manifest = connection.json(path)
+    if (manifest.get('schema') != 1 or manifest.get('playlist_id') != config['playlist']
+            or type(manifest.get('version_id')) is not int or not isinstance(manifest.get('items'), list)):
+        raise ValueError('Unexpected screensaver playlist.')
+    sync = Sync({'site_url': config['site'], 'device_id': config['writer']}, root)
+    # Reuse downloads by content hash and activate only after every item validates.
+    rows = sync.cache_items(manifest, screensaver=True)
+    atomic_json(sync.active_path, rows)
+    return bool(items(root))
+
+
+def outputs():
+    result = subprocess.run(['wlr-randr', '--json'], check=True, capture_output=True, timeout=3)
+    return {output['name'] for output in json.loads(result.stdout) if output['enabled']}
+
+
+def display_ready(display):
+    active = outputs()
+    if not display:
+        return len(active) == 1
+    return display in active
+
+
+def check_display_rule(display):
+    import xml.etree.ElementTree as xml
+
+    config = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'labwc/rc.xml'
+    try:
+        rules = xml.parse(config).findall('./windowRules/windowRule')
+    except (OSError, xml.ParseError):
+        rules = []
+    for rule in rules:
+        if rule.attrib != {'identifier': 'hivertise-writer-screensaver'}:
+            continue
+        actions = [action.attrib for action in rule.findall('action')]
+        if actions == [{'name': 'MoveToOutput', 'output': display}, {'name': 'SetFullscreen'}]:
+            return
+    raise ValueError('Add the documented Labwc screensaver rule for the selected display and reload Labwc.')
+
+
+def stop_process(process):
+    if process is not None and process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def run(connection_type):
+    from hwads_player import items
+
+    config = settings()
+    if not config['enabled']:
+        return
+    if not os.environ.get('WAYLAND_DISPLAY') or not all(shutil.which(tool) for tool in ('swayidle', 'wlr-randr')):
+        raise ValueError('Start this in the Writer desktop with swayidle and wlr-randr installed.')
+    if config['display']:
+        check_display_rule(config['display'])
+    connection = connection_type(config['site'], config['writer'], config['key'])
+    root = cache_root(config)
+    stopped = threading.Event()
+
+    def background_sync():
+        while not stopped.is_set():
+            try:
+                sync_playlist(connection, config, root)
+            except USBWriterResponseError as error:
+                if error.status in (401, 403, 404):
+                    (root / 'config/playlist.json').unlink(missing_ok=True)
+                print(str(error), file=sys.stderr)
+            except (OSError, ValueError, KeyError, TypeError):
+                print('Screensaver sync unavailable. Keeping the last complete download.', file=sys.stderr)
+            stopped.wait(300)
+
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(signum, lambda *_: stopped.set())
+    with lock('screensaver-supervisor', wait=False) as acquired:
+        if not acquired:
+            raise ValueError('The Writer screensaver is already running.')
+        marker = ROOT / 'idle'
+        marker.unlink(missing_ok=True)
+        name = shlex.quote(str(marker))
+        watcher = subprocess.Popen(['swayidle', '-C', '/dev/null', '-w', 'timeout', str(config['timeout']),
+                                    'touch -- ' + name, 'resume', 'rm -f -- ' + name])
+        threading.Thread(target=background_sync, daemon=True).start()
+        played_this_idle = False
+        try:
+            while watcher.poll() is None and not stopped.wait(.2):
+                if not marker.exists():
+                    played_this_idle = False
+                    continue
+                if played_this_idle or not items(root):
+                    continue
+                with lock('screensaver-display', wait=False) as display_lock:
+                    if not display_lock:
+                        continue
+                    with lock('usb', wait=False) as permitted:
+                        if not permitted or not display_ready(config['display']):
+                            continue
+                        command = [sys.executable, str(SCRIPT / 'hwads_browser.py'), '--root', str(root),
+                                   '--screensaver', '--blank-after', str(config['blank'])]
+                        if config['display']:
+                            command.append('--compositor-fullscreen')
+                        if config['audio']:
+                            command.append('--audio')
+                        player = subprocess.Popen(command)
+                    played_this_idle = True
+                    try:
+                        while (marker.exists() and watcher.poll() is None and
+                               (root / 'config/playlist.json').exists() and
+                               player.poll() is None and not stopped.wait(.2)):
+                            with lock('usb', wait=False) as permitted:
+                                if not permitted:
+                                    break
+                    finally:
+                        stop_process(player)
+        finally:
+            stop_process(watcher)
+            marker.unlink(missing_ok=True)
+
+
+def screensaver_main(argv):
+    parser = argparse.ArgumentParser(description="Configure or run the Hivertise Writer screensaver.")
+    parser.add_argument('command', choices=['configure', 'run'])
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'configure':
+            ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
+            configure(USBWriterConnection)
+        else:
+            run(USBWriterConnection)
+        return 0
+    except (KeyboardInterrupt, EOFError):
+        return 130
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        print(f'Screensaver stopped: {error}', file=sys.stderr)
+        return 1
+
+
 if __name__ == '__main__':
     if sys.argv[1:2] == ['usb']:
         raise SystemExit(usb_main(sys.argv[2:]))
+    if sys.argv[1:2] == ['screensaver']:
+        raise SystemExit(screensaver_main(sys.argv[2:]))
     main()

@@ -7,14 +7,26 @@
     const preview = form.querySelector('[type=submit]');
     const status = document.getElementById('hpads-usb-status');
     const summary = document.getElementById('hpads-usb-summary');
+    const location = document.getElementById('hpads-usb-fill');
+    const slots = [...form.querySelectorAll('select[name^="tv["]')];
     let plan;
     let busy = false;
 
-    form.addEventListener('input', () => {
+    function resetPlan() {
         plan = null;
         download.disabled = send.disabled = true;
         summary.replaceChildren();
-    });
+    }
+    function fillSlots() {
+        const choices = [...slots[0].options]
+            .filter(option => option.dataset.location === location.value);
+        slots.forEach((slot, i) => { slot.value = choices[i]?.value || ''; });
+        resetPlan();
+        status.textContent = choices.length > slots.length ? 'Only the first nine TVs fit in an export.' : '';
+    }
+    form.addEventListener('input', resetPlan);
+    location.addEventListener('change', fillSlots);
+    if (location.value) fillSlots();
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (busy) return;

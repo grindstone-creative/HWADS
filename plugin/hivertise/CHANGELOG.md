@@ -1,3 +1,12 @@
+## 0.0.22 — November 27, 2026
+
+- Duplicate playback devices at the same location, copying saved playback settings with a new identity and no shared credentials/history. Rotate the new key before connecting a Hivertise Box. USB writer records themselves are not duplicated.
+- Preserves Menu Manager integration and all earlier changes.
+
+## 0.0.21
+
+Add optional same-site Menu Manager integration: + Menu Block in the placement Ad Editor copies a published landscape or portrait PNG into normal local media and stores its output/revision binding. Menu publication refreshes linked placements without changing schedules, destinations or playlist position; normal approvals retain the last approved slide while a replacement is pending. Approved, orientation-matching playlist choices and eligible-location controls replace draft selection. Legacy refresh changes only the linked published item, preserving other ad drafts. No Box runtime update is required.
+
 ## 0.0.20
 
 Fix restored role selections leaving required venue/advertiser memberships hidden; add inline membership checks and clearer server errors. Mark team-account credential fields for new-account password handling to discourage signed-in credential autofill.

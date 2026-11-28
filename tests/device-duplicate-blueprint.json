@@ -1,0 +1,13 @@
+{
+  "login": true,
+  "steps": [
+    {
+      "step": "activatePlugin",
+      "pluginPath": "hivertise/hpads.php"
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php\nrequire '/wordpress/wp-load.php';wp_set_current_user(1);\n$c=HPADS_Core::put('company','Duplicate venue',0,[]);$l=HPADS_Core::put('location','Duplicate location',$c,[]);\n$d=['type'=>'mixed','orientation'=>'vertical','enabled'=>true,'playback_mix_mode'=>'inherit','primary_playlist'=>0,'key_hash'=>hash('sha256','old-key'),'remote_shell_url'=>'https://example.test/private','expected_address'=>'old','last_seen'=>'yesterday','arbitrary_future_secret'=>'secret'];\n$id=HPADS_Core::put('device','Screen A',$l,$d);$copy=HPADS_Device_Duplicate::copy($id);if(is_wp_error($copy))throw new Exception($copy->get_error_message());$r=HPADS_Core::get($copy,'device');\nif($copy===$id||$r['parent_id']!=$l||$r['data']['orientation']!=='vertical'||empty($r['data']['enabled'])||$r['data']['key_hash']===$d['key_hash'])throw new Exception('Configuration copy failed');\nforeach(['remote_shell_url','expected_address','last_seen','arbitrary_future_secret'] as $k)if(isset($r['data'][$k]))throw new Exception('Connectivity leaked');\nif(HPADS_Core::get($id,'device')['data']!==$d)throw new Exception('Source mutated');\n$writer=HPADS_Core::put('device','Writer',$l,['type'=>'usb_writer']);if(!is_wp_error(HPADS_Device_Duplicate::copy($writer)))throw new Exception('Writer copied');\nupdate_option('duplicate_fixture',[$id,$copy]);\n$u=wp_insert_user(['user_login'=>'dup-subscriber','user_pass'=>'local-test','role'=>'subscriber']);wp_set_current_user($u);if(!is_wp_error(HPADS_Device_Duplicate::copy($id)))throw new Exception('Permission bypass');\necho 'PASS unique identity, copied settings, secret/history isolation, unchanged source, writer and permission rejection';\n"
+    }
+  ]
+}

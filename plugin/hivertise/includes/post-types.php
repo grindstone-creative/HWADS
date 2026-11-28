@@ -102,6 +102,7 @@ final class HPADS_Post_Types {
         $out=['edit'=>'<a href="'.esc_url(HPADS_Admin::url(self::kind_page($p),$r['id'])).'">'.(HPADS_Core::can($r,true)?'Edit':'View').'</a>'];
         if ($p->post_type==='hpads_placement' && !empty($r['data']['submission_revision'])) { $out['review']='<a href="'.esc_url(HPADS_Approvals::url($r)).'">Review Ad</a>'; }
         if ($p->post_type==='hpads_placement' && HPADS_Placements::published_item($r['id'])) { $out['view']='<a href="'.esc_url(HPADS_Placements::public_url($r['id'])).'">View Ad</a>'; }
+        if ($p->post_type==='hpads_device' && HPADS_Device_Duplicate::allowed($r)) { $out['duplicate']='<a href="'.esc_url(HPADS_Device_Duplicate::url($r)).'">Duplicate</a>'; }
         return $out;
     }
     static function columns($columns) {

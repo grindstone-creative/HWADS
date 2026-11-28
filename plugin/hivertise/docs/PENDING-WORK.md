@@ -1,3 +1,7 @@
+## November 27 — Menu Manager integration
+
+Released Hivertise 0.0.21 and standalone Menu Manager 0.9.0: same-site published landscape/portrait PNG ingestion, approval-safe automatic refresh, approved matching-output pickers and offline cached playback through the existing Box runtime. Local WordPress/browser and production sync checks passed. No deployment or physical-device acceptance claimed. Cross-site connections remain outside this version. Existing font-browser cancellation, analytics research and device-font cleanup policy entries below are unchanged.
+
 ## November 27 — restored role and new-account autofill fixes
 
 Hivertise 0.0.20 fixes stale role/assignment presentation after browser restoration, checks required memberships before submission, and marks credentials as new-account fields. Local WordPress/browser checks passed; installed saved-credential password-manager confirmation remains. No deployment. Existing pending items and tabled Google Fonts browsing are unchanged.

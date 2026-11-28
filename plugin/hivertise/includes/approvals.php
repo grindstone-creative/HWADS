@@ -100,7 +100,7 @@ final class HPADS_Approvals {
         $d['submission_revision']=(int)$d['content_revision'];$d['submitted_by']=get_current_user_id();$d['submitted_at']=gmdate('c');$d['state']='venue_review';$d['manager_review']=[];$d['approved_locations']=[];$d['reviews']=[];
         foreach ($d['locations'] as $lid) { $l=HPADS_Core::get($lid,'location');$d['reviews'][(string)$lid]=['policy_hash'=>self::policy($l['parent_id'])['hash'],'votes'=>[],'status'=>'pending','revision'=>$d['content_revision']]; }
         $d['review_history'][]=['stage'=>'submitted','revision'=>$d['content_revision'],'by'=>get_current_user_id(),'at'=>gmdate('c')];$d['review_history']=array_slice($d['review_history'],-100);
-        $saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}return $saved;
+        $saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}if(!is_wp_error($saved))do_action('hivertise_ad_approval_changed',$ad['id']);return $saved;
     }
     static function review($ad,$lid,$decision,$note) {
         if (!self::can_review($ad,$lid)) { return HPADS_Core::error('You are not an authorized pending reviewer for this revision and venue.',403); }
@@ -110,14 +110,14 @@ final class HPADS_Approvals {
         $candidate=$ad;$candidate['data']=$d;$c=self::context($candidate,$lid);$d['reviews'][(string)$lid]['status']=$c['status'];$d['approved_locations']=[];
         foreach ($d['locations'] as $target) { if (self::context($candidate,$target)['status']==='approved') { $d['approved_locations'][]=(int)$target; } }
         if ($decision==='rejected') { $d['state']='changes_requested'; }if($decision==='denied'){$d['state']='denied';}
-        $saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}return $saved;
+        $saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}if(!is_wp_error($saved))do_action('hivertise_ad_approval_changed',$ad['id']);return $saved;
     }
     static function summary($ad) {
         $labels=[];foreach ($ad['data']['locations'] ?? [] as $lid) { $labels[]=self::context($ad,$lid)['label']; }return $labels?implode(' · ',array_unique($labels)):'Choose a playlist destination';
     }
     static function override($ad) {
         if (!HPADS_Core::owner() || HPADS_View_As::state() || !self::placement($ad)) { return HPADS_Core::error('Only SuperAdmin can bypass review.',403); }
-        $d=self::authored($ad['data']);$saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}return $saved;
+        $d=self::authored($ad['data']);$saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}if(!is_wp_error($saved))do_action('hivertise_ad_approval_changed',$ad['id']);return $saved;
     }
     static function controls($ad) {
         if (!HPADS_Workflow::can_ad($ad)) { return; }

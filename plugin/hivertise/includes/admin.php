@@ -277,6 +277,7 @@ final class HPADS_Admin {
                 echo '<p>Authorized locations API <code>'.esc_html(rest_url('hpads/v1/usb-writers/'.$r['id'].'/locations')).'</code></p>';
             }
             if ($r) { self::check('Rotate device key (old key stops working immediately)','rotate_key',false); }
+            if (HPADS_Device_Duplicate::allowed($r)) { echo '<p><a class="button" href="'.esc_url(HPADS_Device_Duplicate::url($r)).'">Duplicate device</a></p><p class="description">Copies saved playback settings into a new device at this location for USB setup. Connection details and history are not copied. Rotate the new device key before connecting a Hivertise Box.</p>'; }
             echo '</div>';
         } elseif ($kind==='creative') {
             HPADS_Ads::fields($r);

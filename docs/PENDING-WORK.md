@@ -1,6 +1,13 @@
+## November 27 — device duplication and analytics hierarchy
+
+0.0.22 adds playback-device duplication for USB setup; fresh identity, no copied connection credentials or history; rotate key before connecting. Company-level GA4/Meta defaults with optional location overrides recommended. Connector and linked setup guides remain pending; IDs are not configured by this release.
+
 ## November 27 — local analytics compatibility probe
 
 PixelYourSite Free 11.4.7 was evaluated locally with Hivertise 0.0.20. Browser tag/custom-event integration is viable; there is no production connector yet. Native direct redirects and retry/source rules remain intact. GA4 redirect-only exports require a separate supported server strategy (provider built-in Measurement Protocol is Pro), valid browser context, and deduplicated export ownership; Meta requires explicit Hivertise parameter mapping. Standalone embeds need explicit provider integration. Local browser keepalive acknowledgement remains an unresolved harness/installed-validation item; replay to the real REST endpoint was accepted. See GA4-META-INTEGRATION-HANDOFF.md and tests/pys-compat/README.md for evidence and limits. No live tracking, release/version/ZIP or deployment. Await user direction before production implementation.
+## November 27 — Menu Manager integration
+
+Released Hivertise 0.0.21 and standalone Menu Manager 0.9.0: same-site published landscape/portrait PNG ingestion, approval-safe automatic refresh, approved matching-output pickers and offline cached playback through the existing Box runtime. Local WordPress/browser and production sync checks passed. No deployment or physical-device acceptance claimed. Cross-site connections remain outside this version. Existing font-browser cancellation, analytics research and device-font cleanup policy entries below are unchanged.
 
 ## November 27 — analytics research and font browsing cancelled
 

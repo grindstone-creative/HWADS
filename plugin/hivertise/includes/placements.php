@@ -194,7 +194,7 @@ final class HPADS_Placements {
     static function fresh_data($source,$mode,$rotation=null) {
         $d=$source['data'];
         // Copy authored content/media, not destination-specific state or approval history.
-        foreach (['approval_override','reviews','manager_review','review_history','approved_locations','submitted_at','submitted_by','submission_revision','published_version','invoice_id','billed_at','billing_history','rotation_id','locations','target_mode','start','end','active','copied_from','source_template_id'] as $key) { unset($d[$key]); }
+        foreach (['menu_binding','approval_override','reviews','manager_review','review_history','approved_locations','submitted_at','submitted_by','submission_revision','published_version','invoice_id','billed_at','billing_history','rotation_id','locations','target_mode','start','end','active','copied_from','source_template_id'] as $key) { unset($d[$key]); }
         $d['record_type']=$mode; $d['qr_enabled']=!empty($d['qr_enabled']); $d['workflow']=2; $d['state']='draft'; $d['content_revision']=1;
         $d['submission_revision']=0; $d['reviews']=[]; $d['manager_review']=[]; $d['approved_locations']=[]; $d['review_history']=[];
         $d['rotation_id']=$rotation?(int)$rotation['id']:0; $d['locations']=$rotation?[(int)$rotation['parent_id']]:[]; $d['location_id']=0;
@@ -253,7 +253,7 @@ final class HPADS_Placements {
         if (!$r) { $d['content_revision']=1; }
         $library=$is_library;
         $d['record_type']=$mode; $d['rotation_id']=$rotation?(int)$rotation['id']:0; $d['locations']=$rotation?[(int)$rotation['parent_id']]:[];
-        if($library){$d['slot_library']=1;$d['rotation_id']=0;$d['locations']=HPADS_Core::ids($in['locations']??($r['data']['locations']??[]));foreach($d['locations'] as $lid)if(!HPADS_Ad_Slots::owner_location_allowed($type,$oid,$lid))return HPADS_Core::error('This advertiser is not authorized for the selected location.',403);}
+        if($library){$d['slot_library']=1;$d['rotation_id']=0;$d['locations']=$limited?($r['data']['locations']??[]):HPADS_Core::ids($in['locations']??($r['data']['locations']??[]));foreach($d['locations'] as $lid)if(!HPADS_Ad_Slots::owner_location_allowed($type,$oid,$lid))return HPADS_Core::error('This advertiser is not authorized for the selected location.',403);}
         $d['start']=$mode==='placement'?$start:''; $d['end']=$mode==='placement'?$end:''; $d['duration']=$duration; $d['active']=$mode==='placement'?!empty($in['active']):true;
         $placement_type=sanitize_key($in['placement_type'] ?? 'advertising');
         if (!isset(self::TYPES[$placement_type])) { return HPADS_Core::error('Invalid placement type.'); }
@@ -273,6 +273,7 @@ final class HPADS_Placements {
         $d['thumbnail_time']=HPADS_Visuals::number($in['thumbnail_time'] ?? ($d['thumbnail_time'] ?? 1),0,86400,1);
         if (!$r && $source) { $d['source_template_id']=(int)$source['id']; }
         if ($mode==='template') { $scope=$limited?array_intersect_key($r['data'],array_flip(['template_scope','template_venue','template_location','template_user'])):HPADS_Venue_Workspace::scope_input($in,$r['data'] ?? [],$type,$oid);if (is_wp_error($scope)) { return $scope; }$d=array_merge($d,$scope); }
+        $d=HPADS_Menu_Manager::prepare($in,$r,$d);if(is_wp_error($d))return $d;
         $d=HPADS_Play_Rules::input($in,$d);if(is_wp_error($d))return $d;
         return ['title'=>sanitize_text_field($in['title'] ?? ''),'parent'=>$type==='advertiser'?$oid:0,'data'=>HPADS_Approvals::authored($d,$r,sanitize_text_field($in['title'] ?? ''))];
     }

@@ -106,9 +106,11 @@ final class HPADS_USB_Writer {
                 $placement = (int)($item['placement_id'] ?? 0);
                 // Use the destination directly, without a Hive device or venue tracking reference.
                 $item['qr_url'] = !empty($item['qr_enabled']) && $placement
-                    ? (HPADS_Visit_Metrics::external_destination($item) ?:
-                        HPADS_Visit_Metrics::landing_url($placement, $publication['version_id'],
-                            ['source'=>'screensaver', 'origin'=>'qr'])) : '';
+                    ? (!empty($item['qr_fixed'])
+                        ? HPADS_Visit_Metrics::qr_url($item,$publication['version_id'],$selected,['source'=>'screensaver'])
+                        : (HPADS_Visit_Metrics::external_destination($item) ?:
+                            HPADS_Visit_Metrics::landing_url($placement,$publication['version_id'],
+                                ['source'=>'screensaver','origin'=>'qr']))) : '';
             }
             unset($item);
             $manifest = HPADS_API::player_manifest($publication);

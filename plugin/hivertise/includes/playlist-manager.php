@@ -91,6 +91,7 @@ final class HPADS_Playlist_Manager {
             ($data['orientation'] ?? '')!==($item['orientation'] ?? '')) { return false; }
         $enabled=!empty($data['qr_enabled']);
         return $enabled!==!empty($item['qr_enabled']) ||
+            ($enabled && (!empty($data['qr_fixed']) || !empty($item['qr_fixed']))) ||
             ($enabled && (string)($data['link_url']??'')!==(string)($item['landing']['external_url']??'')) ||
             ($enabled && HPADS_Visuals::qr($data['qr_layout'] ?? [])!==HPADS_Visuals::qr($item['qr_layout'] ?? []));
     }

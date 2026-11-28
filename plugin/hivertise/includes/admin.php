@@ -51,7 +51,7 @@ final class HPADS_Admin {
         wp_enqueue_style('edit');
         wp_enqueue_style('hpads',plugins_url('assets/admin.css',HPADS_FILE),[],HPADS_VERSION);
         wp_enqueue_script('hpads',plugins_url('assets/admin.js',HPADS_FILE),['jquery','jquery-ui-sortable'],HPADS_VERSION,true);
-        wp_localize_script('hpads','HPADSAdmin',['ajaxUrl'=>admin_url('admin-ajax.php'),'ownerNonce'=>wp_create_nonce('hpads_owner_playlists'),'createNonce'=>wp_create_nonce('hpads_playlist_create'),'transitions'=>HPADS_Placements::TRANSITIONS,'timezone'=>wp_timezone_string()]);
+        wp_localize_script('hpads','HPADSAdmin',['ajaxUrl'=>admin_url('admin-ajax.php'),'ownerNonce'=>wp_create_nonce('hpads_owner_playlists'),'createNonce'=>wp_create_nonce('hpads_playlist_create'),'transitions'=>HPADS_Placements::TRANSITIONS,'fixedQrHelp'=>HPADS_Visit_Metrics::FIXED_QR_HELP,'timezone'=>wp_timezone_string()]);
     }
     static function expected_address_input($in,$data) {
         if (!array_key_exists('expected_address',$in)) { return $data; }

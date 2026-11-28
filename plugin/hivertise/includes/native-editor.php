@@ -200,12 +200,15 @@ final class HPADS_Native_Editor {
         HPADS_Admin::field('Seconds override','hwads[duration]',$d['duration'] ?? '','number','Empty inherits the location default; videos play full length.');
         if ($mode==='placement') { HPADS_Admin::field('Start','hwads[start]',HPADS_Core::local_value($d['start'] ?? ''),'datetime-local');HPADS_Admin::field('End','hwads[end]',HPADS_Core::local_value($d['end'] ?? ''),'datetime-local');HPADS_Admin::check('Active','hwads[active]',$d['active'] ?? true);echo '<p>Timezone: '.esc_html(wp_timezone_string()).'</p>'; }
         HPADS_Admin::check('Show QR Code','hwads[qr_enabled]',$d['qr_enabled'] ?? false);
+        echo '<input type="hidden" name="hwads[qr_fixed_present]" value="1">';
+        HPADS_Visit_Metrics::fixed_qr_field('hwads[qr_fixed]',$d['qr_fixed'] ?? false);
         HPADS_Admin::select('Entrance','hwads[transition_in]',HPADS_Placements::TRANSITIONS,$d['transition_in'] ?? 'none');HPADS_Admin::select('Exit','hwads[transition_out]',HPADS_Placements::TRANSITIONS,$d['transition_out'] ?? 'none');
         HPADS_Admin::field('Alternative text','hwads[media_alt]',$d['media_alt'] ?? '');HPADS_Admin::field('Caption','hwads[caption]',$d['caption'] ?? '');
         echo '</div></div><p>The editor above is the landing-page content. Media and playback options belong to this entry. Saving does not publish a playlist to players.</p>';
     }
     static function input($post,$raw) {
         $r=self::record($post->ID);$in=isset($raw['hwads']) && is_array($raw['hwads'])?$raw['hwads']:[];
+        if(!empty($in['qr_fixed_present']))$in['qr_fixed']=!empty($in['qr_fixed']);
         $in['single_landing_editor']=1;
         return array_merge($in,['title'=>$raw['post_title'] ?? $post->post_title,'description'=>$raw['content'] ?? $raw['post_content'] ?? $post->post_content,'record_type'=>$post->post_type==='hpads_template'?'template':'placement','_local_dates'=>1,'id'=>$r['id'] ?? 0,'revision'=>absint($raw['hwads_revision'] ?? 0)]);
     }

@@ -17,13 +17,15 @@ final class HPADS_Embeds {
             $p=HPADS_Core::get($id,'playlist');if (!$p || empty($p['data']['published_version'])) { return null; }
             $m=HPADS_Core::version($p['data']['published_version']);if (!$m || (int)$m['playlist_id']!==(int)$id) { return null; }$items=$m['items'];$version=$m['version_id'];
         }
-        $public=self::public_items($items,$version);foreach($public as &$entry){$entry['href']=HPADS_Web_Metrics::click_url($entry['id'],$version,$context);$entry['qr_url']=HPADS_Visit_Metrics::url('qr',$entry['id'],$version,['source'=>$context['source']??'unknown','partner'=>$context['partner']??'']);}unset($entry);
+        $playlist=(int)($type==='placement'?($item['playlist_id']??0):$m['playlist_id']);
+        $public=self::public_items($items,$version,$playlist,$context+['source'=>'unknown']);
         return ['type'=>$type,'id'=>(int)$id,'version'=>$version,'items'=>$public,'metrics'=>HPADS_Web_Metrics::config($type,$id,$version,$context)];
     }
-    static function public_items($items,$version=0) {
+    static function public_items($items,$version=0,$playlist=0,$context=[]) {
+        $qr_context=$context?['source'=>$context['source']??'unknown','partner'=>$context['partner']??'']:[];
         $out=[];foreach ($items as $item) {
             if (empty($item['placement_id'])) { continue; }
-            $out[]=array_merge(['overlays'=>$item['overlays'] ?? [],'qr_layout'=>$item['qr_layout'] ?? HPADS_Visuals::qr([]),'qr_enabled'=>!empty($item['qr_enabled']),'qr_url'=>$version?HPADS_Visit_Metrics::url('qr',$item['placement_id'],$version):HPADS_Placements::qr_url($item['placement_id']),'width'=>$item['width'] ?? 1920,'height'=>$item['height'] ?? 1080],['id'=>(int)$item['placement_id'],'revision'=>(int)($item['placement_revision'] ?? 0),'title'=>$item['title'],'url'=>$item['url'],'video'=>strpos($item['mime'],'video/')===0,'seconds'=>$item['duration_seconds'] ?? 10,'start'=>$item['start_utc'] ?? null,'end'=>$item['end_utc'] ?? null,'entrance'=>$item['transition_in'] ?? 'none','exit'=>$item['transition_out'] ?? 'none','href'=>$version?HPADS_Web_Metrics::click_url($item['placement_id'],$version):HPADS_Placements::public_url($item['placement_id'])]);
+            $out[]=array_merge(['overlays'=>$item['overlays'] ?? [],'qr_layout'=>$item['qr_layout'] ?? HPADS_Visuals::qr([]),'qr_enabled'=>!empty($item['qr_enabled']),'qr_url'=>$version?HPADS_Visit_Metrics::qr_url($item,$version,$playlist,$qr_context):HPADS_Placements::qr_url($item['placement_id']),'width'=>$item['width'] ?? 1920,'height'=>$item['height'] ?? 1080],['id'=>(int)$item['placement_id'],'revision'=>(int)($item['placement_revision'] ?? 0),'title'=>$item['title'],'url'=>$item['url'],'video'=>strpos($item['mime'],'video/')===0,'seconds'=>$item['duration_seconds'] ?? 10,'start'=>$item['start_utc'] ?? null,'end'=>$item['end_utc'] ?? null,'entrance'=>$item['transition_in'] ?? 'none','exit'=>$item['transition_out'] ?? 'none','href'=>$version?HPADS_Web_Metrics::click_url($item['placement_id'],$version,$context):HPADS_Placements::public_url($item['placement_id'])]);
         }
         return $out;
     }
@@ -52,7 +54,7 @@ final class HPADS_Embeds {
         $orientation=$device['data']['orientation'] ?? 'horizontal';
         $items=function($version)use($orientation){
             $manifest=HPADS_Core::version($version);if(!$manifest)return [];
-            return self::public_items(array_values(array_filter($manifest['items'],function($item)use($orientation){return ($item['orientation'] ?? '')===$orientation;})),$version);
+            return self::public_items(array_values(array_filter($manifest['items'],function($item)use($orientation){return ($item['orientation'] ?? '')===$orientation;})),$version,(int)$manifest['playlist_id']);
         };
         $selected=HPADS_Core::selected($device);$mix=$location['data']['playback_mix'] ?? [];$groups=[];$primary=[];$secondary=[];$house=[];$fallback=[];
         $mixed=!empty($mix['enabled']) && HPADS_Playback_Mix::mode($device['data'])==='inherit';

@@ -58,7 +58,7 @@ final class HPADS_API {
         $out=array_intersect_key($manifest,array_flip(['schema','playlist_id','version_id','analytics_grant']));
         $fields=['placement_id','orientation','width','height','url','sha256','bytes','mime','duration_seconds','start_utc','end_utc','qr_enabled','qr_url','qr_layout','overlays','transition_in','transition_out'];
         $out['items']=array_map(function($item) use($fields,$manifest,$qr_context) {
-            if($qr_context&&!empty($item['placement_id']))$item['qr_url']=HPADS_Visit_Metrics::url('qr',(int)$item['placement_id'],(int)$manifest['version_id'],$qr_context);
+            if($qr_context&&!empty($item['placement_id']))$item['qr_url']=HPADS_Visit_Metrics::qr_url($item,(int)$manifest['version_id'],(int)($manifest['playlist_id']??0),$qr_context);
             $item=array_intersect_key($item,array_flip($fields));
             $item['overlays']=array_map(function($o){return array_intersect_key($o,array_flip(['type','x','y','width','text','size','color','background','align','font','url','sha256','bytes','mime']));},$item['overlays'] ?? []);
             return $item;

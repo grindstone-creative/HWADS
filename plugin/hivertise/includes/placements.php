@@ -41,7 +41,7 @@ final class HPADS_Placements {
     }
     static function card($id) {
         $r=HPADS_Core::get($id,'creative'); $d=$r['data'];
-        return array_merge(HPADS_Visuals::payload($d),['landing_editor'=>['landing_text'=>$d['landing_text'] ?? (HPADS_Divi::uses_builder(HPADS_Storage::post_id($id))?'':($d['description'] ?? '')),'description'=>$d['description'] ?? '', 'show_ad_on_page'=>$d['show_ad_on_page'] ?? true,'show_page_title'=>$d['show_page_title'] ?? true,'preview'=>self::preview_url($id),'published'=>self::public_url($id)],'width'=>$d['width'] ?? 1920,'height'=>$d['height'] ?? 1080,'qr_url'=>self::qr_url($id),'active'=>!empty($d['active']),'id'=>(int)$id,'title'=>$r['title'],'preview'=>wp_get_attachment_url($d['attachment_id']),'video'=>strpos((string)get_post_mime_type($d['attachment_id']),'video/')===0,'edit'=>HPADS_Admin::url('creative',$id),'duration'=>$d['duration'] ?? '', 'start'=>HPADS_Core::local_value($d['start'] ?? ''), 'end'=>HPADS_Core::local_value($d['end'] ?? ''),'link_url'=>$d['link_url'] ?? '', 'qr_enabled'=>!empty($d['qr_enabled']),'transition_in'=>$d['transition_in'] ?? 'none','transition_out'=>$d['transition_out'] ?? 'none','revision'=>(int)$r['revision'],'template_edit'=>!empty($d['source_template_id'])?HPADS_Admin::url('templates',$d['source_template_id']):'']);
+        return array_merge(HPADS_Visuals::payload($d),['landing_editor'=>['landing_text'=>$d['landing_text'] ?? (HPADS_Divi::uses_builder(HPADS_Storage::post_id($id))?'':($d['description'] ?? '')),'description'=>$d['description'] ?? '', 'show_ad_on_page'=>$d['show_ad_on_page'] ?? true,'show_page_title'=>$d['show_page_title'] ?? true,'preview'=>self::preview_url($id),'published'=>self::public_url($id)],'width'=>$d['width'] ?? 1920,'height'=>$d['height'] ?? 1080,'qr_url'=>self::qr_url($id),'active'=>!empty($d['active']),'id'=>(int)$id,'title'=>$r['title'],'preview'=>wp_get_attachment_url($d['attachment_id']),'video'=>strpos((string)get_post_mime_type($d['attachment_id']),'video/')===0,'edit'=>HPADS_Admin::url('creative',$id),'duration'=>$d['duration'] ?? '', 'start'=>HPADS_Core::local_value($d['start'] ?? ''), 'end'=>HPADS_Core::local_value($d['end'] ?? ''),'link_url'=>$d['link_url'] ?? '', 'qr_enabled'=>!empty($d['qr_enabled']),'qr_fixed'=>!empty($d['qr_fixed']),'transition_in'=>$d['transition_in'] ?? 'none','transition_out'=>$d['transition_out'] ?? 'none','revision'=>(int)$r['revision'],'template_edit'=>!empty($d['source_template_id'])?HPADS_Admin::url('templates',$d['source_template_id']):'']);
     }
     static function ajax_create() {
         check_ajax_referer('hpads_playlist_create','nonce');
@@ -62,7 +62,7 @@ final class HPADS_Placements {
         $item=self::published_item($id);
         if (!$item || empty($item['qr_enabled'])) { return ''; }
         $version=(int)($item['version_id']??0);
-        return $version?HPADS_Visit_Metrics::url('qr',$id,$version,['source'=>'unknown']):'';
+        return $version?HPADS_Visit_Metrics::qr_url($item,$version,(int)$item['playlist_id'],['source'=>'unknown']):'';
     }
 
     static function published_item($id) {
@@ -264,7 +264,12 @@ final class HPADS_Placements {
         if (!empty($in['single_landing_editor'])) { $d['landing_layout_custom']=true; }
         if (array_key_exists('landing_text',$in)) { $d['landing_text']=wp_kses_post($in['landing_text']); }
         if (!empty($in['landing_options'])) { $d['show_ad_on_page']=!empty($in['show_ad_on_page']);$d['show_page_title']=!empty($in['show_page_title']); }
-        $d['qr_enabled']=!empty($in['qr_enabled']); $d['description']=wp_kses_post($in['description'] ?? ''); $d['link_url']=esc_url_raw($in['link_url'] ?? '',['http','https']);
+        $d['qr_enabled']=!empty($in['qr_enabled']);
+        if(array_key_exists('qr_fixed',$in)){
+            if(!empty($in['qr_fixed']))$d['qr_fixed']=true;
+            else unset($d['qr_fixed']);
+        }
+        $d['description']=wp_kses_post($in['description'] ?? ''); $d['link_url']=esc_url_raw($in['link_url'] ?? '',['http','https']);
         $visuals=HPADS_Visuals::normalize($in['overlays'] ?? ($d['overlays'] ?? []),$type,$oid,$r);
         if (is_wp_error($visuals)) { return $visuals; }
         $d['overlays']=$visuals;$d['qr_layout']=HPADS_Visuals::qr($in['qr_layout'] ?? ($d['qr_layout'] ?? []));$d['qr_layout']['y']=min($d['qr_layout']['y'],max(0,100-$d['qr_layout']['size']*($d['width'] ?? 1920)/max(1,$d['height'] ?? 1080)));
@@ -410,6 +415,8 @@ final class HPADS_Placements {
         HPADS_Admin::field('Alternative text','media_alt',$d['media_alt'] ?? '');
         HPADS_Admin::field('Caption','caption',$d['caption'] ?? '');
         HPADS_Admin::check($templates?'Show QR Code by default on new placements':'Show QR Code','qr_enabled',$d['qr_enabled'] ?? false);
+        echo '<input type="hidden" name="qr_fixed" value="0">';
+        HPADS_Visit_Metrics::fixed_qr_field('qr_fixed',$d['qr_fixed'] ?? false);
         echo '<p class="description">Controls HWADS-generated placement QR display when supported by the player/embed. Does not remove a QR already in uploaded artwork or affect the private device-settings QR.</p>';
         HPADS_Admin::field('External URL (optional)','link_url',$d['link_url'] ?? '','url','Saved with this entry. Tracked links and QR codes are not enabled yet.');
         if ($aid) { $meta=wp_get_attachment_metadata($aid) ?: []; $file=get_attached_file($aid); echo '<p><strong>Media information</strong><br>'.esc_html(basename((string)$file)).'<br>'.esc_html($mime).'<br>'.esc_html(($meta['width'] ?? '?').' × '.($meta['height'] ?? '?')).' pixels<br>'.esc_html($file && is_readable($file)?size_format(filesize($file)):'File unavailable').'<br>Attachment #'.(int)$aid.'</p>'; }

@@ -1,3 +1,8 @@
+## 0.0.33 — November 28, 2026
+
+- Add an opt-in Fixed code checkbox to QR settings. A fixed QR follows the same ad in the current approved playlist publication.
+- Keep TV and website attribution on fixed QR scans while preserving existing publication-specific QR links.
+
 ## 0.0.31 — November 28, 2026
 
 - Reuse one prepared USB ZIP across download, sending and transport retries.

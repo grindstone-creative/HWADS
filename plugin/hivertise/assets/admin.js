@@ -205,14 +205,16 @@
         const remove=button('Remove', 'Remove item', () => { if(!window.confirm('Remove this placement from the playlist? You can restore it later.'))return; el.remove(); refreshExisting(); emptyMessage.hidden=editor.children.length>0; dirty = true; });
         const external=input('url','','External URL (optional)');external.className='link-url';
         const qr=input('checkbox',false,'Show QR Code');qr.className='qr-enabled';const qrLabel=document.createElement('label');qrLabel.append(qr,' Show QR Code');
+        const fixedQr=input('checkbox',false,'Fixed code');fixedQr.className='qr-fixed';
+        const fixedLabel=document.createElement('label');fixedLabel.title=window.HPADSAdmin?.fixedQrHelp||'';fixedLabel.append(fixedQr,' Fixed code');
         function transitionField(cls,label){const select=document.createElement('select');select.className=cls;Object.entries(window.HPADSAdmin && HPADSAdmin.transitions || {none:'None',fade:'Fade','slide-left':'Slide left'}).forEach(([value,text])=>select.add(new Option(text,value)));el.append(labeled(label,select));return select;}
         const tin=transitionField('transition-in','Entrance'),tout=transitionField('transition-out','Exit');
-        el.append(labeled('External URL (optional)',external),qrLabel);
+        el.append(labeled('External URL (optional)',external),qrLabel,fixedLabel);
         const templateEdit=document.createElement('a');templateEdit.textContent='Edit Source Template';templateEdit.target='_blank';templateEdit.rel='noopener';el.append(templateEdit);
         function entryValues() {
             const data=bound[select.value];
             placementTitle.value=data && data.title || '';placementTitle.readOnly=!!data && data.editable===false;
-            el.dataset.revision=data?data.revision:'';external.value=data && data.link_url || '';qr.checked=!!(data && data.qr_enabled);tin.value=data && data.transition_in || 'none';tout.value=data && data.transition_out || 'none';templateEdit.hidden=!(data && data.template_edit);if(data && data.template_edit)templateEdit.href=data.template_edit;
+            el.dataset.revision=data?data.revision:'';external.value=data && data.link_url || '';qr.checked=!!(data && data.qr_enabled);fixedQr.checked=!!data?.qr_fixed;tin.value=data && data.transition_in || 'none';tout.value=data && data.transition_out || 'none';templateEdit.hidden=!(data && data.template_edit);if(data && data.template_edit)templateEdit.href=data.template_edit;
             el.dataset.card=JSON.stringify(data||{});el.dataset.visuals=JSON.stringify(data?.overlays||[]);el.dataset.qrLayout=JSON.stringify(data?.qr_layout||{size:15,x:82,y:70});el.dataset.thumbnailTime=data?.thumbnail_time??1;
             preview.replaceChildren(); if(data && data.preview) { const media=document.createElement(data.video?'video':'img');media.src=data.preview;if(data.video){media.controls=true;media.preload='none';}else{media.alt=data.title || '';}preview.append(media); }
             edit.hidden=!data || !data.edit; if(data && data.edit) edit.href=data.edit;duplicate.disabled=!data;
@@ -290,7 +292,7 @@
             duration: el.querySelector('.duration').dataset.inherited==='true'?'':el.querySelector('.duration').value,
             active: el.querySelector('.active').checked,
             start: el.querySelector('.start').value,
-            end: el.querySelector('.end').value,revision:Number(el.dataset.revision),link_url:el.querySelector('.link-url').value,qr_enabled:el.querySelector('.qr-enabled').checked,transition_in:el.querySelector('.transition-in').value,transition_out:el.querySelector('.transition-out').value,overlays:JSON.parse(el.dataset.visuals||'[]'),qr_layout:JSON.parse(el.dataset.qrLayout||'{}'),thumbnail_time:Number(el.dataset.thumbnailTime||1)
+            end: el.querySelector('.end').value,revision:Number(el.dataset.revision),link_url:el.querySelector('.link-url').value,qr_enabled:el.querySelector('.qr-enabled').checked,qr_fixed:el.querySelector('.qr-fixed').checked,transition_in:el.querySelector('.transition-in').value,transition_out:el.querySelector('.transition-out').value,overlays:JSON.parse(el.dataset.visuals||'[]'),qr_layout:JSON.parse(el.dataset.qrLayout||'{}'),thumbnail_time:Number(el.dataset.thumbnailTime||1)
         })));
         dirty = false;
     });

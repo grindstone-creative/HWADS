@@ -5,6 +5,12 @@ require_once __DIR__.'/landing-links.php';
 require_once __DIR__.'/box-attribution.php';
 /** Public arrival counts, distinct from embed renders and proof of play. No visitor identifiers. */
 final class HPADS_Visit_Metrics {
+    const FIXED_QR_HELP='The code stays the same for this placement and playlist. Save and publish destination changes in Hivertise to update where it opens. Export or print the fixed code once.';
+    static function fixed_qr_field($name,$checked=false){
+        echo '<p><label title="'.esc_attr(self::FIXED_QR_HELP).'"><input type="checkbox" name="'.esc_attr($name).'" value="1" '.checked((bool)$checked,true,false).' aria-description="'.esc_attr(self::FIXED_QR_HELP).'"> Fixed code</label></p>';
+    }
+    private static function qr_channel($channel){return $channel==='qr'||$channel==='fixed_qr';}
+
     static function table(){global $wpdb;return $wpdb->prefix.'hwads_visit_events';}
     static function init(){add_action('template_redirect',['HPADS_Landing_Links','route'],-2);add_action('init',[__CLASS__,'install'],32);add_action('template_redirect',[__CLASS__,'route'],-1);add_action('hwads_analytics_cleanup',[__CLASS__,'cleanup']);add_action('hwads_visit_cleanup_batch',[__CLASS__,'cleanup']);}
     static function install(){if(get_option('hwads_visit_schema')==='5')return;global $wpdb;require_once ABSPATH.'wp-admin/includes/upgrade.php';dbDelta('CREATE TABLE '.self::table().' (
@@ -35,8 +41,8 @@ final class HPADS_Visit_Metrics {
         return in_array($source,['box','client','third_party','unknown','screensaver'],true)&&is_string($partner)&&strlen($partner)<=64&&($partner===''||preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/D',$partner))&&($source==='third_party'||$partner==='');
     }
     static function token($channel,$id,$version,$source='',$partner='',$origin='',$journey='',$box_ref=''){
-        $context=$channel==='qr'&&$source!==''?'|qr-origin-v1|'.$source.'|'.$partner:'';
-        if($channel!=='qr'&&$source!=='')$context='|visit-origin-v2|'.$source.'|'.$partner.'|'.$origin.'|'.$journey;
+        $context=self::qr_channel($channel)&&$source!==''?'|qr-origin-v1|'.$source.'|'.$partner:'';
+        if(!self::qr_channel($channel)&&$source!=='')$context='|visit-origin-v2|'.$source.'|'.$partner.'|'.$origin.'|'.$journey;
         if($box_ref!=='')$context.='|box-v1|'.$box_ref;
         return hash_hmac('sha256','hwads-visit:'.$channel.':'.$id.':'.$version.$context,wp_salt('auth'));
     }
@@ -56,11 +62,17 @@ final class HPADS_Visit_Metrics {
         if(array_key_exists('visit_box',$query))$context['box_ref']=$query['visit_box'];
         return self::valid_context($context)?$context:false;
     }
+    static function qr_url($item,$version,$playlist,$context=[]){
+        $id=(int)($item['placement_id']??0);
+        if(!$id||!$version)return '';
+        if($playlist&&!empty($item['qr_enabled'])&&!empty($item['qr_fixed']))return self::url('fixed_qr',$id,$playlist,$context);
+        return self::url('qr',$id,$version,$context);
+    }
     static function url($channel,$id,$version,$context=[]){
         $source=$context['source']??'';$partner=$context['partner']??'';
-        if($context&&(!self::valid_box_context($context)||($channel==='qr'?!self::valid_qr_context($source,$partner):!self::valid_context($context))))return '';
-        $query=['hwads_visit'=>$channel,'placement'=>(int)$id,'publication'=>(int)$version,'grant'=>self::token($channel,(int)$id,(int)$version,$source,$partner,$context['origin']??'',$context['journey']??'',$context['box_ref']??'')];
-        if($channel==='qr'&&$source!==''){$query['qr_source']=$source;$query['qr_partner']=$partner;if(isset($context['box_ref']))$query['qr_box']=$context['box_ref'];}
+        if($context&&(!self::valid_box_context($context)||(self::qr_channel($channel)?!self::valid_qr_context($source,$partner):!self::valid_context($context))))return '';
+        $query=['hwads_visit'=>$channel,'placement'=>(int)$id,($channel==='fixed_qr'?'playlist':'publication')=>(int)$version,'grant'=>self::token($channel,(int)$id,(int)$version,$source,$partner,$context['origin']??'',$context['journey']??'',$context['box_ref']??'')];
+        if(self::qr_channel($channel)&&$source!==''){$query['qr_source']=$source;$query['qr_partner']=$partner;if(isset($context['box_ref']))$query['qr_box']=$context['box_ref'];}
         elseif($context)$query+=self::context_query($context);
         return add_query_arg($query,home_url('/'));
     }
@@ -74,12 +86,22 @@ final class HPADS_Visit_Metrics {
         $source='';$partner='';$origin='';$journey='';$box_ref='';
         if($context===false)return null;
         if($context!==null){
-            if($channel==='qr'){if(!is_array($context)||!self::valid_box_context($context)||!self::valid_qr_context($context['source']??null,$context['partner']??''))return null;}
+            if(self::qr_channel($channel)){if(!is_array($context)||!self::valid_box_context($context)||!self::valid_qr_context($context['source']??null,$context['partner']??''))return null;}
             elseif(!self::valid_context($context))return null;
             $source=$context['source'];$partner=$context['partner']??'';$origin=$context['origin']??'';$journey=$context['journey']??'';$box_ref=$context['box_ref']??'';
         }
-        if(!in_array($channel,['qr','link','landing','landing_link'],true)||!$id||!$version||!is_string($grant)||!hash_equals(self::token($channel,$id,$version,$source,$partner,$origin,$journey,$box_ref),$grant))return null;
-        $item=self::item($id,$version);if(!$item||($channel==='qr'&&empty($item['qr_enabled'])))return null;
+        if(!in_array($channel,['qr','fixed_qr','link','landing','landing_link'],true)||!$id||!$version||!is_string($grant)||!hash_equals(self::token($channel,$id,$version,$source,$partner,$origin,$journey,$box_ref),$grant))return null;
+        if($channel==='fixed_qr'){
+            // The signed scope is the playlist, while the event belongs to its current publication.
+            $playlist=HPADS_Core::get($version,'playlist');
+            $current=(int)($playlist['data']['published_version']??0);
+            $item=$current?self::item($id,$current):null;
+            if(!$item||$item['playlist_id']!==$version||empty($item['qr_enabled'])||empty($item['qr_fixed']))return null;
+            $channel='qr';
+        }else{
+            $item=self::item($id,$version);
+            if(!$item||($channel==='qr'&&empty($item['qr_enabled'])))return null;
+        }
         $item['tracking_context']=['source'=>$source?:'unknown','partner'=>$partner,'origin'=>$channel==='qr'?'qr':($origin?:'unknown'),'journey'=>$journey];
         if($box_ref!=='')$item['tracking_context']['box_ref']=$box_ref;
         if($channel==='qr'){$item['qr_source']=$source?:'unknown';$item['qr_partner']=$partner;}return $item;
@@ -94,8 +116,9 @@ final class HPADS_Visit_Metrics {
     static function destination($channel,$item){$external=self::external_destination($item);return $channel==='qr'?($external?:self::landing_url($item['placement_id'],$item['version_id'],$item['tracking_context']??[])):$external;}
     static function route(){
         if(!isset($_GET['hwads_visit']))return;$channel=sanitize_key($_GET['hwads_visit']);
-        $context=$channel==='qr'?((isset($_GET['qr_source'])||isset($_GET['qr_partner'])||isset($_GET['qr_box']))?(['source'=>$_GET['qr_source']??'','partner'=>$_GET['qr_partner']??'']+(array_key_exists('qr_box',$_GET)?['box_ref'=>$_GET['qr_box']]:[])):null):self::query_context($_GET);
-        $item=self::resolve($channel,absint($_GET['placement']??0),absint($_GET['publication']??0),$_GET['grant']??'',$context);
+        $context=self::qr_channel($channel)?((isset($_GET['qr_source'])||isset($_GET['qr_partner'])||isset($_GET['qr_box']))?(['source'=>$_GET['qr_source']??'','partner'=>$_GET['qr_partner']??'']+(array_key_exists('qr_box',$_GET)?['box_ref'=>$_GET['qr_box']]:[])):null):self::query_context($_GET);
+        $item=self::resolve($channel,absint($_GET['placement']??0),absint($_GET[$channel==='fixed_qr'?'playlist':'publication']??0),$_GET['grant']??'',$context);
+        if($channel==='fixed_qr')$channel='qr';
         if($item)$item['tracking_context']=HPADS_Event_Ledger::journey($item,$channel==='qr'?'qr':'unknown');
         $url=$item&&in_array($channel,['qr','link','landing_link'],true)?self::destination($channel,$item):null;
         if(!$url)wp_die('This published link is unavailable.','HIVE',['response'=>404]);

@@ -130,6 +130,7 @@
             }
         }
         if (item.qr_enabled) {
+            if (!/^https?:\/\//i.test(item.qr_url || '')) throw Error('A published QR is missing a valid destination URL. Update the playlist and preview again.');
             const layout = item.qr_layout || {};
             const qr = HPADSQRCode.QrCode.encodeText(item.qr_url, HPADSQRCode.QrCode.Ecc.QUARTILE);
             const modules = qr.size + 8;
@@ -210,11 +211,29 @@
         return new Blob([...parts, ...directory, end.buffer], {type:'application/zip'});
     }
 
+    async function verifyCurrentPlan(selected) {
+        const body = new URLSearchParams(new FormData(form));
+        for (const [key, value] of [...body]) if (!value) body.delete(key);
+        body.set('action', 'hpads_usb_plan');
+        body.set('nonce', HPADSUSB.nonce);
+        const response = await fetch(HPADSUSB.url, {method:'POST', body, signal:AbortSignal.timeout(30000)});
+        const result = await response.json();
+        if (!response.ok || !result.success) throw Error(result.data?.message || 'Could not verify the latest published export.');
+        if (plan !== selected) throw Error('Settings changed. Preview the export again.');
+        if (JSON.stringify(result.data.tvs) !== JSON.stringify(selected.tvs)) {
+            resetPlan();
+            throw Error('Published content changed since this preview. Preview the export again before downloading or sending.');
+        }
+        selected.ticket = result.data.ticket;
+    }
+
     async function exportBatch(publish) {
         if (!plan || busy) return;
         const selected = plan;
         busy = preview.disabled = download.disabled = send.disabled = true;
         try {
+            status.textContent = 'Checking latest published content…';
+            await verifyCurrentPlan(selected);
             // Reuse the exact archive across download, send and transport retries.
             // Tickets authorize sending and are deliberately excluded from the artwork key.
             const key = JSON.stringify(selected.tvs);
@@ -237,6 +256,7 @@
                         entries.push([tv + '/' + String(i + 1).padStart(3, '0') + '.jpg', ...result]);
                     }
                 }
+                await verifyCurrentPlan(selected);
                 preparedBatch = {key, zip:archive(entries), count:entries.length, totalBytes};
             }
             if (plan !== selected) throw Error('Settings changed. Preview the export again.');

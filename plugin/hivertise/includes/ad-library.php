@@ -55,7 +55,7 @@ final class HPADS_Ad_Library {
         if(isset($views['trash']))$out['trash']=$views['trash'];
         return $out;
     }
-    static function columns($columns) { if (self::active()) { $columns=['cb'=>$columns['cb'] ?? '<input type="checkbox">','title'=>$columns['title'] ?? 'Name','hpads_preview'=>$columns['hpads_preview'] ?? 'Preview','hwads_ad_type'=>'Type']+$columns; }return $columns; }
+    static function columns($columns) { if (self::active()) { $columns=['cb'=>$columns['cb'] ?? '<input type="checkbox">','title'=>$columns['title'] ?? 'Name','hpads_preview'=>$columns['hpads_preview'] ?? 'Preview','hwads_ad_type'=>'Record type']+$columns; }return $columns; }
     static function column($column,$pid) {
         if ($column!=='hwads_ad_type') { return; }$r=HPADS_Post_Types::record($pid);
         if ($r && HPADS_Core::can($r)) { echo HPADS_Placements::is_template($r)?'Template':'Placement'; }

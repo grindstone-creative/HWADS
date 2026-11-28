@@ -107,8 +107,9 @@ final class HPADS_Post_Types {
     }
     static function columns($columns) {
         $out=['cb'=>$columns['cb'] ?? '<input type="checkbox" />','title'=>'Name'];
-        if (in_array(current_filter(),['manage_hpads_template_posts_columns','manage_hpads_placement_posts_columns'],true)) { $out['hpads_preview']='Preview'; }
+        if (in_array(current_filter(),['manage_hpads_template_posts_columns','manage_hpads_placement_posts_columns'],true)) { $out['hpads_preview']='Preview';$out['hive_placement_type']='Placement type'; }
         if (current_filter()==='manage_hpads_device_posts_columns') { $out['hpads_device_type']='Device type'; }
+        if(current_filter()==='manage_hpads_playlist_posts_columns')$out['hive_published_at']='Current version published';
         return $out+['hpads_id'=>'ID','hpads_parent'=>current_filter()==='manage_hpads_venue_posts_columns'?'Locations':'Owner / location','hpads_state'=>'Hivertise status','date'=>'Date'];
     }
     static function preview($record) {
@@ -125,6 +126,8 @@ final class HPADS_Post_Types {
     }
     static function column($column,$pid) {
         $r=self::record($pid);if (!$r || !HPADS_Core::can($r)) { return; }
+        if($column==='hive_placement_type'){echo esc_html(HPADS_Placements::TYPES[$r['data']['placement_type']??'advertising']??'Advertising');return;}
+        if($column==='hive_published_at'){$version=(int)($r['data']['published_version']??0);$manifest=$version?HPADS_Core::version($version):null;$stamp=$manifest?strtotime($manifest['published_at']??''):false;echo $stamp?esc_html(HPADS_Core::display_datetime($stamp,true)).'<br>Version #'.$version:'Never published';return;}
         if ($column==='hpads_preview') { echo self::preview($r);return; }
         if ($column==='hpads_device_type' && $r['kind']==='device') {
             echo esc_html(HPADS_Core::TYPES[$r['data']['type']??'mixed']??'Playback');

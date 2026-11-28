@@ -1,12 +1,12 @@
 # Hivertise
 
-Current packaged source: **Hivertise 0.0.33**, **Hive device 0.6.13**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.34**, **Hive device 0.6.13**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [Hivertise 0.0.33](dist/hivertise-0.0.33.zip) — upload through Plugins. Adds optional fixed QR codes with editable published destinations.
+- [Hivertise 0.0.34](dist/hivertise-0.0.34.zip) — upload through Plugins. Adds SuperAdmin manual credits, location pricing and date-based credit reservations; retains fixed QR codes.
 - [Menu Manager 0.9.0](dist/high-pockets-menu-manager-0.9.0.zip) — standalone menu editor, portrait/landscape TV PNGs and print PDF; optional same-site Hivertise integration.
 - [Hive device 0.6.13](dist/hivertise-box-0.6.13.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
 - [Hivertise theme 1.0.0](dist/hivertise-theme-1.0.0.zip) — upload through Appearance → Themes.
@@ -16,13 +16,13 @@ Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the 
 
 ## Source and validation
 
-- `plugin/hivertise/`: exact plugin source from the 0.0.33 package.
+- `plugin/hivertise/`: exact plugin source from the 0.0.34 package.
 - `player/`: packaged 0.6.13 runtime plus engineering tests.
 - `pending/box-after-0.6.7/`: historical reconciliation evidence; released 0.6.9 USB controls are preserved in 0.6.10.
 - `themes/` and `standalone-plugins/`: companion sources.
 - `tests/quick-ads/`: temporary local WordPress/Chrome regression fixtures.
 - [Writer screensaver setup and validation](docs/HIVERTISE-WRITER-SCREENSAVER.md).
-- [0.0.33 setup and validation](docs/HIVERTISE-0.0.33.md).
+- [0.0.34 setup and validation](docs/HIVERTISE-0.0.34.md).
 - [0.0.25 setup and validation](docs/HIVERTISE-0.0.25.md).
 - [Repository snapshot and known limits](docs/REPOSITORY-SNAPSHOT-2026-11-25.md).
 - [Release and GitHub synchronization procedure](docs/RELEASE-WORKFLOW.md).

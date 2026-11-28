@@ -1,3 +1,7 @@
+## November 28 — Manual advertiser credit pilot (0.0.34)
+
+Approved Ad pricing review notes are incorporated: SuperAdmin-only manual credits/adjustments, advertiser wallets and history, $1 nominal whole credits, configurable package references and per-location 30-day pricing, promotional restrictions, duration allowances and atomic price-protected reservations. Older one-credit-per-placement balances and bookings are preserved separately. The redundant website-button report metric is removed while individual destination tracking remains. See HIVERTISE-0.0.34.md for setup and validation. WooCommerce/payment automation, subscriptions, final general expiry/refund/cancellation policies, unpriced duration upgrades and settlements remain deferred. Pending Writer/content reporting remains in its separate worktree. No deployment or device software change.
+
 ## November 28 — USB archive reuse (0.0.31)
 
 Download/send/retry reuse the same generated archive in the current page; identical payloads across TV folders render once. Changed settings/plans invalidate it, and changed settings during rendering prevent obsolete delivery. Local WordPress/Chrome and package checks pass. Vendor separation is a proposed feature, not implemented: reordering/empty slots do not enforce it in weighted playback. Physical Writer/TV acceptance remains. No deployment or runtime update.

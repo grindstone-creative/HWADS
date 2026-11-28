@@ -2,25 +2,14 @@
 if(!defined('ABSPATH'))exit;
 /** Standard WooCommerce cart/checkout, with signed advertiser attribution and paid-line idempotency. */
 final class HPADS_Credit_Commerce {
-    static function init(){
-        add_action('admin_post_hivertise_buy_credits',[__CLASS__,'buy']);add_action('admin_post_hivertise_credit_settings',[__CLASS__,'settings']);
-        add_action('woocommerce_product_options_general_product_data',[__CLASS__,'product_field']);add_action('woocommerce_admin_process_product_object',[__CLASS__,'save_product']);
-        add_action('woocommerce_before_add_to_cart_button',[__CLASS__,'advertiser_field']);
-        add_filter('woocommerce_add_to_cart_validation',[__CLASS__,'validate_add'],10,6);add_filter('woocommerce_add_cart_item_data',[__CLASS__,'cart_data'],10,4);
-        add_filter('woocommerce_get_item_data',[__CLASS__,'item_data'],10,2);add_action('woocommerce_check_cart_items',[__CLASS__,'check_cart']);
-        add_action('woocommerce_checkout_create_order_line_item',[__CLASS__,'order_line'],10,4);
-        add_action('woocommerce_store_api_checkout_order_processed',[__CLASS__,'validate_order']);
-        add_action('woocommerce_checkout_order_processed',function($id,$posted,$order){self::validate_order($order);},10,3);
-        add_filter('woocommerce_is_purchasable',[__CLASS__,'purchasable'],10,2);
-        foreach(['woocommerce_payment_complete','woocommerce_order_status_processing','woocommerce_order_status_completed'] as $hook)add_action($hook,[__CLASS__,'paid']);
-        foreach(['cancelled','failed','refunded','on-hold'] as $status)add_action('woocommerce_order_status_'.$status,[__CLASS__,'flag_order']);
-    }
+    static function init(){/* WooCommerce integration is deferred during the manual pilot. */}
     static function units($product){$n=$product?filter_var($product->get_meta('_hivertise_credits_per_unit'),FILTER_VALIDATE_INT):false;return $product&&$product->is_type('simple')&&$product->is_virtual()&&$n&&$n>0&&$n<=10000?(int)$n:0;}
-    static function enabled(){return get_option('hivertise_credit_sales_enabled')==='1';}
+    static function enabled(){return false;}
     static function signature($product,$advertiser,$units,$buyer){return hash_hmac('sha256',implode('|',[(int)$product,(int)$advertiser,(int)$units,(int)$buyer]),wp_salt('auth'));}
     static function owner($requested=0){$owners=HPADS_Credits::owners();if($requested)foreach($owners as $a)if((int)$a['id']===(int)$requested)return (int)$requested;return !$requested&&count($owners)===1?(int)$owners[0]['id']:0;}
     static function purchaser($advertiser){return !HPADS_View_As::state()&&current_user_can('hpads_access')&&self::owner($advertiser)===(int)$advertiser&&$advertiser>0;}
     static function create_product($units=1,$price='99.00'){
+        if(!self::enabled())return HPADS_Core::error('WooCommerce credit purchases are deferred during the manual pilot.');
         if(!HPADS_Slot_Commerce::available())return HPADS_Core::error('Install WooCommerce first.');$n=filter_var($units,FILTER_VALIDATE_INT);if(!$n||$n<1||$n>10000||!is_numeric($price)||$price<=0)return HPADS_Core::error('Choose valid credit package settings.');
         $product=new WC_Product_Simple();$product->set_name('Hivertise — '.$n.($n===1?' Ad Slot credit':' Ad Slot credits'));$product->set_virtual(true);$product->set_catalog_visibility('visible');$product->set_status('publish');$product->set_regular_price(wc_format_decimal($price));$product->set_manage_stock(false);$product->set_short_description('Credits belong to your selected advertiser account. One credit reserves one Ad Slot for one month from the chosen date, subject to availability and approval. Unused credits never expire. Credits are non-refundable; redeemed credits are not returned.');$product->update_meta_data('_hivertise_credits_per_unit',$n);$id=$product->save();if(!$id)return HPADS_Core::error('Could not create the credit product.');return $id;
     }
@@ -41,6 +30,7 @@ final class HPADS_Credit_Commerce {
     static function validate_order($order){foreach($order->get_items() as $item){if(!$item->get_meta('_hivertise_credits_per_unit'))continue;$a=(int)$item->get_meta('_hivertise_advertiser');$n=(int)$item->get_meta('_hivertise_credits_per_unit');if(!self::purchaser($a)||!self::enabled()||!HPADS_Credits::ready()||!hash_equals(self::signature($item->get_product_id(),$a,$n,$order->get_customer_id()),(string)$item->get_meta('_hivertise_credit_sig')))throw new Exception('Credit package advertiser attribution could not be verified.');}}
     static function credit_order($order){foreach($order->get_items() as $item)if($item->get_meta('_hivertise_credits_per_unit'))return true;return false;}
     static function paid($id){
+        if(!self::enabled())return;
         if(!HPADS_Slot_Commerce::available())return;$order=wc_get_order($id);if(!$order||!$order->is_paid())return;$problems=[];$handled=false;
         foreach($order->get_items() as $item_id=>$item){$n=(int)$item->get_meta('_hivertise_credits_per_unit');if(!$n)continue;$handled=true;$a=(int)$item->get_meta('_hivertise_advertiser');$qty=filter_var($item->get_quantity(),FILTER_VALIDATE_INT);$buyer=(int)$order->get_customer_id();
             if(!$buyer||$n<1||$n>10000||!$qty||$qty<1||$qty*$n>1000000||!hash_equals(self::signature($item->get_product_id(),$a,$n,$buyer),(string)$item->get_meta('_hivertise_credit_sig'))){$problems[]='Line #'.(int)$item_id.': Credit attribution or quantity could not be verified.';continue;}
@@ -57,12 +47,5 @@ final class HPADS_Credit_Commerce {
         $_REQUEST['hivertise_advertiser']=$a;if(!WC()->cart)wc_load_cart();$key=WC()->cart->add_to_cart($pid,$qty,0,[],['hivertise_advertiser'=>$a]);if(!$key)wp_die('Could not add the credit package to your cart.');wp_safe_redirect(wc_get_checkout_url());exit;
     }
     static function settings(){check_admin_referer('hivertise_credit_settings');if(!HPADS_Workflow::global_admin()||HPADS_View_As::state())wp_die('Administrator access required.','Hivertise',['response'=>403]);if(!empty($_POST['create_product'])){$id=self::create_product();if(is_wp_error($id))wp_die(esc_html($id->get_error_message()));update_option('hivertise_demo_credit_product',$id,false);}update_option('hivertise_credit_sales_enabled',empty($_POST['enabled'])?'0':'1',false);wp_safe_redirect(HPADS_Admin::url('billing'));exit;}
-    static function panel(){
-        $owners=HPADS_Credits::owners();$notice=get_transient('hivertise_credit_notice_'.get_current_user_id());if($notice){delete_transient('hivertise_credit_notice_'.get_current_user_id());echo '<div class="notice notice-success"><p>'.esc_html($notice).'</p></div>';}
-        if(HPADS_Workflow::global_admin()){echo '<details><summary>Credit purchase settings</summary><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="hivertise_credit_settings">';wp_nonce_field('hivertise_credit_settings');echo '<p><label><input type="checkbox" name="enabled" value="1" '.checked(self::enabled(),true,false).'> Enable WooCommerce credit purchases</label></p><p><label><input type="checkbox" name="create_product" value="1"> Create a 1-credit demo product priced at 99.00 in the store currency</label></p><p>Set bulk packages in WooCommerce Products: simple, virtual, with Hivertise credits per unit and your chosen package price.</p>';submit_button('Save credit settings','secondary','submit',false);echo '</form></details>';}
-        foreach($owners as $a){$balance=HPADS_Credits::balance($a['id']);echo '<h2>'.esc_html($a['title']).'</h2><p><strong>'.esc_html(is_wp_error($balance)?'Balance unavailable':$balance.' available credits').'</strong></p><p>Credits never expire and are non-refundable. One credit reserves one Ad Slot for one month from your chosen date, subject to availability. Redeemed credits are not returned.</p>';
-            if(HPADS_Slot_Commerce::available()&&self::enabled()){$products=wc_get_products(['status'=>'publish','type'=>'simple','limit'=>-1,'meta_key'=>'_hivertise_credits_per_unit']);$products=array_filter($products,fn($p)=>self::units($p)&&$p->is_purchasable());if($products){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="hivertise_buy_credits"><input type="hidden" name="advertiser" value="'.(int)$a['id'].'">';wp_nonce_field('hivertise_buy_credits');echo '<label>Credit package <select name="product">';foreach($products as $p)echo '<option value="'.(int)$p->get_id().'">'.esc_html($p->get_name().' — '.self::units($p).' credits — '.wp_strip_all_tags(wc_price($p->get_price()))).'</option>';echo '</select></label> <label>Packages <input type="number" name="quantity" min="1" max="100" value="1"></label> ';submit_button('Buy credits through WooCommerce','primary','submit',false);echo '</form>';}}
-            global $wpdb;$ledger=$wpdb->get_results($wpdb->prepare('SELECT * FROM '.HPADS_Credits::table('ledger').' WHERE advertiser_id=%d ORDER BY id DESC LIMIT 50',$a['id']),ARRAY_A);echo '<h3>Credit history — latest 50 transactions</h3><table class="widefat striped"><thead><tr><th>Date</th><th>Action</th><th>Credits</th><th>Balance after</th><th>User / Order</th></tr></thead><tbody>';if($ledger===null||$wpdb->last_error)echo '<tr><td colspan="5">Credit history is unavailable. Ask an administrator to check credit storage.</td></tr>';elseif(!$ledger)echo '<tr><td colspan="5">No credit transactions recorded.</td></tr>';foreach($ledger?:[] as $row){$u=get_userdata($row['actor_id']);echo '<tr><td>'.esc_html(HPADS_Core::display_datetime($row['created_at'],true)).'</td><td>'.esc_html($row['reason']).'</td><td>'.esc_html(($row['delta']>0?'+':'').$row['delta']).'</td><td>'.(int)$row['balance_after'].'</td><td>'.esc_html(($u?$u->display_name:'System').($row['order_id']?' · Order #'.$row['order_id']:'')).'</td></tr>';}echo '</tbody></table>';
-        }if(!$owners)echo '<p>No advertiser accounts are assigned to your user. An account manager can configure advertiser team access.</p>';
-    }
+    static function panel(){HIVE_Credit_Pilot::panel();}
 }

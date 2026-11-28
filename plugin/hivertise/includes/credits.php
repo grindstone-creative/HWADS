@@ -54,6 +54,7 @@ final class HPADS_Credits {
     static function free_slots($rows,$period,$capacity){$blocked=[];foreach($rows as $r){if($r['status']==='held'&&(int)$r['hold_until']<=time())continue;$bounds=self::bounds($r);if($bounds&&self::overlaps($bounds,$period))$blocked[(int)$r['slot_no']]=true;}return array_values(array_filter(range(1,$capacity),fn($n)=>!isset($blocked[$n])));}
     static function inventory($playlist){global $wpdb;return $wpdb->get_results($wpdb->prepare('SELECT * FROM '.HPADS_Ad_Slots::table()." WHERE playlist_id=%d AND status IN ('active','held')",$playlist),ARRAY_A);}
     static function redeem($playlist,$advertiser,$date,$quantity,$request){
+        if(class_exists('HIVE_Credit_Pilot'))return HPADS_Core::error('Use the current placement quote to confirm a credit reservation.',409);
         $period=self::period($date);$n=filter_var($quantity,FILTER_VALIDATE_INT);$today=self::parse_date(wp_date('Y-m-d'));$p=HPADS_Core::get((int)$playlist,'playlist');
         if(!$period||!$n||$n<1||$n>100||!is_string($request)||!preg_match('/^[a-f0-9-]{36}$/Di',$request))return HPADS_Core::error('Choose a valid start date, quantity and reservation request.');
         if(HPADS_View_As::state()||!HPADS_Ad_Slots::playlist($p)||!HPADS_Core::can($p)||!HPADS_Ad_Slots::may_manage_advertiser($advertiser)||!HPADS_Ad_Slots::location_allowed($advertiser,$p['parent_id']))return HPADS_Core::error('You cannot redeem credits for this advertiser and location.',403);
@@ -66,15 +67,7 @@ final class HPADS_Credits {
             $debit=self::append($advertiser,-$n,$key,'reservation',['intent'=>$intent,'reservations'=>$ids]);return is_wp_error($debit)?$debit:$ids;
         });});
     }
-    static function redeem_route(){
-        check_admin_referer('hivertise_redeem');$pid=absint($_POST['playlist']??0);$date=sanitize_text_field(wp_unslash($_POST['start_date']??''));$result=self::redeem($pid,absint($_POST['advertiser']??0),$date,$_POST['quantity']??null,sanitize_text_field(wp_unslash($_POST['request_id']??'')));
-        if(is_wp_error($result))wp_die(esc_html($result->get_error_message()),'Hivertise',['back_link'=>true,'response'=>400]);
-        set_transient('hivertise_credit_notice_'.get_current_user_id(),'Ad Slot reservation created. Credits redeemed: '.count($result).'. Assign an approved ad or submit a draft from the reserved slot.',120);
-        wp_safe_redirect(add_query_arg('hivertise_date',$date,HPADS_Native_Editor::url('hpads_playlist',$pid)));exit;
-    }
+    static function redeem_route(){HIVE_Credit_Pilot::redeem_route();}
     static function owners(){return array_values(array_filter(HPADS_Core::all('advertiser'),fn($a)=>HPADS_Ad_Slots::may_manage_advertiser($a['id'])));}
-    static function reservation_form($p){
-        $owners=array_values(array_filter(self::owners(),fn($a)=>HPADS_Ad_Slots::location_allowed($a['id'],$p['parent_id'])));if(!$owners)return;
-        echo '<details><summary>Reserve Ad Slots with credits</summary><p>One credit reserves one Ad Slot for one month from your chosen start date. Credits never expire and are non-refundable. Redeemed credits are not returned. Removing an ad leaves its reservation in place.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="hivertise_redeem"><input type="hidden" name="playlist" value="'.(int)$p['id'].'"><input type="hidden" name="request_id" value="'.esc_attr(wp_generate_uuid4()).'">';wp_nonce_field('hivertise_redeem');echo '<p><label>Advertiser <select name="advertiser">';foreach($owners as $a){$b=self::balance($a['id']);echo '<option value="'.(int)$a['id'].'">'.esc_html($a['title'].' — '.(is_wp_error($b)?'Balance unavailable':$b.' credits')).'</option>';}echo '</select></label></p><p><label>Start date <input required type="date" name="start_date" min="'.esc_attr(wp_date('Y-m-d')).'" value="'.esc_attr(wp_date('Y-m-d')).'"></label> <label>Ad Slots / credits <input required type="number" name="quantity" min="1" max="'.HPADS_Playlist_Limits::cap($p).'" value="1"></label></p><p>The reservation ends at the start of the corresponding date next month. If that date does not exist, the last day of that month is used. Dates use '.esc_html(wp_timezone_string()).'. Availability is checked for the whole period.</p>';submit_button('Redeem credits and reserve','primary','submit',false);echo '</form><p><a href="'.esc_url(HPADS_Admin::url('billing')).'">Buy credits / View balance and history</a></p></details>';
-    }
+    static function reservation_form($p){HIVE_Credit_Pilot::reservation_form($p);}
 }

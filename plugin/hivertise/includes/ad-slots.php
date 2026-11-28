@@ -2,7 +2,7 @@
 if(!defined('ABSPATH'))exit;
 /** Paid space is separate from creative ownership, approval and post-level metrics. */
 final class HPADS_Ad_Slots {
-    const SCHEMA='3';
+    const SCHEMA='4';
     static function enabled(){return get_option('hwads_ad_slots_enabled')==='1';}
     static function table($name='reservations'){global $wpdb;return $wpdb->prefix.'hwads_slot_'.$name;}
     static function init(){
@@ -33,6 +33,7 @@ final class HPADS_Ad_Slots {
  sort_order int unsigned NOT NULL DEFAULT 0,
  starts_at bigint unsigned NOT NULL DEFAULT 0,
  ends_at bigint unsigned NOT NULL DEFAULT 0,
+ credit_terms longtext NULL,
  created_at datetime NOT NULL,
  PRIMARY KEY (id),
  KEY playlist_month (playlist_id,month_key),
@@ -69,6 +70,7 @@ final class HPADS_Ad_Slots {
  KEY reservation_id (reservation_id)
 ) ENGINE=InnoDB $c;");
         foreach(['reservations','inventory','approvals','audit'] as $t)if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',self::table($t)))!==self::table($t))return;
+        if($wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','credit_terms'))!=='credit_terms')return;
         update_option('hwads_ad_slots_schema',self::SCHEMA,false);
         if(!wp_next_scheduled('hwads_slot_refresh'))wp_schedule_event(time()+60,'hourly','hwads_slot_refresh');
     }
@@ -130,6 +132,7 @@ final class HPADS_Ad_Slots {
             if($approval){$a=self::approval((int)$approval);$ad=$a?HPADS_Core::get((int)$a['ad_id'],'creative'):null;[$type,$oid]=$ad?HPADS_Workflow::owner_ref($ad):['',0];
                 if(!$a||!$ad||!self::library($ad)||!HPADS_Slot_Editor::can_use($ad,$r)||(int)$a['location_id']!==(int)$r['location_id'])return HPADS_Core::error('Choose an accessible ad approved for this location.',403);
             }
+            if($approval&&class_exists('HIVE_Credit_Pilot')&&!HIVE_Credit_Pilot::creative_allowed($r,json_decode($a['manifest'],true)?:[]))return HPADS_Core::error('This ad exceeds the reserved media type or duration allowance.',409);
             $assignment=$approval?wp_generate_uuid4():'';
             $pending=['pending_ad_id'=>0,'pending_revision'=>0,'pending_by'=>0,'pending_token'=>''];
             if((int)$r['approval_id']===(int)$approval&&!array_filter(array_intersect_key($r,$pending)))return true;
@@ -144,6 +147,7 @@ final class HPADS_Ad_Slots {
             global $wpdb;$p=HPADS_Playlist_Limits::fresh($playlist,'playlist');if(!self::playlist($p))return HPADS_Core::error('Ad Slot playlist unavailable.');$l=HPADS_Core::get($p['parent_id'],'location');
             $rows=$wpdb->get_results($wpdb->prepare('SELECT * FROM '.self::table()." WHERE playlist_id=%d AND status='active' AND approval_id>0 ORDER BY month_key,CASE WHEN sort_order=0 THEN slot_no ELSE sort_order END,slot_no",$playlist),ARRAY_A);if($rows===null)return HPADS_Core::error('Ad Slot assignments unavailable.',503);
             $items=[];foreach($rows as $r){$m=HPADS_Credits::bounds($r);if(!$m||$m['end']<=time()||!self::location_allowed($r['advertiser_id'],$l['id']))continue;$a=self::approval((int)$r['approval_id']);if(!$a||(int)$a['location_id']!==(int)$l['id'])continue;$item=json_decode($a['manifest'],true);if(!is_array($item))return HPADS_Core::error('Approved creative is unreadable.',503);
+                if(class_exists('HIVE_Credit_Pilot')&&!HIVE_Credit_Pilot::creative_allowed($r,$item))return HPADS_Core::error('Assigned ad exceeds its reserved duration allowance.',409);
                 $ad=HPADS_Core::get((int)$a['ad_id'],'creative');if(!$ad)continue;[$type,$owner]=HPADS_Workflow::owner_ref($ad);if(isset($item['approved_owner_id'])&&($type!==$item['approved_owner_type']||(int)$owner!==(int)$item['approved_owner_id']))continue;if($type==='advertiser'&&!self::location_allowed($owner,$l['id'])||$type==='company'&&(int)$owner!==(int)$l['parent_id'])continue;
                 $item['start_utc']=gmdate('Y-m-d\TH:i:s\Z',max($m['start'],!empty($item['start_utc'])?strtotime($item['start_utc']):0));$item['end_utc']=gmdate('Y-m-d\TH:i:s\Z',min($m['end'],!empty($item['end_utc'])?strtotime($item['end_utc']):PHP_INT_MAX));
                 if(strtotime($item['end_utc'])<=strtotime($item['start_utc']))continue;

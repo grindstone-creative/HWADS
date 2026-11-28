@@ -1,3 +1,11 @@
+# Current commerce status — November 28, 2026
+
+The user authorized the **manual advertiser credit pilot** in Hivertise 0.0.34 after the **Ad pricing review** chat. Current implementation and operational instructions are in [HIVERTISE-0.0.34.md](HIVERTISE-0.0.34.md). Whole $1 nominal credits, manual SuperAdmin allocations, per-location 30-day pricing, restricted promotional lots, quoted duration allowances and frozen date-range reservations are implemented independently of WooCommerce. Existing old-denomination balances and reservations are preserved separately. General expiry/refund policies and final upgrade prices remain undecided; illustrative prices are not defaults.
+
+WooCommerce checkout, automated purchases/refunds, subscriptions and venue settlements remain deferred until the manual workflow is validated. No deployment is authorized. The November 21 handoff below is historical: its old pricing/period model, branding, “not launched” statement and implementation/release restrictions do not replace the later approved model or release authorization. Reconcile from current released source rather than resuming the retired development snapshot.
+
+---
+
 # Resume HWADS placement commerce
 
 Saved November 21, 2026. Commerce implementation is deferred until the user asks to resume. Do not create an automatic reminder or continue development from this handoff alone.

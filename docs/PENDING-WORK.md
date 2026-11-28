@@ -1,3 +1,7 @@
+## November 28 — USB export corrections (0.0.28)
+
+QR exports preserve the editor box dimensions and position; ZIP file dates use export time. Local WordPress/Chrome JPEG and archive checks cover landscape, portrait and bottom-edge layouts. Real-ad re-export and physical USB/TV acceptance remain. No Box update or deployment. Analytics, commerce and unrelated acceptance items below remain separate.
+
 ## November 27 — ad destinations and playlist QR (0.0.25)
 
 New ads infer one eligible/contextual location; ambiguous uploads require an explicit destination. Playlist previews gain presentation-only draft/live QR URLs. Legacy reference migration now preserves managed/reservation snapshots. Existing assignments and historical publications are not rewritten. The released USB writer update is preserved. GA4/Meta remains pending.

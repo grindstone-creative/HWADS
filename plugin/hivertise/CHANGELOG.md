@@ -1,3 +1,8 @@
+## 0.0.28 — November 28, 2026
+
+- Preserve the editor QR box dimensions and position in USB JPEG exports, including dense tracking codes.
+- Stamp ZIP entries with the actual export date/time rather than January 1, 1980.
+
 ## 0.0.27 — November 28, 2026
 
 - Show USB Writers in the existing Hivertise Player Updates device table with their native device links and installation status.

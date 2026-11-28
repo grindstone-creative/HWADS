@@ -131,15 +131,21 @@
             const layout = item.qr_layout || {};
             const qr = HPADSQRCode.QrCode.encodeText(item.qr_url, HPADSQRCode.QrCode.Ecc.QUARTILE);
             const modules = qr.size + 8;
-            const pitch = Math.max(2, Math.floor(canvas.width * (Number(layout.size) || 15) / 100 / modules));
-            const size = modules * pitch;
-            const x = Math.max(0, Math.min(canvas.width - size, Math.round(canvas.width * (layout.x ?? 82) / 100)));
-            const y = Math.max(0, Math.min(canvas.height - size, Math.round(canvas.height * (layout.y ?? 70) / 100)));
+            // Preserve the editor's full box; rounding the module pitch shrinks dense QR codes.
+            const size = canvas.width * (Number(layout.size) || 15) / 100;
+            const pitch = size / modules;
+            const x = Math.max(0, Math.min(canvas.width - size, canvas.width * (layout.x ?? 82) / 100));
+            const y = Math.max(0, Math.min(canvas.height - size, canvas.height * (layout.y ?? 70) / 100));
             ctx.fillStyle = layout.background || '#ffffff';
             ctx.fillRect(x, y, size, size);
             ctx.fillStyle = layout.foreground || '#000000';
             for (let j = 0; j < qr.size; j++) for (let i = 0; i < qr.size; i++) {
-                if (qr.getModule(i, j)) ctx.fillRect(x + (i + 4) * pitch, y + (j + 4) * pitch, pitch, pitch);
+                if (qr.getModule(i, j)) {
+                    const left = Math.round(x + (i + 4) * pitch);
+                    const top = Math.round(y + (j + 4) * pitch);
+                    ctx.fillRect(left, top, Math.round(x + (i + 5) * pitch) - left,
+                        Math.round(y + (j + 5) * pitch) - top);
+                }
             }
         }
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
@@ -162,6 +168,11 @@
         const encoder = new TextEncoder();
         const parts = [];
         const directory = [];
+        // ZIP uses local DOS time, with two-second precision.
+        const now = new Date();
+        const year = Math.max(1980, Math.min(2107, now.getFullYear()));
+        const modifiedDate = ((year - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+        const modifiedTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
         let offset = 0, directorySize = 0;
         for (const [path, bytes, crc] of entries) {
             const name = encoder.encode(path);
@@ -169,7 +180,8 @@
             const header = new DataView(local.buffer);
             header.setUint32(0, 0x04034b50, true);
             header.setUint16(4, 20, true);
-            header.setUint16(12, 33, true);
+            header.setUint16(10, modifiedTime, true);
+            header.setUint16(12, modifiedDate, true);
             header.setUint32(14, crc, true);
             header.setUint32(18, bytes.length, true);
             header.setUint32(22, bytes.length, true);

@@ -1,3 +1,7 @@
+## November 28 — USB archive reuse (0.0.31)
+
+Download/send/retry reuse the same generated archive in the current page; identical payloads across TV folders render once. Changed settings/plans invalidate it, and changed settings during rendering prevent obsolete delivery. Local WordPress/Chrome and package checks pass. Vendor separation is a proposed feature, not implemented: reordering/empty slots do not enforce it in weighted playback. Physical Writer/TV acceptance remains. No deployment or runtime update.
+
 ## November 28 — Hive device pages and local setup (0.0.30 / device 0.6.13)
 
 HIVE labels, compatible QR/shortcode aliases, owner-authorized per-device update actions and credential-free local initial setup kits are implemented. Local WordPress/browser, simulated installer and runtime checks pass. Physical launcher/install/sync/playback and live hosting/Divi acceptance remain. USB Writers keep their station installer. Includes all released 0.0.29 features. Analytics and deferred commerce/video work remain separate. No deployment.

@@ -1,3 +1,9 @@
+## 0.0.31 — November 28, 2026
+
+- Reuse one prepared USB ZIP across download, sending and transport retries.
+- Render identical slide payloads once across TV folders; invalidate on changed settings or export content.
+- Reject an obsolete in-progress render if export settings change before delivery.
+
 ## 0.0.30 — November 28, 2026
 
 - Use HIVE/Hive device labels with legacy record, QR and shortcode compatibility.

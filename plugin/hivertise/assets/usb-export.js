@@ -10,10 +10,12 @@
     const location = document.getElementById('hpads-usb-fill');
     const slots = [...form.querySelectorAll('select[name^="tv["]')];
     let plan;
+    let preparedBatch;
     let busy = false;
 
     function resetPlan() {
         plan = null;
+        preparedBatch = null;
         download.disabled = send.disabled = true;
         summary.replaceChildren();
     }
@@ -213,24 +215,32 @@
         const selected = plan;
         busy = preview.disabled = download.disabled = send.disabled = true;
         try {
-            const entries = [];
-            let totalBytes = 0;
-            for (const [tv, entry] of Object.entries(selected.tvs)) {
+            // Reuse the exact archive across download, send and transport retries.
+            // Tickets authorize sending and are deliberately excluded from the artwork key.
+            const key = JSON.stringify(selected.tvs);
+            if (!preparedBatch || preparedBatch.key !== key) {
+                const entries = [];
                 const rendered = new Map();
-                for (const [i, item] of entry.slides.entries()) {
-                    status.textContent = 'Rendering ' + tv + ' · ' + (i + 1) + ' / ' + entry.slides.length;
-                    const key = JSON.stringify(item);
-                    if (!rendered.has(key)) {
-                        const bytes = await render(item);
-                        rendered.set(key, [bytes, crc32(bytes)]);
+                let totalBytes = 0;
+                for (const [tv, entry] of Object.entries(selected.tvs)) {
+                    for (const [i, item] of entry.slides.entries()) {
+                        status.textContent = 'Rendering ' + tv + ' · ' + (i + 1) + ' / ' + entry.slides.length;
+                        const itemKey = JSON.stringify(item);
+                        if (!rendered.has(itemKey)) {
+                            const bytes = await render(item);
+                            if (plan !== selected) throw Error('Settings changed. Preview the export again.');
+                            rendered.set(itemKey, [bytes, crc32(bytes)]);
+                        }
+                        const result = rendered.get(itemKey);
+                        totalBytes += result[0].length;
+                        if (totalBytes > 250 * 1024 * 1024) throw Error('Export exceeds 250 MB. Export fewer TVs per batch.');
+                        entries.push([tv + '/' + String(i + 1).padStart(3, '0') + '.jpg', ...result]);
                     }
-                    const result = rendered.get(key);
-                    totalBytes += result[0].length;
-                    if (totalBytes > 250 * 1024 * 1024) throw Error('Export exceeds 250 MB. Export fewer TVs per batch.');
-                    entries.push([tv + '/' + String(i + 1).padStart(3, '0') + '.jpg', ...result]);
                 }
+                preparedBatch = {key, zip:archive(entries), count:entries.length, totalBytes};
             }
-            const zip = archive(entries);
+            if (plan !== selected) throw Error('Settings changed. Preview the export again.');
+            const {zip, count, totalBytes} = preparedBatch;
             if (publish) {
                 status.textContent = 'Sending batch…';
                 const body = new FormData();
@@ -249,7 +259,7 @@
                 link.download = 'hivertise-usb.zip';
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 60000);
-                status.textContent = entries.length + ' JPEGs · ' + (totalBytes / 1048576).toFixed(1) + ' MB.';
+                status.textContent = count + ' JPEGs · ' + (totalBytes / 1048576).toFixed(1) + ' MB.';
             }
         } catch (error) {
             status.textContent = 'Export failed. ' + error.message;

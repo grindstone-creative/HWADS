@@ -152,7 +152,7 @@ final class HPADS_Placements {
         if (($d['show_ad'] ?? $d['show_ad_on_page'] ?? true) && !empty($d['caption'])) { echo '<p>'.esc_html($d['caption']).'</p>'; }
         echo wpautop(wp_kses_post($d['landing_text'] ?? $d['description'] ?? ''));
         if (!empty($d['link_url'])) { echo '<p><a rel="noopener noreferrer" href="'.esc_url($d['link_url']).'">Visit website</a></p>'; }
-        echo '</body></html>';exit;
+        echo HPADS_Admin_Access::navigation().'</body></html>';exit;
     }
     static function template_upload_panel() {
         $owners=HPADS_Ads::owners(true);if (!$owners) { return; }

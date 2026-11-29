@@ -121,7 +121,6 @@ final class HPADS_Admin {
     static function page() {
         if (!current_user_can('hpads_access')) { self::fail('Access denied.'); }
         $kind=substr(sanitize_key($_GET['page'] ?? ''),6);
-        if($kind==='dashboard'){HPADS_Engagement::page();return;}
         if($kind==='billing'){HPADS_Slot_Commerce::billing();return;}
         if ($kind==='playlist' && isset($_GET['copy_playlist'])) { HPADS_Venue_Workspace::render(absint($_GET['copy_playlist']));return; }
         if ($kind==='playlist' && isset($_GET['revision'])) { self::revision_page(absint($_GET['revision']));return; }

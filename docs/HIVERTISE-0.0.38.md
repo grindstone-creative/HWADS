@@ -1,0 +1,11 @@
+# Hivertise 0.0.38 — Pricing simplification and navigation corrections
+
+Upload the installable plugin ZIP through WordPress Plugins. Includes the released 0.0.37 pricing defaults and Today engagement filter, plus the latest released companion source in the repository. No site or device deployment is performed.
+
+Placement Pricing now has one model: a base rate and additional credits per second. The obsolete duration-band selector, fields, configuration writer and quote path are removed. Duration costs are computed directly rather than storing a table of bands. Old pilot band settings no longer affect new quotes; global/company/location per-second defaults apply. The approved defaults remain 95 credits per 30 days, +5 credits/image second beyond 10 through 20 seconds, and +3 credits/video second beyond 30 through 60 seconds. Historical reservation snapshots remain audit records; they do not require the removed interface or calculation path.
+
+The company Pricing tab's location links select the correct location and scroll/focus its pricing controls. SuperAdmin-only pricing permissions, parent validation, nonce checks and revision/inventory protections remain.
+
+The Hivertise dashboard URL previously short-circuited to Engagement, leaving existing role-specific dashboards unused. It now renders the appropriate scoped dashboard. Engagement remains its own report page. Signed-in restricted accounts and SuperAdmin role previews receive an Open Hivertise panel link on frontend pages, including standalone previews. Only a real SuperAdmin in role preview receives Return to SuperAdmin; the existing nonce-protected owner check handles exit. Anonymous visitors receive neither link. Logging out is unnecessary to return to the panel or exit a preview.
+
+Validation covers per-second quote boundaries and override inheritance, ignored obsolete settings, credit/reservation regressions and concurrency, real WordPress/Chrome pricing saves and mobile forms, clicked location selection/focus, advertiser role-preview return/exit and a real advertiser account's scoped dashboard. PHP/JavaScript syntax and package parity/checksum checks accompany the release. Live-hosting/Divi and physical hardware acceptance remain outside local verification.

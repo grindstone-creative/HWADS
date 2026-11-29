@@ -107,7 +107,7 @@ final class HPADS_Venue_Editor_Dashboard {
         if (!empty($_GET['pricing_saved'])) { echo '<div class="notice notice-success"><p>Placement pricing saved.</p></div>'; }
         $records=[$v];if ($l) { $records[]=$l; }
         foreach ($records as $record) {
-            echo '<div class="hive-credit-card hive-credit-panel-body"><h3>'.esc_html($record['kind']==='company'?'Company default':$record['title'].' — Location override').'</h3>';
+            echo '<div id="hive-pricing-record-'.(int)$record['id'].'" class="hive-credit-card hive-credit-panel-body"><h3 tabindex="-1">'.esc_html($record['kind']==='company'?'Company default':$record['title'].' — Location override').'</h3>';
             if (HIVE_Credit_Pilot::admin()) {
                 echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="hive_company_pricing"><input type="hidden" name="company_id" value="'.(int)$v['id'].'"><input type="hidden" name="record_id" value="'.(int)$record['id'].'"><input type="hidden" name="revision" value="'.(int)$record['revision'].'">';wp_nonce_field('hive_company_pricing_'.$record['id']);
             }
@@ -117,8 +117,8 @@ final class HPADS_Venue_Editor_Dashboard {
         echo '<h3>Location pricing</h3><ul>';
         foreach (HPADS_Core::all('location') as $location) {
             if ((int)$location['parent_id']!==(int)$v['id']) { continue; }
-            $pricing=HIVE_Credit_Pilot::pricing($location['id']);$source=is_array($location['data']['credit_pricing'] ?? null)?'Location override':(is_array($v['data']['credit_pricing']??null)?'Company default':'Global default');
-            echo '<li><a href="'.esc_url(self::url($v['id'],'pricing',$location['id'])).'">'.esc_html($location['title']).'</a> — '.esc_html($pricing?$pricing['base'].' credits / 30 days · '.$source:'No pricing configured').'</li>';
+            $pricing=HIVE_Credit_Pilot::pricing($location['id']);$source=HIVE_Credit_Pilot::configured_pricing($location)!==null?'Location override':(HIVE_Credit_Pilot::configured_pricing($v)!==null?'Company default':'Global default');
+            echo '<li><a href="'.esc_url(self::url($v['id'],'pricing',$location['id']).'#hive-pricing-record-'.(int)$location['id']).'">'.esc_html($location['title']).'</a> — '.esc_html($pricing?$pricing['base'].' credits / 30 days · '.$source:'No pricing configured').'</li>';
         }
         echo '</ul></section>';return ob_get_clean();
     }

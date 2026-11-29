@@ -28,6 +28,7 @@ function init(){
    if(current!==sequence)return;
    panel.replaceWith(next);panel=next;enhance();
    if(push)history.pushState({hwadsVenue:post},'',url);
+   if(url.hash.startsWith('#hive-pricing-record-')){const target=document.getElementById(url.hash.slice(1));if(target&&panel.contains(target)){target.scrollIntoView({block:'start'});target.querySelector('h3')?.focus({preventScroll:true});}}
    status.classList.add('screen-reader-text');status.textContent='Section loaded.';
   }catch(error){if(error.name!=='AbortError'&&current===sequence)status.textContent=error.message;}
   finally{if(current===sequence)panel.removeAttribute('aria-busy');}

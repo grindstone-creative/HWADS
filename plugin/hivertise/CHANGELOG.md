@@ -1,3 +1,10 @@
+## 0.0.38 — November 29, 2026
+
+- Remove obsolete duration-band pricing controls and calculation paths. Configure base and per-second rates only; new quotes use image/video duration limits of 20/60 seconds.
+- Open and focus the selected location's pricing controls from the company Pricing tab.
+- Restore role-specific dashboards at the dashboard URL; keep Engagement separately available.
+- Add authenticated frontend/preview links to the Hivertise panel and an owner-only exit from role preview.
+
 ## 0.0.37 — November 29, 2026
 
 - Move Placement Pricing into its own company dashboard tab, including location overrides and protected, revision-checked saves.

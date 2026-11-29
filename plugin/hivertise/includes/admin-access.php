@@ -47,6 +47,12 @@ final class HPADS_Admin_Access {
         foreach ($bar->get_nodes() ?: [] as $node) { if ((empty($node->parent) || $node->parent==='top-secondary') && !in_array($node->id,['my-account','top-secondary'],true)) { $bar->remove_node($node->id); } }
         $bar->add_node(['id'=>'hpads-control','title'=>'HIVE','href'=>HPADS_Admin::url('dashboard')]);
     }
+    static function navigation() {
+        if (!is_user_logged_in() || !current_user_can('hpads_access') || (!self::restricted() && !HPADS_View_As::state())) { return ''; }
+        $html='<nav id="hive-account-navigation" aria-label="Hivertise account" style="position:fixed;bottom:16px;right:16px;z-index:2147483647;display:flex;flex-wrap:wrap;gap:12px;max-width:calc(100vw - 32px);padding:12px 16px;border:1px solid #c3c4c7;border-radius:6px;background:#fff;color:#1d2327;box-shadow:0 2px 12px #0003;font:14px/1.5 system-ui"><a style="color:#135e96" href="'.esc_url(HPADS_Admin::url('dashboard')).'">Open Hivertise panel</a>';
+        if (HPADS_View_As::state()) { $html.='<a style="color:#135e96" href="'.esc_url(HPADS_View_As::link()).'">Return to SuperAdmin</a>'; }
+        return $html.'</nav>';
+    }
     static function login($redirect,$requested,$user) {
         if (!($user instanceof WP_User) || !self::restricted($user)) { return $redirect; }
         $parts=wp_parse_url($redirect);$admin_path=wp_parse_url(admin_url(),PHP_URL_PATH);

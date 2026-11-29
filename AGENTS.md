@@ -7,3 +7,5 @@
 - Preserve native WordPress editors, approval/permission controls, saved/published separation, historical snapshots and tracking integrity. Custom media/bulk workspaces are appropriate where specifically requested.
 - Current canonical plugin: plugin/hivertise. Historical HWADS notes/tests may describe an older model. Do not replace current source with an older copied tree.
 - On every authorized version update follow docs/RELEASE-WORKFLOW.md: reconcile source, test, allocate a new version, package without overwriting, commit and push source/tests/docs/ZIP/checksum, then verify the remote commit. Report blockers honestly. Synchronization never implies deployment.
+
+- Form design: put labels above controls, align field widths, use consistent spacing and grouped sections, and check desktop/mobile layouts. Keep explanatory text below fields rather than inline with inputs.

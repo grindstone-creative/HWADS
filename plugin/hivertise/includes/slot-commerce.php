@@ -6,8 +6,7 @@ final class HPADS_Slot_Commerce {
     static function init(){add_action('admin_footer',[__CLASS__,'external_forms']);add_action('admin_post_hwads_slot_product',[__CLASS__,'configure']);}
     static function available(){return class_exists('WC_Product_Simple')&&function_exists('wc_create_order');}
     static function billing(){
-        echo '<div class="wrap"><h1>Billing &amp; Credits</h1>';HPADS_Credit_Commerce::panel();
-        echo '<p>Superadmins can manually credit advertiser accounts. WooCommerce checkout will be introduced after the credit pilot is validated.</p>';
+        echo '<div class="wrap hive-billing"><header class="hive-credit-page-header"><div><p class="hive-credit-eyebrow">ADVERTISER ACCOUNTS</p><h1>Billing &amp; Credits</h1><p>Manage advertiser balances, credit allocations and placement pricing.</p></div><span class="hive-credit-status">Manual credits</span></header><div class="hive-credit-page-note">One credit has a $1 nominal value. Credits reserve inventory only when a placement is confirmed. Online checkout is not enabled.</div>';HPADS_Credit_Commerce::panel();
         echo '</div>';
     }
     static function external_forms(){foreach(self::$external_forms as $id=>$attributes)echo '<form id="'.esc_attr($id).'" '.$attributes.'></form>';self::$external_forms=[];}

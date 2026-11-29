@@ -1,3 +1,7 @@
+## 0.0.35 — Billing & Credits design
+
+- Redesign billing with stacked accessible labels, aligned responsive form grids, grouped cards, short field guidance, clear balance summaries and contained transaction tables. Credit, reservation, approval and permission rules remain unchanged.
+
 ## 0.0.33 — November 28, 2026
 
 - Add an opt-in Fixed code checkbox to QR settings. A fixed QR follows the same ad in the current approved playlist publication.

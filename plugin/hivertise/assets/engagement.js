@@ -26,7 +26,7 @@ if(optionsNode){
 }
 const from=form.querySelector('[name="from"]'),to=form.querySelector('[name="to"]'),preset=form.querySelector('[data-engagement-preset]');
 const parse=s=>new Date(s+'T12:00:00Z'),iso=d=>d.toISOString().slice(0,10),today=to.max,daysAgo=n=>iso(new Date(+parse(today)-(n-1)*86400000));
-if(from.value===daysAgo(30)&&to.value===today)preset.value='30';else if(from.value===daysAgo(7)&&to.value===today)preset.value='7';else if(from.value===today.slice(0,8)+'01'&&to.value===today)preset.value='month';
+if(from.value===today&&to.value===today)preset.value='1';else if(from.value===daysAgo(30)&&to.value===today)preset.value='30';else if(from.value===daysAgo(7)&&to.value===today)preset.value='7';else if(from.value===today.slice(0,8)+'01'&&to.value===today)preset.value='month';
 preset.addEventListener('change',()=>{if(preset.value==='custom')return;to.value=today;from.value=preset.value==='month'?today.slice(0,8)+'01':daysAgo(Number(preset.value));from.setCustomValidity('');});
 [from,to].forEach(input=>input.addEventListener('input',()=>{preset.value='custom';from.setCustomValidity('');}));
 form.addEventListener('submit',event=>{if(from.value>to.value){event.preventDefault();from.setCustomValidity('The start date must be on or before the end date.');from.reportValidity();}});

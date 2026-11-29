@@ -212,7 +212,7 @@ final class HPADS_Engagement {
         self::select('Location','location',$locations,$f['location'],'All accessible locations');
         $playlists=array_filter($catalog['playlists'],function($r)use($f,$catalog){return self::playlist_matches((int)$r['id'],$f,$catalog);});
         self::select('Playlist','playlist',$playlists,$f['playlist'],'All accessible playlists');self::placement_select($catalog,$f);
-        echo '<label class="hwads-filter-preset">Date range<select data-engagement-preset><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="month">This month</option><option value="custom" selected>Custom range</option></select></label>';
+        echo '<label class="hwads-filter-preset">Date range<select data-engagement-preset><option value="1">Today</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="month">This month</option><option value="custom" selected>Custom range</option></select></label>';
         $today=new DateTimeImmutable('today',wp_timezone());$min=$today->modify('-89 days')->format('Y-m-d');$max=$today->format('Y-m-d');
         foreach(['from'=>'From','to'=>'Through'] as $key=>$label)echo '<label class="hwads-filter-'.$key.'">'.esc_html($label).'<input required type="date" name="'.$key.'" value="'.esc_attr($f[$key]).'" min="'.$min.'" max="'.$max.'"></label>';
         echo '<label class="hwads-engagement-compare-toggle"><input type="checkbox" name="compare" value="1" '.($f['compare']?'checked':'').'> Compare dates</label>';

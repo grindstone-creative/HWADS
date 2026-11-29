@@ -1,3 +1,11 @@
+## November 29 — Pricing and Today engagement (0.0.37)
+
+The company Pricing tab and approved global per-second defaults are released in 0.0.37, with company/location overrides, SuperAdmin-only writes and preserved existing bookings. Today is now available on engagement reports and uses the site calendar date. Distribution identity foundations remain isolated, unreleased work; no unfinished Distribution module is packaged. No site or device deployment.
+
+## November 29 — Next-version Distribution foundations
+
+Company Placement Pricing now has a dedicated company dashboard tab, including company defaults and selected location overrides; approved global per-second defaults are now 95 credits per 30 days, +5/image second beyond 10 (maximum 20) and +3/video second beyond 30 (maximum 60), with company/location overrides. Existing explicit rates and confirmed reservations are preserved. Internal publishing identity and permission foundations are started in the isolated Distribution worktree after release 0.0.36. See [next-version implementation list](../pending/distribution-foundations.md). Entitlement administration, permanent publication identities, exports, campaigns and advertiser fallback remain unfinished; no new package or deployment.
+
 ## November 29 — Distribution Amendment 01 and automated request filtering
 
 The current scope, source audit, staged implementation requirements and validation checklist are in [Distribution Amendment 01](../pending/distribution-amendment-01.md). Email/Mailchimp and external hyperlink subtypes are deferred/removed; standalone QR assets are PNG/SVG. Shared lightweight request filtering is released and tested in 0.0.36, reusing existing ledgers and quota counters; it does not deploy a new filtering platform or block destinations. Full Distribution, campaign and advertiser fallback modules remain approved work, not completed release features. Company pricing inheritance is also included in 0.0.36. No deployment.

@@ -21,7 +21,7 @@ final class HPADS_Venue_Editor_Dashboard {
         $tab=sanitize_key($_GET['hwads_tab'] ?? 'playlists');
         $types=['playlists'=>'hpads_playlist','templates'=>'hpads_placement','devices'=>'hpads_device','locations'=>'hpads_location'];
         if ($tab==='settings') { $tab='playlists'; }
-        if (!isset($types[$tab])) { $tab='playlists'; }
+        if ($tab!=='pricing' && !isset($types[$tab])) { $tab='playlists'; }
         $lid=absint($_GET['hwads_location'] ?? 0);$l=$lid?HPADS_Core::get($lid,'location'):null;
         if ($lid && (!$l || !HPADS_Core::can($l) || (int)$l['parent_id']!==(int)$v['id'])) { wp_die('Location does not belong to an available venue.','HIVE',['response'=>403]); }
         self::$html=self::build($v,$tab,$l);
@@ -37,6 +37,7 @@ final class HPADS_Venue_Editor_Dashboard {
     static function display() { echo self::$html;self::$html=''; }
     static function build($v,$tab,$l=null) {
         if (!HPADS_Core::can($v)) { return ''; }
+        if ($tab==='pricing') { return self::pricing_dashboard($v,$l); }
         $types=['playlists'=>'hpads_playlist','templates'=>'hpads_placement','devices'=>'hpads_device','locations'=>'hpads_location'];
         $kinds=['playlists'=>'playlist','templates'=>'templates','devices'=>'device','locations'=>'location'];
         if (!isset($types[$tab]) || !HPADS_Admin::can_section($kinds[$tab])) { return ''; }
@@ -65,11 +66,7 @@ final class HPADS_Venue_Editor_Dashboard {
             self::hidden($v,$tab);echo '<label>Location <select name="hwads_location"><option value="0">All locations</option>';
             foreach (HPADS_Core::all('location') as $location) { if ((int)$location['parent_id']!==(int)$v['id']) { continue; }echo '<option value="'.(int)$location['id'].'" '.selected($l['id'] ?? 0,$location['id'],false).'>'.esc_html($location['title']).'</option>'; }
             echo '</select></label> ';submit_button('Apply','secondary','submit',false);echo '</form>';HPADS_Playback_Mix::compilation($l);echo '<nav class="nav-tab-wrapper">';
-            foreach (['playlists'=>'Playlists','templates'=>'Templates','devices'=>'Devices','locations'=>'Locations','settings'=>'Settings'] as $key=>$label) {
-                if ($key!=='settings' && !HPADS_Admin::can_section($kinds[$key])) { continue; }
-                $url=$key==='settings'?'#hwads-details':self::url($v['id'],$key,$l['id'] ?? 0);
-                echo '<a class="nav-tab'.($key===$tab?' nav-tab-active':'').'" href="'.esc_url($url).'">'.esc_html($label).'</a>';
-            }
+            echo self::tabs($v,$tab,$l);
             echo '</nav><h2>'.esc_html(ucfirst($tab)).'</h2>';
             if (current_user_can('create_'.$types[$tab])) { $kind=$tab==='templates'?'templates':$kinds[$tab];$url=HPADS_Admin::url($kind,0);if ($l && in_array($tab,['playlists','devices'],true)) { $url=add_query_arg('location_id',$l['id'],$url); }if ($tab==='locations') { $url=add_query_arg('venue_id',$v['id'],$url); }if ($tab!=='templates') { echo '<p><a class="button" href="'.esc_url($url).'">Add New '.esc_html(['playlists'=>'Playlist','devices'=>'Device','locations'=>'Location'][$tab]).'</a></p>'; } }
             if ($tab==='devices') { $records=array_values(array_filter(HPADS_Core::all('device'),['HPADS_Venue_Workspace','matches_context']));HPADS_Dashboards::cards(HPADS_Dashboards::device_totals($records,HPADS_Dashboards::health_rows($records)),'Device status overview'); }
@@ -95,6 +92,35 @@ final class HPADS_Venue_Editor_Dashboard {
             $_GET=$get;$_REQUEST=$request;$_SERVER['REQUEST_URI']=$uri;
             foreach ($saved as $key=>[$exists,$value]) { if ($exists) { $GLOBALS[$key]=$value; }else { unset($GLOBALS[$key]); } }
         }
+    }
+    static function tabs($v,$tab,$l=null) {
+        $html='';$kinds=['playlists'=>'playlist','templates'=>'templates','devices'=>'device','locations'=>'location'];
+        foreach (['playlists'=>'Playlists','templates'=>'Templates','devices'=>'Devices','locations'=>'Locations','settings'=>'Settings','pricing'=>'Pricing'] as $key=>$label) {
+            if (isset($kinds[$key]) && !HPADS_Admin::can_section($kinds[$key])) { continue; }
+            $url=$key==='settings'?'#hwads-details':self::url($v['id'],$key,$l['id'] ?? 0);
+            $html.='<a class="nav-tab'.($key===$tab?' nav-tab-active':'').'" href="'.esc_url($url).'">'.esc_html($label).'</a>';
+        }return $html;
+    }
+    static function pricing_dashboard($v,$l=null) {
+        if (!HPADS_Core::can($v) || ($l && (!HPADS_Core::can($l) || (int)$l['parent_id']!==(int)$v['id']))) { return ''; }
+        ob_start();echo '<section id="hwads-venue-dashboard" class="wrap hwads-location-context hive-billing" data-location="'.(int)($l['id'] ?? 0).'" data-venue="'.(int)$v['id'].'" aria-label="Venue dashboard"><h1>Venue Dashboard</h1><h2>'.esc_html($v['title']).'</h2><nav class="nav-tab-wrapper">'.self::tabs($v,'pricing',$l).'</nav><h2>Placement Pricing</h2>';
+        if (!empty($_GET['pricing_saved'])) { echo '<div class="notice notice-success"><p>Placement pricing saved.</p></div>'; }
+        $records=[$v];if ($l) { $records[]=$l; }
+        foreach ($records as $record) {
+            echo '<div class="hive-credit-card hive-credit-panel-body"><h3>'.esc_html($record['kind']==='company'?'Company default':$record['title'].' — Location override').'</h3>';
+            if (HIVE_Credit_Pilot::admin()) {
+                echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="hive_company_pricing"><input type="hidden" name="company_id" value="'.(int)$v['id'].'"><input type="hidden" name="record_id" value="'.(int)$record['id'].'"><input type="hidden" name="revision" value="'.(int)$record['revision'].'">';wp_nonce_field('hive_company_pricing_'.$record['id']);
+            }
+            HIVE_Credit_Pilot::pricing_box(get_post(HPADS_Storage::post_id($record['id'])));
+            if (HIVE_Credit_Pilot::admin()) { submit_button('Save placement pricing');echo '</form>'; }echo '</div>';
+        }
+        echo '<h3>Location pricing</h3><ul>';
+        foreach (HPADS_Core::all('location') as $location) {
+            if ((int)$location['parent_id']!==(int)$v['id']) { continue; }
+            $pricing=HIVE_Credit_Pilot::pricing($location['id']);$source=is_array($location['data']['credit_pricing'] ?? null)?'Location override':(is_array($v['data']['credit_pricing']??null)?'Company default':'Global default');
+            echo '<li><a href="'.esc_url(self::url($v['id'],'pricing',$location['id'])).'">'.esc_html($location['title']).'</a> — '.esc_html($pricing?$pricing['base'].' credits / 30 days · '.$source:'No pricing configured').'</li>';
+        }
+        echo '</ul></section>';return ob_get_clean();
     }
     private static function hidden($v,$tab) {
         parse_str(wp_parse_url(self::url($v['id'],$tab),PHP_URL_QUERY),$identity);

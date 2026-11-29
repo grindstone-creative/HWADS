@@ -93,7 +93,6 @@ final class HPADS_Native_Editor {
         if ($type==='hpads_placement') { add_meta_box('hwads-approvals','Ad Approvals',[__CLASS__,'approvals'],$type,'normal','default'); }
         if ($type==='hpads_playlist') { add_meta_box('hwads-playlist-settings','Playlist Settings',[__CLASS__,'playlist_settings'],$type,'side','default'); }
         if (in_array($type,['hpads_playlist','hpads_placement'],true)) { add_meta_box('hwads-embed','Shortcode & Embed Code',['HPADS_Embeds','box'],$type,'side','low'); }
-        if(in_array($type,['hpads_venue','hpads_location'],true))add_meta_box('hive-placement-pricing','Placement pricing',['HIVE_Credit_Pilot','pricing_box'],$type,'normal','default');
         add_meta_box('hwads-details',$type==='hpads_playlist'?'Playlist Details':(isset(self::CONFIG[$type])?HPADS_Admin::PAGES[self::CONFIG[$type]].' Details':'Ad Details'),[__CLASS__,'details'],$type,$type==='hpads_venue'?'side':'normal',$type==='hpads_venue'?'default':'high');
     }
     /** Review submissions use separate forms, never nested inside WordPress's post form. */

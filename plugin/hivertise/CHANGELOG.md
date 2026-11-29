@@ -1,3 +1,9 @@
+## 0.0.37 — November 29, 2026
+
+- Move Placement Pricing into its own company dashboard tab, including location overrides and protected, revision-checked saves.
+- Provide inherited global pricing defaults: 95 credits per 30-day placement; +5 credits per image second after 10 (maximum 20), +3 credits per video second after 30 (maximum 60). Preserve explicit pricing overrides and frozen reservation terms.
+- Add Today to engagement report date ranges, using the site timezone and retaining report scope and comparison controls.
+
 ## 0.0.36 — November 29, 2026
 
 - Move placement pricing to company defaults and optional location overrides, editable only by SuperAdmins. Existing location rates and confirmed reservation prices are preserved.

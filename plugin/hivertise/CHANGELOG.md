@@ -1,3 +1,8 @@
+## 0.0.39 — November 29, 2026
+
+- Prevent WooCommerce's customer admin redirect from intercepting authorized Hivertise dashboard and scoped admin routes.
+- Keep ordinary customers and unrelated WordPress/WooCommerce administration restricted; grant no new role capabilities.
+
 ## 0.0.38 — November 29, 2026
 
 - Remove obsolete duration-band pricing controls and calculation paths. Configure base and per-second rates only; new quotes use image/video duration limits of 20/60 seconds.

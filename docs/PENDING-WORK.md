@@ -1,3 +1,7 @@
+## November 29 — WooCommerce panel redirect correction (0.0.39)
+
+Reproduced the My Account redirect with real WooCommerce 11.3.1 for both an advertiser admin and SuperAdmin advertiser-role preview. Authorized Hivertise admin routes now bypass WooCommerce's customer redirect through its supported filter; existing Hivertise scope, nonce and read-only checks remain. Ordinary customers and unrelated store/plugin admin stay restricted. No deployment.
+
 ## November 29 — Pricing simplification and account navigation (0.0.38)
 
 Removed the obsolete duration-band model, selector, fields and calculation path. New quotes use per-second rates only, with 20-second image and 60-second video limits. Old pilot duration-band settings no longer affect quotes; global/company/location per-second inheritance applies. Pricing configuration stores only base and incremental rates, with duration costs computed directly. Historical reservation snapshots remain audit records, independent of pricing configuration and engagement metrics. Local pricing/permission, inheritance and browser checks cover this correction. Included in 0.0.38. The company Pricing tab now opens and focuses selected location controls. The dashboard URL renders existing role-specific dashboards, while Engagement remains separate. Authenticated frontend navigation links back to the panel and provides an owner-only exit from role preview.

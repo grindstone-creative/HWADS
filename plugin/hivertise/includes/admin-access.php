@@ -31,6 +31,13 @@ final class HPADS_Admin_Access {
         if (in_array($page,['async-upload.php','media-upload.php'],true)) { return current_user_can('upload_files'); }
         return false;
     }
+    /** WooCommerce's customer redirect must not intercept authorized Hivertise routes. */
+    static function woocommerce_admin_access($prevent) {
+        if (!$prevent || !is_user_logged_in() || !current_user_can('hpads_access')) { return $prevent; }
+        global $pagenow;
+        if ($pagenow==='index.php' && ($_SERVER['REQUEST_METHOD'] ?? 'GET')==='GET') { return false; }
+        return self::allowed_request($pagenow,array_merge($_GET,$_POST))?false:$prevent;
+    }
     static function guard() {
         if (wp_doing_ajax()) { return; }global $pagenow;
         $query=array_merge($_GET,$_POST);$section=null;

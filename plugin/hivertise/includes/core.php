@@ -68,6 +68,7 @@ final class HPADS_Core {
         add_action('admin_init',['HPADS_Admin_Access','guard'],20);
         add_action('admin_bar_menu',['HPADS_Admin_Access','toolbar'],999);
         add_filter('login_redirect',['HPADS_Admin_Access','login'],10,3);
+        add_filter('woocommerce_prevent_admin_access',['HPADS_Admin_Access','woocommerce_admin_access'],20);
         add_action('wp_footer',function(){echo HPADS_Admin_Access::navigation();},100);
         add_action('admin_enqueue_scripts', ['HPADS_Admin','assets']);
         add_action('admin_post_hive_device', ['HPADS_Device_QR','route']);

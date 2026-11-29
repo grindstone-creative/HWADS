@@ -70,6 +70,9 @@ final class HPADS_USB_Export {
         <button class="button button-primary" type="button" id="hpads-usb-send" disabled>Send to USB writers</button></p>
         <p class="description">Select TVs at one location to send a batch. It replaces that location’s current batch for all writers authorized there.</p>
         </form>
+        <?php HPADS_USB_Batches::admin_links(array_map(function($location) {
+            return ['id'=>$location['id'], 'name'=>$location['title']];
+        }, $locations)); ?>
         <p id="hpads-usb-status" role="status"></p>
         <ul id="hpads-usb-summary"></ul>
         <p>QR scans can be attributed to the selected TV record. Loop time is an estimate based on the interval you entered. USB playback does not report plays or screen time.</p>
@@ -96,8 +99,8 @@ final class HPADS_USB_Export {
                 wp_send_json_error(['message'=>'Select a different accessible device for each TV.'], 403);
             }
             $device = $devices[(int)$id];
-            $used[(int)$id] = true;
             $tv = sprintf('TV-%02d', $number);
+            $used[(int)$id] = $tv;
             $plan = self::plan($device, $once, $limit, time());
             if (is_wp_error($plan)) {
                 wp_send_json_error(['message'=>$tv.': '.$plan->get_error_message()], 400);
@@ -106,7 +109,7 @@ final class HPADS_USB_Export {
             $locations[(int)$device['parent_id']]=true;
             $folders[$tv]=count($plan['slides']);
         }
-        $ticket=count($locations)===1 ? HPADS_USB_Batches::ticket(array_key_first($locations),$folders) : '';
+        $ticket=count($locations)===1 ? HPADS_USB_Batches::ticket(array_key_first($locations),$folders,$used) : '';
         wp_send_json_success(['tvs'=>$result,'ticket'=>$ticket]);
     }
 

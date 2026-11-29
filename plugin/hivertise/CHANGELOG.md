@@ -1,3 +1,8 @@
+## 0.0.40 — November 29, 2026
+
+- Download a location’s latest saved USB batch from Export for USB or an authorized Writer record.
+- Download only the assigned TV folder from that TV’s Devices record.
+
 ## 0.0.39 — November 29, 2026
 
 - Prevent WooCommerce's customer admin redirect from intercepting authorized Hivertise dashboard and scoped admin routes.

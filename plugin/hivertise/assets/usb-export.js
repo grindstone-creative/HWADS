@@ -272,6 +272,12 @@
                 const result = await response.json();
                 if (!result.success) throw Error(result.data?.message || 'The batch could not be sent.');
                 status.textContent = 'Batch ready for the authorized USB writers at this location.';
+                if (result.data.admin_download_url) {
+                    const link = document.createElement('a');
+                    link.href = result.data.admin_download_url;
+                    link.textContent = 'Download latest saved batch';
+                    status.append(' ', link);
+                }
             } else {
                 const url = URL.createObjectURL(zip);
                 const link = document.createElement('a');

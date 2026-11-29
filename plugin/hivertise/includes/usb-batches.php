@@ -7,6 +7,7 @@ final class HPADS_USB_Batches {
 
     static function init() {
         add_action('wp_ajax_hpads_usb_send', [self::class,'upload']);
+        add_action('admin_post_hpads_usb_latest', [self::class,'admin_download']);
         add_action('rest_api_init', function () {
             register_rest_route('hpads/v1','/usb-writers/(?P<id>\d+)/locations/(?P<location>\d+)/batch',[
                 'methods'=>'GET',
@@ -38,8 +39,8 @@ final class HPADS_USB_Batches {
         return $directory;
     }
 
-    static function ticket($location,$folders) {
-        $value=wp_json_encode(['id'=>$location,'folders'=>$folders,'user'=>get_current_user_id(),'expires'=>time()+1800]);
+    static function ticket($location,$folders,$devices=[]) {
+        $value=wp_json_encode(['id'=>$location,'folders'=>$folders,'devices'=>$devices,'user'=>get_current_user_id(),'expires'=>time()+1800]);
         return base64_encode($value).'.'.hash_hmac('sha256',$value,wp_salt('auth'));
     }
 
@@ -53,6 +54,124 @@ final class HPADS_USB_Batches {
     }
 
     static function option($location) { return 'hpads_usb_batch_'.(int)$location; }
+
+    static function admin_url($location,$device=0) {
+        return add_query_arg(['action'=>'hpads_usb_latest', 'location'=>$location, 'device'=>$device,
+            '_wpnonce'=>wp_create_nonce('hpads_usb_latest_'.$location.'_'.$device)], admin_url('admin-post.php'));
+    }
+
+    static function current_batch($location) {
+        $batch = get_option(self::option($location), []);
+        if (!preg_match('/^[a-f0-9]{32}$/D', $batch['id'] ?? '')) {
+            return null;
+        }
+        $path = self::directory().'/'.$batch['id'].'.zip';
+        return is_file($path) ? [$batch, $path] : null;
+    }
+
+    static function tv_archive($source, $folder) {
+        if (!class_exists('ZipArchive')) {
+            throw new RuntimeException('Downloading a TV ZIP requires PHP ZIP support.');
+        }
+        $input = new ZipArchive();
+        if ($input->open($source, ZipArchive::RDONLY) !== true) {
+            throw new RuntimeException('The saved batch could not be opened.');
+        }
+        $temp = tempnam(dirname($source), 'tv-');
+        $output = new ZipArchive();
+        $parts = [];
+        try {
+            if (!$temp || $output->open($temp, ZipArchive::OVERWRITE) !== true) {
+                throw new RuntimeException('The TV ZIP could not be prepared.');
+            }
+            for ($i = 0; $i < $input->numFiles; $i++) {
+                $name = $input->getNameIndex($i);
+                if (!preg_match('~^'.preg_quote($folder, '~').'/[0-9]{3}\.jpg$~D', $name)) {
+                    continue;
+                }
+                $part = tempnam(dirname($source), 'slide-');
+                if (!$part) { throw new RuntimeException('The TV ZIP could not be prepared.'); }
+                $parts[] = $part;
+                $stream = $input->getStream($name);
+                $destination = @fopen($part, 'wb');
+                try {
+                    $expected = $input->statIndex($i)['size'];
+                    if (!$stream || !$destination || stream_copy_to_stream($stream, $destination) !== $expected) {
+                        throw new RuntimeException('A saved slide could not be read.');
+                    }
+                } finally {
+                    if ($stream) { fclose($stream); }
+                    if ($destination) { fclose($destination); }
+                }
+                if (!$output->addFile($part, $name)) {
+                    throw new RuntimeException('A saved slide could not be added.');
+                }
+            }
+            if (!$parts || !$output->close() || !($file = fopen($temp, 'rb'))) {
+                throw new RuntimeException('The TV ZIP could not be prepared.');
+            }
+            return $file;
+        } finally {
+            unset($output);
+            $input->close();
+            foreach ($parts as $part) { @unlink($part); }
+            if ($temp) { @unlink($temp); }
+        }
+    }
+
+    static function admin_download() {
+        $location = absint($_GET['location'] ?? 0);
+        $device = absint($_GET['device'] ?? 0);
+        check_admin_referer('hpads_usb_latest_'.$location.'_'.$device);
+        $tv = $device ? HPADS_Core::get($device, 'device') : null;
+        if (!HPADS_Core::can(HPADS_Core::get($location, 'location'), true) ||
+            ($device && (!HPADS_Core::can($tv, true) || HPADS_USB_Writer::is_writer($tv) ||
+                (int)$tv['parent_id'] !== $location))) {
+            wp_die('You cannot download this saved USB ZIP.', '', ['response'=>403]);
+        }
+        $folder = '';
+        try {
+            $saved = self::current_batch($location);
+            $folder = $device ? ($saved[0]['devices'][$device] ?? '') : '';
+            $file = !$saved ? false : ($device ?
+                (preg_match('/^TV-0[1-9]$/D', $folder) ? self::tv_archive($saved[1], $folder) : false) :
+                @fopen($saved[1], 'rb'));
+        } catch (RuntimeException $error) {
+            wp_die(esc_html($error->getMessage()), '', ['response'=>503]);
+        }
+        if (!$file) {
+            wp_die('No saved ZIP is available. Use Send to USB writers to save a batch for this location.', '', ['response'=>404]);
+        }
+        nocache_headers();
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="'.($folder ?: 'hivertise-usb').'.zip"');
+        header('Content-Length: '.fstat($file)['size']);
+        fpassthru($file);
+        fclose($file);
+        exit;
+    }
+
+    static function admin_links($locations,$device=0) {
+        $links = [];
+        foreach ($locations as $location) {
+            $id = (int)$location['id'];
+            if (!HPADS_Core::can(HPADS_Core::get($id, 'location'), true)) {
+                continue;
+            }
+            try {
+                $saved = self::current_batch($id);
+            } catch (RuntimeException $error) {
+                continue;
+            }
+            if ($saved && (!$device || isset($saved[0]['devices'][$device]))) {
+                $links[] = '<li><a href="'.esc_url(self::admin_url($id,$device)).'">'.($device ? 'Download this TV’s saved ZIP' : 'Download latest saved batch').'</a> — '.
+                    esc_html($location['name']).'</li>';
+            }
+        }
+        echo '<div class="hpads-usb-saved"><h3>Saved USB batches</h3>';
+        echo $links ? '<ul>'.implode('', $links).'</ul>' : '<p>No saved USB batch is available.</p>';
+        echo '</div>';
+    }
 
     static function validate_zip($path,$folders) {
         if (!class_exists('ZipArchive')) { throw new RuntimeException('Sending batches requires the PHP ZIP extension.'); }
@@ -91,14 +210,15 @@ final class HPADS_USB_Batches {
             self::validate_zip($file['tmp_name'],$data['folders']);
             $batch=self::store($location,$file['tmp_name'],$size,function($source,$destination) {
                 return move_uploaded_file($source,$destination);
-            });
+            }, $data['devices'] ?? []);
         } catch (RuntimeException $error) {
             wp_send_json_error(['message'=>$error->getMessage()],400);
         }
-        wp_send_json_success($batch);
+        unset($batch['devices']);
+        wp_send_json_success($batch + ['admin_download_url'=>esc_url_raw(self::admin_url($location))]);
     }
 
-    static function store($location,$source,$size,$move) {
+    static function store($location,$source,$size,$move,$devices=[]) {
         $directory=self::directory();
         $lock=fopen($directory.'/location-'.(int)$location.'.lock','c');
         if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) {
@@ -112,7 +232,7 @@ final class HPADS_USB_Batches {
                 throw new RuntimeException('Could not save the batch to private storage.');
             }
             $old=get_option(self::option($location),[]);
-            $batch=['id'=>$name,'bytes'=>(int)$size,'sha256'=>$sha,'created_at'=>gmdate('c')];
+            $batch=['id'=>$name,'bytes'=>(int)$size,'sha256'=>$sha,'created_at'=>gmdate('c'),'devices'=>$devices];
             if (!update_option(self::option($location),$batch,false)) {
                 throw new RuntimeException('Could not publish the batch.');
             }
@@ -143,6 +263,7 @@ final class HPADS_USB_Batches {
             return HPADS_Core::error($error->getMessage(),503);
         }
         if (!$request->has_param('download')) {
+            unset($batch['devices']);
             $response=new WP_REST_Response($batch);
             $response->header('Cache-Control','private, no-store');
             return $response;

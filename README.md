@@ -2,7 +2,7 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.37**, **Hive device 0.6.13**, **Hivertise theme 1.0.0**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.37**, **Hive device 0.6.13**, **Hivertise theme 1.0.1**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
@@ -11,7 +11,7 @@ The current plugin source is `plugin/hivertise/`. It replaces the retired `plugi
 - [Hivertise 0.0.37](dist/hivertise-0.0.37.zip) — upload through Plugins. Dedicated company Pricing tab, global per-second defaults with company/location overrides, and Today engagement reports; includes all prior released fixes.
 - [Menu Manager 0.9.0](dist/high-pockets-menu-manager-0.9.0.zip) — standalone menu editor, portrait/landscape TV PNGs and print PDF; optional same-site Hivertise integration.
 - [Hive device 0.6.13](dist/hivertise-box-0.6.13.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
-- [Hivertise theme 1.0.0](dist/hivertise-theme-1.0.0.zip) — upload through Appearance → Themes.
+- [Hivertise theme 1.0.1](dist/hivertise-theme-1.0.1.zip) — upload through Appearance → Themes.
 - [Site Identity 1.0.0](dist/site-identity-1.0.0.zip) — optional admin-footer/login-logo plugin.
 
 Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the test installation before replacement. Repository synchronization does not deploy a website or physical device.

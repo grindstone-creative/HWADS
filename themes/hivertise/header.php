@@ -10,7 +10,7 @@
 <?php wp_body_open(); ?>
 <a class="skip-link screen-reader-text" href="#main-content"><?php esc_html_e('Skip to content', 'hivertise'); ?></a>
 <header class="site-header">
-<div class="site-width header-inner">
+<div class="header-inner">
 <div class="site-branding">
 <?php if (has_custom_logo()) { the_custom_logo(); } ?>
 <a class="site-title" href="<?php echo esc_url(home_url('/')); ?>"><?php bloginfo('name'); ?></a>
@@ -21,4 +21,4 @@
 </nav>
 </div>
 </header>
-<main id="main-content" class="site-width site-main">
+<main id="main-content" class="site-main <?php echo is_page() ? 'site-main-full-width' : 'site-width'; ?>">

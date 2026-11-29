@@ -93,6 +93,7 @@ final class HPADS_Native_Editor {
         if ($type==='hpads_placement') { add_meta_box('hwads-approvals','Ad Approvals',[__CLASS__,'approvals'],$type,'normal','default'); }
         if ($type==='hpads_playlist') { add_meta_box('hwads-playlist-settings','Playlist Settings',[__CLASS__,'playlist_settings'],$type,'side','default'); }
         if (in_array($type,['hpads_playlist','hpads_placement'],true)) { add_meta_box('hwads-embed','Shortcode & Embed Code',['HPADS_Embeds','box'],$type,'side','low'); }
+        if(in_array($type,['hpads_venue','hpads_location'],true))add_meta_box('hive-placement-pricing','Placement pricing',['HIVE_Credit_Pilot','pricing_box'],$type,'normal','default');
         add_meta_box('hwads-details',$type==='hpads_playlist'?'Playlist Details':(isset(self::CONFIG[$type])?HPADS_Admin::PAGES[self::CONFIG[$type]].' Details':'Ad Details'),[__CLASS__,'details'],$type,$type==='hpads_venue'?'side':'normal',$type==='hpads_venue'?'default':'high');
     }
     /** Review submissions use separate forms, never nested inside WordPress's post form. */
@@ -242,7 +243,7 @@ final class HPADS_Native_Editor {
         if (isset(self::CONFIG[$post->post_type])) {
             $kind=self::CONFIG[$post->post_type];$values=self::prepare_config($kind,$raw,$r);if (is_wp_error($values)) { return $values; }$key='';
             if ($kind==='device' && (!$r || !empty($raw['rotate_key']))) { $key=rtrim(strtr(base64_encode(random_bytes(32)),'+/','-_'),'=');$values['data']['key_hash']=hash('sha256',$key); }
-            $result=HPADS_Storage::put($kind,$values['title'],$values['parent'],$values['data'],$r['id'] ?? 0,$r['revision'] ?? 0,$pid);
+            $store=fn()=>HPADS_Storage::put($kind,$values['title'],$values['parent'],$values['data'],$r['id'] ?? 0,$r['revision'] ?? 0,$pid);$result=in_array($kind,['company','location'],true)&&array_key_exists('hive_pricing',$raw)?HPADS_Ad_Slots::locked($store):$store();
             if (!is_wp_error($result) && $key) { set_transient('hpads_key_'.get_current_user_id(),'Device #'.$result.': '.$key,120); }return $result;
         }
         if ($post->post_type==='hpads_playlist') {
@@ -304,6 +305,7 @@ final class HPADS_Native_Editor {
         if (in_array($kind,['location','device'],true)) { $d=HPADS_Playback_Mix::save($kind,$in,$r,$d);if (is_wp_error($d)) { return $d; } }
         if(in_array($kind,['company','location','device'],true)){$d=HPADS_Branding::save($in,$d);if(is_wp_error($d))return $d;}
         if (in_array($kind,['company','location'],true)) { $d=HPADS_Play_Rules::input($in,$d);if(is_wp_error($d))return $d; }
+        if(in_array($kind,['company','location'],true)){$d=HIVE_Credit_Pilot::pricing_input($kind,$in,$r,$d);if(is_wp_error($d))return $d;}
         return ['title'=>$title,'parent'=>$parent,'data'=>$d];
     }
     static $redirect='';

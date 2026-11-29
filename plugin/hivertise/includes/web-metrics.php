@@ -80,7 +80,7 @@ final class HPADS_Web_Metrics {
         if(!$item||(!empty($item['start_utc'])&&strtotime($item['start_utc'])>time())||(!empty($item['end_utc'])&&strtotime($item['end_utc'])<=time()))wp_die('This published ad is unavailable.','HIVE',['response'=>404]);
         nocache_headers();header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
         $event_id=HPADS_Event_Ledger::request_id();$context=['source'=>$source,'partner'=>$partner,'origin'=>'embed','journey'=>HPADS_Event_Ledger::identity($event_id,'journey')];
-        if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&!HPADS_Event_Ledger::prefetch()&&self::ready()&&self::quota())HPADS_Event_Ledger::store('click',$item,$context,$event_id);
+        if(self::ready()&&!HPADS_Event_Ledger::skip_automated('click')&&($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&self::quota())HPADS_Event_Ledger::store('click',$item,$context,$event_id);
         $external=HPADS_Visit_Metrics::external_destination($item);
         if($external)wp_redirect($external,302,'HIVE');else wp_safe_redirect(HPADS_Visit_Metrics::landing_url($id,$version,$context),302);exit;
     }
@@ -107,6 +107,7 @@ final class HPADS_Web_Metrics {
             if ((int)($item['placement_id'] ?? 0)===$b['placement_id'] && (int)($item['placement_revision'] ?? 0)===($b['revision'] ?? null) && (empty($item['start_utc']) || strtotime($item['start_utc'])<=time()) && (empty($item['end_utc']) || strtotime($item['end_utc'])>time())) { $found=true;break; }
         }
         if (!$found) { return HPADS_Core::error('Published placement unavailable.',404); }
+        if(HPADS_Event_Ledger::skip_automated('impression'))return new WP_REST_Response(['accepted'=>true]);
         if (!self::quota()) { return HPADS_Core::error('Event rate limit reached.',429); }
         $item['playlist_id']=(int)$manifest['playlist_id'];$item['version_id']=$version;
         $ok=HPADS_Event_Ledger::store('impression',$item,['source'=>$source,'partner'=>$partner,'origin'=>'embed','journey'=>''],$b['event_id']);

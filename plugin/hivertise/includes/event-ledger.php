@@ -20,6 +20,37 @@ final class HPADS_Event_Ledger {
     static function prefetch() {
         foreach(['HTTP_SEC_PURPOSE','HTTP_PURPOSE','HTTP_X_PURPOSE'] as $name)if(stripos((string)($_SERVER[$name]??''),'prefetch')!==false)return true;return false;
     }
+    /** Conservative, self-declared automation signals; never a human verification. */
+    static function automation_reason(){
+        if(($_SERVER['REQUEST_METHOD']??'GET')==='HEAD')return 'head';
+        if(self::prefetch())return 'prefetch';
+        $ua=substr((string)($_SERVER['HTTP_USER_AGENT']??''),0,2048);
+        if(preg_match('~(?:^|[\s;(])(?:facebookexternalhit|Slackbot-LinkExpanding|Slack-ImgProxy|Twitterbot|LinkedInBot|Discordbot|TelegramBot)(?:[/\s;)]|$)~i',$ua))return 'social_preview';
+        if(preg_match('~(?:^|[\s;(])(?:Googlebot(?:-Image|-Video|-News)?|AdsBot-Google(?:-Mobile)?|bingbot|DuckDuckBot|Baiduspider|YandexBot|Applebot|meta-externalagent|meta-externalfetcher|meta-webindexer|meta-externalads)(?:[/\s;)]|$)~i',$ua))return 'crawler';
+        if(preg_match('~(?:^|[\s;(])(?:curl|Wget|python-requests|Go-http-client|libwww-perl|node-fetch)/~i',$ua))return 'automated_client';
+        return '';
+    }
+    static function skip_automated($kind){
+        $reason=self::automation_reason();if(!$reason)return false;
+        static $seen=[];$key=$reason.':'.$kind;
+        if(!isset($seen[$key])&&in_array($kind,['impression','click','qr','qr_legacy','landing','landing_link','landing_content','link'],true)&&class_exists('HPADS_Web_Metrics')&&HPADS_Web_Metrics::ready()){
+            $seen[$key]=true;global $wpdb;$table=$wpdb->prefix.'hwads_web_quota';$bucket='filtered:'.gmdate('Y-m-d').':'.$key;
+            // Reuse atomic quota counters, with no IP, raw user agent, URL or visitor identity.
+            $wpdb->query($wpdb->prepare("INSERT INTO $table (bucket,hits) VALUES (%s,1) ON DUPLICATE KEY UPDATE hits=hits+1",$bucket));
+            static $cleaned=false;if(!$cleaned){$cleaned=true;$wpdb->query($wpdb->prepare("DELETE FROM $table WHERE bucket LIKE 'filtered:%%' AND bucket<%s LIMIT 100",'filtered:'.gmdate('Y-m-d',time()-6*86400)));}
+        }return true;
+    }
+    static function filter_diagnostics(){
+        if(!current_user_can('hpads_owner')||(class_exists('HPADS_View_As')&&HPADS_View_As::state()))return null;
+        if(!class_exists('HPADS_Web_Metrics')||!HPADS_Web_Metrics::ready())return null;
+        global $wpdb;$rows=$wpdb->get_results($wpdb->prepare('SELECT bucket,hits FROM '.$wpdb->prefix."hwads_web_quota WHERE bucket LIKE 'filtered:%%' AND bucket>=%s AND bucket<%s ORDER BY bucket DESC LIMIT 300",'filtered:'.gmdate('Y-m-d',time()-6*86400),'filtered:'.gmdate('Y-m-d',time()+86400)),ARRAY_A);return $rows===null||$wpdb->last_error?null:$rows;
+    }
+    static function filter_diagnostics_panel(){
+        if(!current_user_can('hpads_owner')||(class_exists('HPADS_View_As')&&HPADS_View_As::state()))return;
+        $rows=self::filter_diagnostics();echo '<details><summary>Automated engagement request diagnostics</summary><p>Excluded event attempts during the last seven UTC days. These counters describe filtering decisions, not unique visitors or confirmed human activity. Destination access is unchanged.</p><table class="widefat striped"><thead><tr><th>UTC date</th><th>Reason</th><th>Event</th><th>Attempts</th></tr></thead><tbody>';
+        if($rows===null)echo '<tr><td colspan="4">Diagnostics are unavailable.</td></tr>';elseif(!$rows)echo '<tr><td colspan="4">No excluded attempts recorded.</td></tr>';
+        foreach($rows?:[] as $row){$parts=explode(':',$row['bucket']);if(count($parts)!==4)continue;echo '<tr><td>'.esc_html($parts[1]).'</td><td>'.esc_html(['head'=>'HEAD request','prefetch'=>'Declared prefetch','social_preview'=>'Known social preview user agent','crawler'=>'Known crawler user agent','automated_client'=>'Known automated HTTP client'][$parts[2]]??$parts[2]).'</td><td>'.esc_html(['impression'=>'Website ad display','click'=>'Website ad click','qr'=>'QR arrival','qr_legacy'=>'Legacy QR arrival','landing'=>'Landing-page load','landing_link'=>'Landing-page link click','landing_content'=>'Landing-page link click','link'=>'Legacy outbound link'][$parts[3]]??$parts[3]).'</td><td>'.number_format_i18n($row['hits']).'</td></tr>';}echo '</tbody></table><p>Unknown or disguised automation can still count. Classification uses request headers only and does not establish physical presence or unique people.</p></details>';
+    }
     static function identity($id,$kind) {
         // Namespace IDs by action: one journey/action token can never collapse a QR and its landing load.
         $h=hash_hmac('sha256','hwads-event:'.$kind.':'.$id,wp_salt('auth'));
@@ -41,6 +72,7 @@ final class HPADS_Event_Ledger {
         if(!$web)$row['device_id']=HPADS_Box_Attribution::device($context);
         if(!$web)$row['link_id']=$item['link_id']??($kind==='landing_link'?'website':'');
         if($row['placement_id']<1)return false;
+        if(self::skip_automated($kind))return true; // Acknowledge excluded writes; never make clients retry them.
         global $wpdb;$table=$web?HPADS_Web_Metrics::table():HPADS_Visit_Metrics::table();$formats=[];foreach($row as $key=>$value)$formats[]=in_array($key,['placement_id','playlist_id','version_id','revision','device_id'],true)?'%d':'%s';
         $ok=$wpdb->query($wpdb->prepare('INSERT IGNORE INTO '.$table.' ('.implode(',',array_keys($row)).') VALUES ('.implode(',',$formats).')',array_values($row)));
         if($ok===false){

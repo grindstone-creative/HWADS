@@ -2,7 +2,7 @@
 /** Real embed/grant/click classes with isolated WordPress/DB host adapters. */
 define('ABSPATH',1);define('ARRAY_A','ARRAY_A');define('PHP_FIXTURE',true);define('HPADS_FILE',__FILE__);define('HPADS_VERSION','0.15.28');
 $mode=$argv[1]??'unit';$allowed=true;$limited=false;$web=[];$visits=[];$visitRows=[];$visitIds=[];$target=null;$safe=null;$status=null;$rendered=null;$n=0;
-$_SERVER['REQUEST_METHOD']='GET';
+$_SERVER['REQUEST_METHOD']='GET';if(getenv('HIVE_TEST_UA')!==false)$_SERVER['HTTP_USER_AGENT']=getenv('HIVE_TEST_UA');if(getenv('HIVE_TEST_PREFETCH'))$_SERVER['HTTP_SEC_PURPOSE']='prefetch';
 $item=['placement_id'=>9,'placement_revision'=>2,'title'=>'Comedy','url'=>'https://example.test/ad.png','mime'=>'image/png','orientation'=>'horizontal','duration_seconds'=>10,'qr_enabled'=>true,'landing'=>['external_url'=>'https://tickets.example/event?ref=hwsite']];
 $item['sha256']=hash('sha256','fixture-media');$item['bytes']=strlen('fixture-media');
 $manifest=['schema'=>1,'playlist_id'=>22,'location_id'=>3,'version_id'=>41,'items'=>[$item]];

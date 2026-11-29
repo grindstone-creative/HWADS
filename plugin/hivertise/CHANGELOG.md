@@ -1,3 +1,8 @@
+## 0.0.36 — November 29, 2026
+
+- Move placement pricing to company defaults and optional location overrides, editable only by SuperAdmins. Existing location rates and confirmed reservation prices are preserved.
+- Exclude recognized automated engagement requests while preserving redirects, with private aggregate diagnostics for SuperAdmins.
+
 ## 0.0.35 — Billing & Credits design
 
 - Redesign billing with stacked accessible labels, aligned responsive form grids, grouped cards, short field guidance, clear balance summaries and contained transaction tables. Credit, reservation, approval and permission rules remain unchanged.

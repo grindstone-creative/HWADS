@@ -107,7 +107,7 @@ final class HPADS_Visit_Metrics {
         if($channel==='qr'){$item['qr_source']=$source?:'unknown';$item['qr_partner']=$partner;}return $item;
     }
     static function record($channel,$item,$event_id=null){
-        if(!self::ready()||($_SERVER['REQUEST_METHOD']??'GET')!=='GET'||HPADS_Event_Ledger::prefetch())return false;
+        if(!self::ready()||HPADS_Event_Ledger::skip_automated($channel)||($_SERVER['REQUEST_METHOD']??'GET')!=='GET')return false;
         if(!HPADS_Web_Metrics::quota())return false;
         $context=$item['tracking_context']??['source'=>$channel==='qr'?($item['qr_source']??'unknown'):'unknown','partner'=>$channel==='qr'?($item['qr_partner']??''):'','origin'=>$channel==='qr'?'qr':'unknown','journey'=>''];
         return HPADS_Event_Ledger::store($channel,$item,$context,$event_id);

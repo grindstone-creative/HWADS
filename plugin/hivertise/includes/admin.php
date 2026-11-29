@@ -345,6 +345,7 @@ final class HPADS_Admin {
         self::select('Legacy location eligibility','approval_mode',['automatic'=>'Connected venue locations','manual'=>'Explicit advertiser location assignments'],get_option('hpads_settings',[])['approval_mode'] ?? 'automatic');
         echo '<p>This compatibility setting controls advertiser location eligibility and legacy ads. Placement content approvals always follow the venue policy. Saving settings does not publish a playlist.</p>';
         self::layout_close('Save Settings');echo '</form>';
+        HPADS_Event_Ledger::filter_diagnostics_panel();
         echo '<h2>Upload environment</h2><p>PHP upload_max_filesize: <code>'.esc_html(ini_get('upload_max_filesize')).'</code> · post_max_size: <code>'.esc_html(ini_get('post_max_size')).'</code> · WordPress effective maximum: <strong>'.esc_html(size_format(wp_max_upload_size())).'</strong></p><p>These limits are configured in hosting PHP settings, not by HIVE.</p>';
     }
     static function redirect($kind,$id=null) { wp_safe_redirect(add_query_arg('saved',1,self::url($kind,$id))); exit; }

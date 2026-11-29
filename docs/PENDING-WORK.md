@@ -1,3 +1,9 @@
+## November 29 — Distribution Amendment 01 and automated request filtering
+
+The current scope, source audit, staged implementation requirements and validation checklist are in [Distribution Amendment 01](../pending/distribution-amendment-01.md). Email/Mailchimp and external hyperlink subtypes are deferred/removed; standalone QR assets are PNG/SVG. Shared lightweight request filtering is released and tested in 0.0.36, reusing existing ledgers and quota counters; it does not deploy a new filtering platform or block destinations. Full Distribution, campaign and advertiser fallback modules remain approved work, not completed release features. Company pricing inheritance is also included in 0.0.36. No deployment.
+
+Survey results remain private to their owning company/advertiser and explicitly authorized recipients; SuperAdmins can view everything. Public venue pages have an optional **Visit venue website** link. House/community placement usage is a contractual host stipulation. These decisions are recorded for the separate venue/survey development track.
+
 ## November 28 — Manual advertiser credit pilot (0.0.34)
 
 Approved Ad pricing review notes are incorporated: SuperAdmin-only manual credits/adjustments, advertiser wallets and history, $1 nominal whole credits, configurable package references and per-location 30-day pricing, promotional restrictions, duration allowances and atomic price-protected reservations. Older one-credit-per-placement balances and bookings are preserved separately. The redundant website-button report metric is removed while individual destination tracking remains. See HIVERTISE-0.0.34.md for setup and validation. WooCommerce/payment automation, subscriptions, final general expiry/refund/cancellation policies, unpriced duration upgrades and settlements remain deferred. Pending Writer/content reporting remains in its separate worktree. No deployment or device software change.

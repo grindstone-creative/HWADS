@@ -108,7 +108,16 @@ final class HPADS_Embeds {
         if ($type==='location') { header('Cache-Control: private, no-store, max-age=0');header('Vary: Cookie'); }
         if (!$payload) { status_header(404);header('Content-Type: text/html; charset=UTF-8');echo '<!doctype html><html><body></body></html>';exit; }
         // Deliberately frameable, public ad-only response; admin/settings routes retain their protections.
-        header_remove('X-Frame-Options');status_header(200);
+        header_remove('X-Frame-Options');
+        // Hosting may append SAMEORIGIN after PHP finishes. Modern browsers give
+        // an enforced frame-ancestors policy precedence over that legacy header.
+        // Only published public displays may be framed by unrelated websites.
+        if (in_array($type,['playlist','placement','device'],true) && empty($payload['private_preview'])) {
+            header("Content-Security-Policy: frame-ancestors *");
+        } else {
+            header("Content-Security-Policy: frame-ancestors 'self'");
+        }
+        status_header(200);
         $tag='"'.hash('sha256',wp_json_encode($payload)).'"';header('ETag: '.$tag);
         if (($_GET['format'] ?? '')==='json') { header('Content-Type: application/json; charset=UTF-8');if (trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')===$tag) { status_header(304);exit; }echo wp_json_encode($payload,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);exit; }
         header('Content-Type: text/html; charset=UTF-8');$first=null;foreach ($payload['items'] as $item) { if (self::active($item)) { $first=$item;break; } }

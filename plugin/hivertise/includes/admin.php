@@ -211,6 +211,11 @@ final class HPADS_Admin {
         echo '</tbody></table></div>';
     }
     static function status($id,$html=false) {
+        $device=HPADS_Core::get($id,'device');
+        if (HPADS_USB_Writer::is_writer($device)) {
+            $status=HPADS_USB_Writer::status($device);
+            return $html?esc_html($status['label']):$status['label'];
+        }
         global $wpdb;
         $s=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.$wpdb->prefix.'hpads_status WHERE device_id=%d',$id),ARRAY_A);
         if (!$s) { return 'Never seen'; }

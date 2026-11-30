@@ -66,6 +66,11 @@ final class HPADS_USB_Writer {
     }
 
     static function routes() {
+        register_rest_route('hpads/v1','/usb-writers/(?P<id>\d+)/heartbeat',[
+            'methods'=>'POST',
+            'permission_callback'=>[self::class,'authenticate'],
+            'callback'=>[self::class,'heartbeat'],
+        ]);
         register_rest_route('hpads/v1','/usb-writers/(?P<id>\d+)/locations',[
             'methods'=>'GET',
             'permission_callback'=>[self::class,'authenticate'],
@@ -140,6 +145,32 @@ final class HPADS_USB_Writer {
         }
         $request->set_param('_hpads_usb_writer',$device);
         return true;
+    }
+
+    static function heartbeat($request) {
+        if (strlen($request->get_body())>256) { return HPADS_Core::error('Heartbeat exceeds limit.',413); }
+        $body=$request->get_json_params();
+        $version=is_array($body)?($body['version']??null):null;
+        if (!is_string($version)||!preg_match('/^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$/D',$version)) {
+            return HPADS_Core::error('A Writer software version is required.');
+        }
+        $writer=$request->get_param('_hpads_usb_writer');
+        $key='hive_writer_status_'.$writer['id'];
+        $status=['seen_at'=>time(),'version'=>$version];
+        if (!update_option($key,$status,false) && get_option($key)!==$status) {
+            return HPADS_Core::error('Writer heartbeat could not be saved.',503);
+        }
+        $response=new WP_REST_Response(['ok'=>true]);
+        $response->header('Cache-Control','private, no-store');
+        return $response;
+    }
+
+    static function status($device) {
+        $status=get_option('hive_writer_status_'.$device['id'],[]);
+        $last=(int)($status['seen_at']??0);
+        $contact=$last?'Last check-in '.HPADS_Core::display_datetime($last,true):'No Writer check-in yet';
+        $label=$last?(time()-$last<=180?'Online · ':'Offline · ').$contact:$contact;
+        return ['version'=>$status['version']??'Not reported','label'=>empty($device['data']['enabled'])?$contact:$label];
     }
 
     static function locations($request) {

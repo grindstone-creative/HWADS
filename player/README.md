@@ -130,6 +130,32 @@ USB playback is offline. Its QR codes attribute scans and resulting internal
 landing activity to the TV record. The TV does not upload play or screen-time
 counts, and a fresh export is needed for updated ads or schedules.
 
+## Set up the USB Writer desktop shortcut
+
+Install Hivertise 0.0.42 in WordPress and unpack the 0.6.14 station ZIP. Run
+the setup below as the account that uses the station desktop, substituting
+the final WordPress site URL and the USB Writer record ID.
+
+```sh
+python3 hwads-pi/hwads-control.py writer-setup --site https://hivertise.example.com --writer 123
+```
+
+The command asks for the existing Writer key once, verifies it, and saves it
+in a user-owned mode-0600 file. Open **Hivertise USB Writer** from the desktop
+or applications menu. The shortcut opens the existing Writer in a terminal
+in label mode. A new local terminal can also run
+`python3 hwads-pi/hwads-control.py usb --check` from the extracted directory
+and use the saved credentials. If the desktop asks to trust the new launcher,
+approve the one installed by this setup.
+
+The user timer sends a small check-in every minute. Keep this package in its
+extracted directory. Run setup again from a newer package to repoint the
+shortcut and timer. For stations that must report while no one is signed in,
+enable the account's user manager at boot with
+`sudo loginctl enable-linger "$USER"`. Check the timer with
+`systemctl --user status hivertise-writer-heartbeat.timer`. If you rotate the
+Writer key in WordPress, run setup again to update the saved key.
+
 ## Download a location batch from Hivertise
 
 With Hivertise 0.0.14, create a USB Writer record and authorize its locations.

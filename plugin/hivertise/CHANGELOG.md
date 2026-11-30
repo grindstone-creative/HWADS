@@ -1,3 +1,8 @@
+## 0.0.42 — November 30, 2026
+
+- Show USB Writer check-in status and reported software separately from playback.
+- Pair with station package 0.6.14 for an authenticated Writer heartbeat, a desktop shortcut, and one-time key entry.
+
 ## 0.0.40 — November 29, 2026
 
 - Download a location’s latest saved USB batch from Export for USB or an authorized Writer record.

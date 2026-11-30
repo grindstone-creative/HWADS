@@ -240,28 +240,45 @@ class USBWriterConnection:
         if writer < 1 or not re.fullmatch(r'[A-Za-z0-9_-]{43}', key):
             raise ValueError('Enter the Devices record ID and key for this USB Writer.')
         self.root = site.rstrip('/') + '/'
-        self.route = f'/hpads/v1/usb-writers/{writer}/locations'
+        self.route = f'/hpads/v1/usb-writers/{writer}'
         self.key = key
         self.opener = build_opener(NoRedirect())
 
     def open(self, path='', **query):
+        return self.request('/locations' + path, **query)
+
+    def request(self, path, data=None, **query):
         from urllib.error import HTTPError
         from urllib.parse import urlencode
         from urllib.request import Request
 
         url = self.root + '?' + urlencode({'rest_route': self.route + path, **query})
-        request = Request(url, headers={'Authorization': 'Bearer ' + self.key})
+        headers = {'Authorization': 'Bearer ' + self.key}
+        if data is not None:
+            headers['Content-Type'] = 'application/json'
+            data = json.dumps(data).encode('utf-8')
+        request = Request(url, data=data, headers=headers)
         try:
-            return self.opener.open(request, timeout=45)
+            return self.opener.open(request, timeout=15 if path == '/heartbeat' else 45)
         except HTTPError as error:
             with error:
                 if error.code in (401, 403):
                     raise USBWriterResponseError(error.code, 'The writer key or location authorization was rejected.') from None
+                if error.code == 404 and path == '/heartbeat':
+                    raise USBWriterResponseError(error.code, 'This WordPress site does not expose the USB Writer heartbeat. Update Hivertise and check the site URL.') from None
                 if error.code == 404:
                     raise USBWriterResponseError(error.code, 'No batch is available. Send an export for this location in Hivertise.') from None
                 if error.code == 409:
                     raise USBWriterResponseError(error.code, 'A newer batch is ready. Run the writer again to use it.') from None
                 raise USBWriterResponseError(error.code, f'Hivertise returned HTTP {error.code}. Use the final HTTPS address.') from None
+
+    def heartbeat(self):
+        from hwads_sync import VERSION
+
+        with self.request('/heartbeat', data={'version': VERSION}) as response:
+            body = response.read(1025)
+        if len(body) > 1024 or json.loads(body) != {'ok': True}:
+            raise ValueError('Hivertise did not confirm the heartbeat.')
 
     def json(self, path=''):
         with self.open(path) as result:
@@ -400,8 +417,8 @@ def usb_main(argv):
     parser.add_argument('--mode', choices=['label', 'manual'], default='manual')
     parser.add_argument('--format', action='store_true', help='Confirm and reformat the selected partition as FAT32')
     args = parser.parse_args(argv)
-    if args.export and (args.site or args.writer or args.key_file) or not args.export and not (args.site and args.writer):
-        parser.error('Provide a local export ZIP or both --site and --writer.')
+    if args.export and (args.site or args.writer or args.key_file) or bool(args.site) != bool(args.writer):
+        parser.error('Provide a local export ZIP, both --site and --writer, or run writer-setup.')
     if not args.check:
         dependencies = ['lsblk', 'udisksctl']
         if args.format:
@@ -415,12 +432,24 @@ def usb_main(argv):
         if args.export:
             with zipfile.ZipFile(args.export) as archive:
                 return usb_check(archive) if args.check else usb_write_batch(archive, args)
+        saved = None
+        if not args.key_file:
+            try:
+                saved = writer_settings()
+            except FileNotFoundError:
+                pass
+        if not args.site:
+            if not saved:
+                raise ValueError('Run writer-setup first, or pass --site and --writer.')
+            args.site, args.writer = saved['site'], saved['writer']
         if args.key_file:
             with args.key_file.open('r') as file:
                 info = os.fstat(file.fileno())
                 if info.st_uid != os.getuid() or info.st_mode & 0o077:
                     raise ValueError('The key file must be owned by you and private (chmod 600).')
                 key = file.read(256).strip()
+        elif saved and (args.site.rstrip('/'), args.writer) == (saved['site'].rstrip('/'), saved['writer']):
+            key = saved['key']
         else:
             key = getpass.getpass('USB Writer key: ').strip()
         connection = USBWriterConnection(args.site, args.writer, key)
@@ -701,9 +730,127 @@ def screensaver_main(argv):
         return 1
 
 
+
+def writer_settings():
+    with (ROOT / 'heartbeat.json').open(encoding='utf-8') as config:
+        info = os.fstat(config.fileno())
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError('Writer settings must be owned by you and private.')
+        return json.load(config)
+
+
+def writer_shortcut():
+    desktop = Path.home() / 'Desktop'
+    locator = shutil.which('xdg-user-dir')
+    if locator:
+        folder = Path(subprocess.check_output([locator, 'DESKTOP'], text=True).strip())
+        if folder.is_absolute() and folder != Path.home():
+            desktop = folder
+    menu = Path.home() / '.local/share/applications'
+    script = str(SCRIPT / 'hwads-control.py')
+    if any(not character.isprintable() for character in script):
+        raise ValueError('Move the Writer files to a folder without control characters.')
+    # Desktop entry values are unescaped before their Exec arguments are parsed.
+    script = script.replace('\\', '\\\\').replace('"', '\\"').replace('`', '\\`').replace('$', '\\$').replace('%', '%%')
+    shortcut = (
+        '[Desktop Entry]\nType=Application\nName=Hivertise USB Writer\n'
+        'Comment=Load the latest Hivertise batch onto a TV USB drive\n'
+        'Icon=drive-removable-media-usb\nTerminal=true\nCategories=Utility;\n'
+        f'Exec=/usr/bin/python3 "{script}" writer-desktop\n'
+    )
+    for folder in (desktop, menu):
+        folder.mkdir(parents=True, exist_ok=True)
+        entry = folder / 'hivertise-usb-writer.desktop'
+        entry.write_text(shortcut, encoding='utf-8')
+        entry.chmod(0o755)
+
+
+def writer_setup_main(argv):
+    from hwads_sync import atomic_json
+
+    parser = argparse.ArgumentParser(description='Set up the Hivertise USB Writer desktop shortcut and check-ins.')
+    parser.add_argument('--site', required=True, help='Final HTTPS WordPress site URL')
+    parser.add_argument('--writer', required=True, type=int, help='USB Writer Devices record ID')
+    args = parser.parse_args(argv)
+    if os.geteuid() == 0:
+        parser.error('Run as your regular user.')
+    timer = 'hivertise-writer-heartbeat.timer'
+    try:
+        try:
+            saved = writer_settings()
+        except FileNotFoundError:
+            saved = None
+        site = args.site.rstrip('/')
+        if saved and (site, args.writer) == (saved['site'], saved['writer']):
+            key = saved['key']
+            try:
+                USBWriterConnection(site, args.writer, key).heartbeat()
+            except USBWriterResponseError as error:
+                if error.status not in (401, 403):
+                    raise
+                key = getpass.getpass('USB Writer key: ').strip()
+                USBWriterConnection(site, args.writer, key).heartbeat()
+        else:
+            key = getpass.getpass('USB Writer key: ').strip()
+            USBWriterConnection(site, args.writer, key).heartbeat()
+        ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
+        atomic_json(ROOT / 'heartbeat.json', {'site': site, 'writer': args.writer, 'key': key})
+        writer_shortcut()
+        print('Hivertise USB Writer added to the desktop and applications menu.')
+
+        units = Path.home() / '.config/systemd/user'
+        units.mkdir(parents=True, exist_ok=True)
+        script = json.dumps(str(SCRIPT / 'hwads-control.py').replace('%', '%%').replace('$', '$$'),
+                            ensure_ascii=False)
+        (units / 'hivertise-writer-heartbeat.service').write_text(
+            '[Unit]\nDescription=Hivertise USB Writer check-in\n'
+            '[Service]\nType=oneshot\nTimeoutStartSec=30s\nUMask=0077\n'
+            f'ExecStart=/usr/bin/python3 {script} writer-heartbeat\n',
+            encoding='utf-8',
+        )
+        (units / timer).write_text(
+            '[Unit]\nDescription=Check in to Hivertise every minute\n'
+            '[Timer]\nOnStartupSec=15s\nOnUnitActiveSec=60s\nAccuracySec=5s\n'
+            '[Install]\nWantedBy=timers.target\n',
+            encoding='utf-8',
+        )
+        subprocess.run(['systemctl', '--user', 'daemon-reload'], check=True)
+        subprocess.run(['systemctl', '--user', 'enable', '--now', timer], check=True)
+        print('Writer check-in verified. The background timer is enabled.')
+        return 0
+    except (KeyboardInterrupt, EOFError):
+        return 130
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        print(f'Writer setup stopped: {error}', file=sys.stderr)
+        return 1
+
+
+def writer_heartbeat_main():
+    try:
+        values = writer_settings()
+        USBWriterConnection(values['site'], values['writer'], values['key']).heartbeat()
+        print('Writer check-in verified.')
+        return 0
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f'Writer check-in stopped: {error}', file=sys.stderr)
+        return 1
+
+
 if __name__ == '__main__':
     if sys.argv[1:2] == ['usb']:
         raise SystemExit(usb_main(sys.argv[2:]))
     if sys.argv[1:2] == ['screensaver']:
         raise SystemExit(screensaver_main(sys.argv[2:]))
+    if sys.argv[1:2] == ['writer-setup']:
+        raise SystemExit(writer_setup_main(sys.argv[2:]))
+    if sys.argv[1:2] == ['writer-heartbeat']:
+        raise SystemExit(writer_heartbeat_main())
+    if sys.argv[1:2] == ['writer-desktop']:
+        status = usb_main(['--mode', 'label'])
+        if status == 1:
+            try:
+                input('Press Enter to close.')
+            except (EOFError, KeyboardInterrupt):
+                pass
+        raise SystemExit(status)
     main()

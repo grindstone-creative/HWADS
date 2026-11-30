@@ -4,7 +4,7 @@ set -eu
 SOURCE=$1
 command -v apt-get >/dev/null || { echo 'This installer supports the current Hivertise Writer desktop system.'; exit 1; }
 apt-get update
-apt-get install -y python3 udisks2 dosfstools fdisk policykit-1 zenity chromium
+apt-get install -y python3 udisks2 dosfstools fdisk polkitd pkexec zenity chromium
 DEST=/opt/hivertise-writer
 install -d -m 755 "$DEST" /usr/local/libexec /usr/share/polkit-1/actions
 # Copy only application resources, never local settings or credentials.

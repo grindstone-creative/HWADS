@@ -13,7 +13,7 @@ import threading
 import time
 import zipfile
 
-VERSION = '1.0.2'
+VERSION = '1.0.3'
 PLAYER = Path(__file__).resolve().parent.parent / 'player'
 if not PLAYER.exists():
     PLAYER = Path(__file__).resolve().parent / 'runtime'

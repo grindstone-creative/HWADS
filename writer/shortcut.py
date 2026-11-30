@@ -23,7 +23,9 @@ def install(home=None, launch=True):
                 old.rename(backup/(folder.name+'-'+str(time.time_ns())+'.desktop'))
         target=folder/'usb-writer.desktop'
         target.write_text('[Desktop Entry]\nType=Application\nName=USB Writer\nComment=Prepare TV USB drives\nIcon=drive-removable-media-usb\nTerminal=false\nCategories=Utility;\nExec=/usr/bin/python3 /opt/hivertise-writer/app.py\n')
-        target.chmod(0o755)
+        if folder == desktop:
+            target.write_text('[Desktop Entry]\nType=Link\nName=USB Writer\nIcon=drive-removable-media-usb\nURL=/usr/local/share/applications/usb-writer.desktop\n')
+        target.chmod(0o644)
     if shutil.which('systemctl'):
         units=home/'.config/systemd/user'
         units.mkdir(parents=True,exist_ok=True)

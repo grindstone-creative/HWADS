@@ -1,4 +1,4 @@
-# USB Writer 1.0.4
+# USB Writer 1.0.5
 
 A dark desktop application for preparing TV USB drives. It replaces the terminal-style Writer launcher. It is a separate application package, not a WordPress plugin or a managed playback update.
 

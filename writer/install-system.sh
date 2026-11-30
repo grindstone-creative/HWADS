@@ -19,3 +19,17 @@ cat > /usr/share/polkit-1/actions/com.hivertise.writer.format.policy <<'XML'
 <policyconfig><action id="com.hivertise.writer.format"><description>Prepare a removable TV drive</description><message>Prepare a removable drive for Hivertise Writer</message><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults><annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/hivertise-writer-format</annotate></action></policyconfig>
 XML
 chmod 644 /usr/share/polkit-1/actions/com.hivertise.writer.format.policy
+
+# PCManFM recognizes a link to a system-menu entry as a trusted app shortcut.
+install -d -m 755 /usr/local/share/applications
+cat > /usr/local/share/applications/usb-writer.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=USB Writer
+Comment=Prepare TV USB drives
+Icon=drive-removable-media-usb
+Terminal=false
+Categories=Utility;
+Exec=/usr/bin/python3 /opt/hivertise-writer/app.py
+DESKTOP
+chmod 644 /usr/local/share/applications/usb-writer.desktop

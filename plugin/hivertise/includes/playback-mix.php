@@ -10,11 +10,11 @@ final class HPADS_Playback_Mix {
     static function preview_sources($location) {
         $id=(int)$location['id'];$url=HPADS_Embeds::url('location',$id);$out=[];
         foreach(['horizontal'=>'Location defaults — landscape','vertical'=>'Location defaults — portrait'] as $orientation=>$label){
-            $out[$orientation]=['label'=>$label,'ratio'=>$orientation==='vertical'?'9/16':'16/9','query'=>['orientation'=>$orientation],'url'=>add_query_arg('orientation',$orientation,$url)];
+            $out[$orientation]=['label'=>$label,'ratio'=>$orientation==='vertical'?'9/16':'16/9','query'=>['orientation'=>$orientation],'url'=>HIVE_URLs::query('orientation',$orientation,$url)];
         }
         foreach(HPADS_Core::all('device') as $device){
             if(HPADS_USB_Writer::is_writer($device)||(int)$device['parent_id']!==$id||empty($device['data']['enabled'])||!HPADS_Core::can($device))continue;
-            $out['device:'.$device['id']]=['label'=>$device['title'],'ratio'=>($device['data']['orientation']??'')==='vertical'?'9/16':'16/9','query'=>['device_id'=>(int)$device['id']],'url'=>add_query_arg('device_id',$device['id'],$url)];
+            $out['device:'.$device['id']]=['label'=>$device['title'],'ratio'=>($device['data']['orientation']??'')==='vertical'?'9/16':'16/9','query'=>['device_id'=>(int)$device['id']],'url'=>HIVE_URLs::query('device_id',$device['id'],$url)];
         }
         return $out;
     }

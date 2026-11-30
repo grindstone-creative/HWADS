@@ -68,7 +68,7 @@ final class HPADS_Admin {
             if ($location && HPADS_Core::can($location) && !empty($location['data']['address'])) { echo '<p>Assigned location address: '.nl2br(esc_html($location['data']['address'])).'</p>'; }
         }
     }
-    static function url($kind,$id=null) { if ($id===null && in_array($kind,['creative','templates'],true)) { return HPADS_Ad_Library::url($kind==='templates'?'templates':'all'); } if ($id!==null && HPADS_Storage::active() && in_array($kind,['company','location','device','advertiser','creative','templates','playlist'],true) && (!$id || HPADS_Core::can(HPADS_Core::get($id),true))) { return HPADS_Native_Editor::url($kind==='templates'?'hpads_template':($kind==='creative'?'hpads_placement':HPADS_Storage::type($kind)),$id); } $args=['page'=>'hpads-'.$kind]; if ($id!==null) { $args['edit']=$id; } return add_query_arg($args,admin_url('admin.php')); }
+    static function url($kind,$id=null) { if ($id===null && in_array($kind,['creative','templates'],true)) { return HPADS_Ad_Library::url($kind==='templates'?'templates':'all'); } if ($id!==null && HPADS_Storage::active() && in_array($kind,['company','location','device','advertiser','creative','templates','playlist'],true) && (!$id || HPADS_Core::can(HPADS_Core::get($id),true))) { return HPADS_Native_Editor::url($kind==='templates'?'hpads_template':($kind==='creative'?'hpads_placement':HPADS_Storage::type($kind)),$id); } $args=['page'=>'hpads-'.$kind]; if ($id!==null) { $args['edit']=$id; } return HIVE_URLs::query($args,admin_url('admin.php')); }
     static function fail($message) { wp_die(esc_html($message),'HIVE',['response'=>400,'back_link'=>true]); }
     static function field($label,$name,$value='',$type='text',$hint='',$attributes=[]) {
         $extra='';foreach (['autocomplete','autocapitalize','spellcheck'] as $attribute) { if (isset($attributes[$attribute])) { $extra.=' '.esc_attr($attribute).'="'.esc_attr($attributes[$attribute]).'"'; } }
@@ -90,7 +90,7 @@ final class HPADS_Admin {
         $out=[0=>'— None —']; foreach (HPADS_Core::all($kind) as $r) { if (!$filter || $filter($r)) { $out[$r['id']]=$r['title'].' (#'.$r['id'].')'; } } return $out;
     }
     static function begin($kind,$r=null,$action='record',$class='hpads-form') {
-        echo '<form method="post" action="'.esc_url(add_query_arg('action','hpads_save',admin_url('admin-post.php'))).'" enctype="multipart/form-data" class="'.esc_attr($class).'"'.($action==='team_user'?' autocomplete="off"':'').'>';
+        echo '<form method="post" action="'.esc_url(HIVE_URLs::query('action','hpads_save',admin_url('admin-post.php'))).'" enctype="multipart/form-data" class="'.esc_attr($class).'"'.($action==='team_user'?' autocomplete="off"':'').'>';
         wp_nonce_field('hpads_save');
         foreach (['action'=>'hpads_save','operation'=>$action,'kind'=>$kind,'id'=>$r['id'] ?? 0,'revision'=>$r['revision'] ?? 0] as $k=>$v) { echo '<input type="hidden" name="'.esc_attr($k).'" value="'.esc_attr($v).'">'; }
     }
@@ -194,7 +194,7 @@ final class HPADS_Admin {
         $label='Playlist revision #'.(int)$id;$m=HPADS_Core::version($id);
         $playlist=$m?HPADS_Core::get($m['playlist_id'],'playlist'):null;
         if (!$playlist || !HPADS_Core::can($playlist)) { return esc_html($label); }
-        return '<a href="'.esc_url(add_query_arg(['page'=>'hpads-playlist','revision'=>(int)$id],admin_url('admin.php'))).'">'.esc_html($label).'</a>';
+        return '<a href="'.esc_url(HIVE_URLs::query(['page'=>'hpads-playlist','revision'=>(int)$id],admin_url('admin.php'))).'">'.esc_html($label).'</a>';
     }
     static function revision_page($id) {
         global $wpdb;$m=HPADS_Core::version($id);$playlist=$m?HPADS_Core::get($m['playlist_id'],'playlist'):null;
@@ -271,14 +271,14 @@ final class HPADS_Admin {
                 self::playlist_selects($r['parent_id'] ?? 0,$d,true);
                 HPADS_Playback_Mix::render('device',$r,$d,$r['parent_id'] ?? 0);
                 if ($r) {
-                    echo '<p>Status: '.esc_html(self::status($r['id'])).'</p><p>Playlist API: <code>'.esc_html(rest_url('hpads/v1/devices/'.$r['id'].'/playlist')).'</code></p>';
+                    echo '<p>Status: '.esc_html(self::status($r['id'])).'</p><p>Playlist API: <code>'.esc_html(rest_url('adpoc/v1/devices/'.$r['id'].'/playlist')).'</code></p>';
                     HPADS_Device_Health::render($r);
                     HPADS_Device_QR::render($r);
                 }
                 echo '<p>Save a new playback device before choosing its playlist overrides.</p></div>';
             }
             if ($writer) {
-                echo '<p>Authorized locations API <code>'.esc_html(rest_url('hpads/v1/usb-writers/'.$r['id'].'/locations')).'</code></p>';
+                echo '<p>Authorized locations API <code>'.esc_html(rest_url('adpoc/v1/usb-writers/'.$r['id'].'/locations')).'</code></p>';
             }
             if ($r) {
                 $location = HPADS_Core::get($r['parent_id'], 'location');
@@ -296,7 +296,7 @@ final class HPADS_Admin {
             self::select('Purpose','purpose',['primary'=>'Primary','house'=>'House / placeholder'],$d['purpose'] ?? (HPADS_Workflow::venue_admin()&&!HPADS_Core::staff()?'house':'primary'));
             self::select('Content type','category',HPADS_Playlist_Limits::TYPES,HPADS_Playlist_Limits::category(['data'=>$d]));
             self::field('Maximum active placements','active_limit',HPADS_Playlist_Limits::cap(['data'=>$d]),'number','1–100. Counts Active switches. Total capacity: 100 placements.');
-            if ($r) { echo '<p><a class="button" target="_blank" rel="noopener" href="'.esc_url(add_query_arg(['action'=>'hpads_playlist_preview','id'=>$r['id']],admin_url('admin-post.php'))).'">Preview Playlist</a></p>';echo '<p><a class="button" href="'.esc_url(add_query_arg('rotation_id',$r['id'],self::url('creative',0))).'">Add New Placement for This Playlist</a></p>'; }
+            if ($r) { echo '<p><a class="button" target="_blank" rel="noopener" href="'.esc_url(HIVE_URLs::query(['action'=>'hpads_playlist_preview','id'=>$r['id']],admin_url('admin-post.php'))).'">Preview Playlist</a></p>';echo '<p><a class="button" href="'.esc_url(HIVE_URLs::query('rotation_id',$r['id'],self::url('creative',0))).'">Add New Placement for This Playlist</a></p>'; }
             echo '<p>Placement schedules and duration come from each entry. Use the arrows or drag to order eligible placements. Dates and times use the WordPress site timezone. Start is inclusive; end is exclusive. Empty duration uses the location default; videos always play full-length. Save a new playlist with its location before adding media.</p>';
             $location_id=$r['parent_id'] ?? 0;
             $choices=self::rotation_choices((int)($r['id'] ?? 0),(int)$location_id,$d['purpose'] ?? 'primary');
@@ -358,7 +358,7 @@ final class HPADS_Admin {
         HPADS_Event_Ledger::filter_diagnostics_panel();
         echo '<h2>Upload environment</h2><p>PHP upload_max_filesize: <code>'.esc_html(ini_get('upload_max_filesize')).'</code> · post_max_size: <code>'.esc_html(ini_get('post_max_size')).'</code> · WordPress effective maximum: <strong>'.esc_html(size_format(wp_max_upload_size())).'</strong></p><p>These limits are configured in hosting PHP settings, not by HIVE.</p>';
     }
-    static function redirect($kind,$id=null) { wp_safe_redirect(add_query_arg('saved',1,self::url($kind,$id))); exit; }
+    static function redirect($kind,$id=null) { wp_safe_redirect(HIVE_URLs::query('saved',1,self::url($kind,$id))); exit; }
     static function save() {
         if (!current_user_can('hpads_access')) { self::fail('Access denied.'); }
         // PHP discards all POST fields when post_max_size is exceeded. The action
@@ -394,7 +394,7 @@ final class HPADS_Admin {
         if (in_array($op,['submit_ad','manager_review','venue_review'],true)) {
             if (!$r || $kind!=='creative') { self::fail('Invalid ad action.'); }
             $result=$op==='submit_ad'?HPADS_Workflow::submit($r):($op==='manager_review'?HPADS_Workflow::manager_review($r,sanitize_key($in['decision'] ?? ''),$in['review_note'] ?? ''):HPADS_Workflow::review($r,absint($in['location_id'] ?? 0),sanitize_key($in['decision'] ?? ''),$in['review_note'] ?? ''));
-            if (is_wp_error($result)) { self::fail($result->get_error_message()); } if (HPADS_Approvals::placement($r) && !HPADS_Core::can($r,true)) { wp_safe_redirect(add_query_arg('review',$id,self::url('approvals')));exit; }self::redirect('creative',$id);
+            if (is_wp_error($result)) { self::fail($result->get_error_message()); } if (HPADS_Approvals::placement($r) && !HPADS_Core::can($r,true)) { wp_safe_redirect(HIVE_URLs::query('review',$id,self::url('approvals')));exit; }self::redirect('creative',$id);
         }
         if ($op==='superadmin_approve') { $result=HPADS_Approvals::override($r);if (is_wp_error($result)) { self::fail($result->get_error_message()); }self::redirect('creative',$id); }
         if ($op==='approve') { self::fail('Use the two-stage review controls on the ad.'); }

@@ -7,7 +7,7 @@ final class HPADS_Embeds {
         add_shortcode('hwads_placement',[__CLASS__,'placement_shortcode']);
         add_action('template_redirect',[__CLASS__,'route'],0);
     }
-    static function url($type,$id,$json=false) { return add_query_arg(array_filter(['hwads_embed'=>$type,'id'=>(int)$id,'format'=>$json?'json':null]),home_url('/')); }
+    static function url($type,$id,$json=false) { return HIVE_URLs::query(array_filter(['adpoc_embed'=>$type,'id'=>(int)$id,'format'=>$json?'json':null]),home_url('/')); }
     static function payload($type,$id,$context=[]) {
         if ($type==='location') { return self::location_payload($id); }
         if ($type==='device') { return self::device_payload($id); }
@@ -69,8 +69,8 @@ final class HPADS_Embeds {
     }
     static function frame($type,$id,$ratio='16/9',$query=[]) {
         $ratios=['16/9','9/16','4/3','1/1'];if (!in_array($ratio,$ratios,true)) { $ratio='16/9'; }
-        $url=self::url($type,$id);if($type==='location'){if(!empty($query['device_id']))$url=add_query_arg('device_id',absint($query['device_id']),$url);elseif(in_array($query['orientation']??'',['horizontal','vertical'],true))$url=add_query_arg('orientation',$query['orientation'],$url);}
-        if(in_array($type,['placement','playlist'],true)&&!empty($query['embed_source']))$url=add_query_arg(HPADS_Web_Metrics::embed_query($type,$id,$query['embed_source'],$query['partner']??''),$url);
+        $url=self::url($type,$id);if($type==='location'){if(!empty($query['device_id']))$url=HIVE_URLs::query('device_id',absint($query['device_id']),$url);elseif(in_array($query['orientation']??'',['horizontal','vertical'],true))$url=HIVE_URLs::query('orientation',$query['orientation'],$url);}
+        if(in_array($type,['placement','playlist'],true)&&!empty($query['embed_source']))$url=HIVE_URLs::query(HPADS_Web_Metrics::embed_query($type,$id,$query['embed_source'],$query['partner']??''),$url);
         return '<iframe src="'.esc_url($url).'" title="'.esc_attr($type==='location'?'Location player preview':($type==='device'?'Hive device player preview':($type==='playlist'?'Ad playlist':'Ad placement'))).'" loading="lazy" allow="autoplay; fullscreen" allowfullscreen style="display:block;width:100%;aspect-ratio:'.esc_attr($ratio).';border:0;background:transparent"></iframe>';
     }
     static function playlist_shortcode($attrs) { return self::shortcode('playlist',$attrs); }
@@ -102,8 +102,8 @@ final class HPADS_Embeds {
         return '<a href="'.esc_url($item['href']).'" target="_blank" rel="noopener noreferrer">'.$media.'</a>';
     }
     static function route() {
-        if (!isset($_GET['hwads_embed'])) { return; }
-        $type=is_string($_GET['hwads_embed'])?sanitize_key($_GET['hwads_embed']):'';$id=absint($_GET['id'] ?? 0);$context=in_array($type,['placement','playlist'],true)?HPADS_Web_Metrics::embed_context($type,$id,$_GET):[];$payload=$context===null?null:self::payload($type,$id,$context);
+        if (!isset($_GET['adpoc_embed'])) { return; }
+        $type=is_string($_GET['adpoc_embed'])?sanitize_key($_GET['adpoc_embed']):'';$id=absint($_GET['id'] ?? 0);$context=in_array($type,['placement','playlist'],true)?HPADS_Web_Metrics::embed_context($type,$id,$_GET):[];$payload=$context===null?null:self::payload($type,$id,$context);
         nocache_headers();header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
         if ($type==='location') { header('Cache-Control: private, no-store, max-age=0');header('Vary: Cookie'); }
         if (!$payload) { status_header(404);header('Content-Type: text/html; charset=UTF-8');echo '<!doctype html><html><body></body></html>';exit; }
@@ -121,6 +121,6 @@ final class HPADS_Embeds {
         $tag='"'.hash('sha256',wp_json_encode($payload)).'"';header('ETag: '.$tag);
         if (($_GET['format'] ?? '')==='json') { header('Content-Type: application/json; charset=UTF-8');if (trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')===$tag) { status_header(304);exit; }echo wp_json_encode($payload,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);exit; }
         header('Content-Type: text/html; charset=UTF-8');$first=null;foreach ($payload['items'] as $item) { if (self::active($item)) { $first=$item;break; } }
-        echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HIVE Ad Display</title><style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}#hwads-display{position:relative;width:100%;height:100%;display:grid;place-items:center;overflow:hidden}#hwads-display a{display:block;position:relative;overflow:hidden;width:100%;height:100%}#hwads-display a>img,#hwads-display a>video{display:block;width:100%;height:100%;object-fit:contain}</style><link rel="stylesheet" href="'.esc_url(plugins_url('assets/overlays.css',HPADS_FILE)).'"></head><body><div id="hwads-display">'.($first?self::media($first):'').'</div>'.(!empty($payload['private_preview'])?HPADS_Preview::navigation():'').'<script type="application/json" id="hwads-embed-data">'.wp_json_encode($payload,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script><script src="'.esc_url(plugins_url('assets/vendor/qrcodegen.js',HPADS_FILE)).'"></script><script src="'.esc_url(plugins_url('assets/overlays.js',HPADS_FILE)).'"></script><script src="'.esc_url(plugins_url('assets/device-selection.js',HPADS_FILE)).'"></script><script src="'.esc_url(add_query_arg('ver',HPADS_VERSION,plugins_url('assets/action-links.js',HPADS_FILE))).'"></script><script src="'.esc_url(add_query_arg('ver',HPADS_VERSION,plugins_url('assets/embed.js',HPADS_FILE))).'"></script></body></html>';exit;
+        echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HIVE Ad Display</title><style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}#hwads-display{position:relative;width:100%;height:100%;display:grid;place-items:center;overflow:hidden}#hwads-display a{display:block;position:relative;overflow:hidden;width:100%;height:100%}#hwads-display a>img,#hwads-display a>video{display:block;width:100%;height:100%;object-fit:contain}</style><link rel="stylesheet" href="'.esc_url(plugins_url('assets/overlays.css',HPADS_FILE)).'"></head><body><div id="hwads-display">'.($first?self::media($first):'').'</div>'.(!empty($payload['private_preview'])?HPADS_Preview::navigation():'').'<script type="application/json" id="hwads-embed-data">'.wp_json_encode($payload,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script><script src="'.esc_url(plugins_url('assets/vendor/qrcodegen.js',HPADS_FILE)).'"></script><script src="'.esc_url(plugins_url('assets/overlays.js',HPADS_FILE)).'"></script><script src="'.esc_url(plugins_url('assets/device-selection.js',HPADS_FILE)).'"></script><script src="'.esc_url(HIVE_URLs::query('ver',HPADS_VERSION,plugins_url('assets/action-links.js',HPADS_FILE))).'"></script><script src="'.esc_url(HIVE_URLs::query('ver',HPADS_VERSION,plugins_url('assets/embed.js',HPADS_FILE))).'"></script></body></html>';exit;
     }
 }

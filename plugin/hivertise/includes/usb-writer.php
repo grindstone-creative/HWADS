@@ -66,21 +66,48 @@ final class HPADS_USB_Writer {
     }
 
     static function routes() {
-        register_rest_route('hpads/v1','/usb-writers/(?P<id>\d+)/heartbeat',[
+        register_rest_route('adpoc/v1','/usb-writers/(?P<id>\d+)/heartbeat',[
             'methods'=>'POST',
             'permission_callback'=>[self::class,'authenticate'],
             'callback'=>[self::class,'heartbeat'],
         ]);
-        register_rest_route('hpads/v1','/usb-writers/(?P<id>\d+)/locations',[
+        register_rest_route('adpoc/v1','/usb-writers/(?P<id>\d+)/locations',[
             'methods'=>'GET',
             'permission_callback'=>[self::class,'authenticate'],
             'callback'=>[self::class,'locations'],
         ]);
-        register_rest_route('hpads/v1','/usb-writers/(?P<id>\d+)/locations/(?P<location>\d+)/screensaver(?:/(?P<playlist>\d+))?',[
+        register_rest_route('adpoc/v1','/usb-writers/(?P<id>\d+)/locations/(?P<location>\d+)/devices',[
+            'methods'=>'GET','permission_callback'=>[self::class,'authenticate'],'callback'=>[self::class,'devices'],
+        ]);
+        register_rest_route('adpoc/v1','/usb-writers/(?P<id>\d+)/locations/(?P<location>\d+)/screensaver(?:/(?P<playlist>\d+))?',[
             'methods'=>'GET',
             'permission_callback'=>[self::class,'authenticate'],
             'callback'=>[self::class,'screensaver'],
         ]);
+    }
+
+    static function devices($request) {
+        $location=absint($request->get_url_params()['location']??0);
+        $writer=$request->get_param('_hpads_usb_writer');
+        if (!in_array($location,array_column(self::authorized_locations($writer),'id'),true)) {
+            return HPADS_Core::error('This writer is not authorized for that location.',403);
+        }
+        $batch=get_option(HPADS_USB_Batches::option($location),[]);
+        $mapping=is_array($batch['devices']??null)?$batch['devices']:[];
+        $devices=[];
+        foreach (HPADS_Core::entity_ids('device') as $device_id) {
+            $device=HPADS_Core::get($device_id,'device');
+            if (!$device) { continue; }
+            if ((int)$device['parent_id']!==$location || self::is_writer($device) || empty($device['data']['enabled'])) { continue; }
+            if (HPADS_Storage::active() && get_post_status(HPADS_Storage::post_id($device['id']))==='trash') { continue; }
+            $folder=$mapping[$device['id']]??null;
+            $devices[]=['id'=>(int)$device['id'],'name'=>$device['title'],
+                'folder'=>is_string($folder)&&preg_match('/^TV-0[1-9]$/D',$folder)?$folder:null];
+        }
+        usort($devices,function($a,$b){return strnatcasecmp($a['name'],$b['name']);});
+        $response=new WP_REST_Response(['devices'=>$devices]);
+        $response->header('Cache-Control','private, no-store');
+        return $response;
     }
 
     static function screensaver($request) {

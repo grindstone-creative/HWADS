@@ -72,8 +72,8 @@ blueprint['steps'].append({'step':'writeFile',
     'data':"""<?php
 // Playground auto-login must stay out of the anonymous embed and impression receiver.
 $route=$_GET['rest_route']??'';
-if (isset($_GET['hive_website_playlist']) || $route==='/hpads/v1/embed-events' ||
-    strpos($_SERVER['REQUEST_URI']??'','/wp-json/hpads/v1/embed-events')!==false) {
+if (isset($_GET['hive_website_playlist']) || $route==='/adpoc/v1/embed-events' ||
+    strpos($_SERVER['REQUEST_URI']??'','/wp-json/adpoc/v1/embed-events')!==false) {
     $_COOKIE['playground_auto_login_already_happened']='1';
 }
 """})

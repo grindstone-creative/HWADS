@@ -15,7 +15,7 @@ final class HPADS_Event_Ledger {
     }
     static function uuid($id) { return is_string($id)&&preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$id); }
     static function request_id() {
-        $id=$_GET['hwads_event_id']??null;return self::uuid($id)?$id:wp_generate_uuid4();
+        $id=$_GET['adpoc_event_id']??null;return self::uuid($id)?$id:wp_generate_uuid4();
     }
     static function prefetch() {
         foreach(['HTTP_SEC_PURPOSE','HTTP_PURPOSE','HTTP_X_PURPOSE'] as $name)if(stripos((string)($_SERVER[$name]??''),'prefetch')!==false)return true;return false;

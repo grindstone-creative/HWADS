@@ -4,8 +4,8 @@ if (!defined('ABSPATH')) { exit; }
 final class HPADS_Public_Device {
     static function init() {
         add_shortcode('hive_device',[__CLASS__,'shortcode']);
-        add_action('init',function(){if(is_user_logged_in() && (isset($_GET['hive_device'])||isset($_GET['hwads_device'])||isset($_GET['device_id']))){if(!defined('DONOTCACHEPAGE'))define('DONOTCACHEPAGE',true);nocache_headers();}});
-        add_shortcode('hwads_device',[__CLASS__,'shortcode']);
+        add_action('init',function(){if(is_user_logged_in() && (isset($_GET['hive_device'])||isset($_GET['adpoc_device'])||isset($_GET['device_id']))){if(!defined('DONOTCACHEPAGE'))define('DONOTCACHEPAGE',true);nocache_headers();}});
+        add_shortcode('adpoc_device',[__CLASS__,'shortcode']);
         add_action('wp_enqueue_scripts',function(){wp_register_style('hwads-public-device',false);wp_enqueue_style('hwads-public-device');wp_add_inline_style('hwads-public-device',self::styles());});
         add_action('login_enqueue_scripts',[__CLASS__,'logo']);
         add_filter('login_headerurl',function(){return home_url('/');});
@@ -21,7 +21,7 @@ final class HPADS_Public_Device {
     }
     static function shortcode() {
         // Any page can include this shortcode; no device data is public.
-        $id=absint($_GET['hive_device'] ?? $_GET['hwads_device'] ?? $_GET['device_id'] ?? 0);
+        $id=absint($_GET['hive_device'] ?? $_GET['adpoc_device'] ?? $_GET['device_id'] ?? 0);
         $device=$id?HPADS_Core::get($id,'device'):null;if (($device['data']['type']??'')==='usb_writer' && !HIVE_Device_Updates::allowed($device)) { $device=null;$id=0; }$location=$device?HPADS_Core::get($device['parent_id'],'location'):null;$venue=$location?HPADS_Core::get($location['parent_id'],'company'):null;
         $title=$location?implode(' · ',array_filter([$venue['title'] ?? '',$location['title']])):'Hive device';
         $login=wp_login_url($id?HPADS_Device_QR::url($id):admin_url());$logo=self::logo_url();
@@ -43,7 +43,7 @@ final class HPADS_Public_Device {
     static function page() {
         $pid=(int)(get_option('hpads_settings',[])['device_page_id'] ?? 0);$post=$pid?get_post($pid):null;
         if ($post && $post->post_type==='page' && $post->post_status==='publish' && !$post->post_password) {
-            wp_safe_redirect(add_query_arg('hive_device',absint($_GET['device_id'] ?? 0),get_permalink($pid)));return;
+            wp_safe_redirect(HIVE_URLs::query('hive_device',absint($_GET['device_id'] ?? 0),get_permalink($pid)));return;
         }
         status_header(200);header('Content-Type: text/html; charset=UTF-8');
         echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc_html(get_bloginfo('name')).'</title><style>body{margin:0}'.self::styles().'</style></head><body>';

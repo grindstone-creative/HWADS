@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) { exit; }
 /** Stable device settings links: the link is an identifier, never an access credential. */
 final class HPADS_Device_QR {
     static function url($id) {
-        return add_query_arg(['action'=>'hive_device','device_id'=>absint($id)],admin_url('admin-post.php','https'));
+        return HIVE_URLs::query(['action'=>'hive_device','device_id'=>absint($id)],admin_url('admin-post.php','https'));
     }
     static function allowed($device) {
         return is_user_logged_in() && $device && $device['kind']==='device' && HPADS_Core::can($device,true);

@@ -52,7 +52,7 @@ final class HPADS_Native_Landing {
     }
     static function url($id){
         $pid=HPADS_Storage::post_id($id);$post=$pid?get_post($pid):null;
-        if(!$post||$post->post_type!=='hpads_placement')return add_query_arg('hpads_ad',(int)$id,home_url('/'));
+        if(!$post||$post->post_type!=='hpads_placement')return HIVE_URLs::query('adpoc_ad',(int)$id,home_url('/'));
         // Approval/publication is separate from WordPress's editorial post status.
         // A clone generates the ordinary public URL without publishing a draft.
         $public=clone $post;$public->post_status='publish';

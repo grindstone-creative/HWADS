@@ -3,12 +3,12 @@ if (!defined('ABSPATH')) { exit; }
 final class HPADS_API {
     static function routes() {
         foreach (['devices','locations','venues'] as $type) {
-            register_rest_route('hpads/v1','/'.$type.'/(?P<id>\d+)/playlist',[
+            register_rest_route('adpoc/v1','/'.$type.'/(?P<id>\d+)/playlist',[
                 'methods'=>'GET','callback'=>[__CLASS__,'playlist'],'permission_callback'=>[__CLASS__,'auth']
             ]);
         }
-        register_rest_route('hpads/v1','/devices/(?P<id>\d+)/player-update',['methods'=>'POST','callback'=>['HPADS_Player_Updates','poll'],'permission_callback'=>[__CLASS__,'auth']]);
-        register_rest_route('hpads/v1','/devices/(?P<id>\d+)/heartbeat',[
+        register_rest_route('adpoc/v1','/devices/(?P<id>\d+)/player-update',['methods'=>'POST','callback'=>['HPADS_Player_Updates','poll'],'permission_callback'=>[__CLASS__,'auth']]);
+        register_rest_route('adpoc/v1','/devices/(?P<id>\d+)/heartbeat',[
             'methods'=>'POST','callback'=>[__CLASS__,'heartbeat'],'permission_callback'=>[__CLASS__,'auth']
         ]);
     }
@@ -90,7 +90,7 @@ final class HPADS_API {
         return new WP_REST_Response(['commands'=>($command['status'] ?? '')==='pending'?[['type'=>'purge_unused_media','id'=>$command['id']]]:[],'ok'=>true]);
     }
     static function no_cache($response,$server,$request) {
-        if (strpos($request->get_route(),'/hpads/v1/')===0) {
+        if (preg_match('#^/(adpoc|hpads)/v1/#',$request->get_route())) {
             $response->header('Cache-Control','private, no-store, max-age=0');
             $response->header('Vary','Authorization');
         }

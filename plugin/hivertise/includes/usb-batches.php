@@ -9,7 +9,7 @@ final class HPADS_USB_Batches {
         add_action('wp_ajax_hpads_usb_send', [self::class,'upload']);
         add_action('admin_post_hpads_usb_latest', [self::class,'admin_download']);
         add_action('rest_api_init', function () {
-            register_rest_route('hpads/v1','/usb-writers/(?P<id>\d+)/locations/(?P<location>\d+)/batch',[
+            register_rest_route('adpoc/v1','/usb-writers/(?P<id>\d+)/locations/(?P<location>\d+)/batch',[
                 'methods'=>'GET',
                 'permission_callback'=>[HPADS_USB_Writer::class,'authenticate'],
                 'callback'=>[self::class,'download'],
@@ -56,7 +56,7 @@ final class HPADS_USB_Batches {
     static function option($location) { return 'hpads_usb_batch_'.(int)$location; }
 
     static function admin_url($location,$device=0) {
-        return add_query_arg(['action'=>'hpads_usb_latest', 'location'=>$location, 'device'=>$device,
+        return HIVE_URLs::query(['action'=>'hpads_usb_latest', 'location'=>$location, 'device'=>$device,
             '_wpnonce'=>wp_create_nonce('hpads_usb_latest_'.$location.'_'.$device)], admin_url('admin-post.php'));
     }
 

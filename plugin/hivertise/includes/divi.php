@@ -16,7 +16,7 @@ final class HPADS_Divi {
     static function setting() {
         echo '<p>Ad landing pages use the standard WordPress editor. When Divi is installed, its normal builder controls are available for My Ads and My Ad Templates. Choose the editor on the post itself; existing layouts are preserved.</p>';
     }
-    static function editor_url($pid) { return add_query_arg('et_fb','1',get_preview_post_link($pid)); }
+    static function editor_url($pid) { return HIVE_URLs::query('et_fb','1',get_preview_post_link($pid)); }
     static function sync($pid,$post,$update) {
         if (!self::editor_enabled() || self::$syncing || HPADS_Native_Editor::$writing || !in_array($post->post_type,self::types(),true) || !empty($_POST['hwads_native_nonce']) || wp_is_post_revision($pid) || wp_is_post_autosave($pid) || !current_user_can('edit_post',$pid) || HPADS_View_As::state()) { return; }
         $r=HPADS_Post_Types::record($pid);
@@ -41,7 +41,7 @@ final class HPADS_Divi {
         if (!is_singular(self::types())) { return; }$pid=get_queried_object_id();
         // Templates and actual front-end builder sessions remain private editing routes.
         if (!is_user_logged_in() || !current_user_can('edit_post',$pid)) { global $wp_query;$wp_query->set_404();status_header(404);nocache_headers();wp_die('Ad editing preview unavailable.','HIVE',['response'=>404]); }
-        if (isset($_GET['et_fb']) && !self::editor_enabled()) { wp_safe_redirect(add_query_arg(['post'=>$pid,'action'=>'edit'],admin_url('post.php')));exit; }
+        if (isset($_GET['et_fb']) && !self::editor_enabled()) { wp_safe_redirect(HIVE_URLs::query(['post'=>$pid,'action'=>'edit'],admin_url('post.php')));exit; }
         $record=HPADS_Post_Types::record($pid);if ($record) { HPADS_Landing_Layout::$context=HPADS_Landing_Layout::draft_item($record); }
         nocache_headers();header('Cache-Control: private, no-store');header('X-Robots-Tag: noindex, nofollow');
     }
@@ -50,7 +50,7 @@ final class HPADS_Divi {
         foreach (['_et_pb_use_builder','_et_pb_page_layout','_et_pb_side_nav','_hwads_divi_starter'] as $key) { $value=self::stored_meta($source,$key);if ($value!=='') { update_post_meta($destination,$key,$value); } }
     }
     static function prepare_modules($content) {
-        // The public ?hpads_ad route is not a normal singular builder query.
+        // The public ?adpoc_ad route is not a normal singular builder query.
         // Divi can therefore skip registering its modules even though this frozen body needs them.
         if (!preg_match('/\[et_pb_[a-z0-9_]+(?:\s|\])/', $content) || shortcode_exists('et_pb_section')) { return; }
         if (function_exists('et_builder_init_global_settings')) { et_builder_init_global_settings(); }

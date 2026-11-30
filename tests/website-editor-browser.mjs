@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {chromium} from '/Users/grindstone/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+const base=process.env.HIVERTISE_TEST_URL||'http://127.0.0.1:9494';
+const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(base+'/wp-admin/');const f=await(await page.request.get(base+'/website-community-state.php')).json();
+ const before=f.impressions.length;
+ await page.goto(base+'/wp-admin/admin.php?page=hive-website-playlists&location='+f.location);
+ await page.locator('input[name=title]').fill('Preview before save');
+ await page.locator('input[name="sources[]"][value="'+f.vendor+'"]').check();
+ await page.locator('input[name="sources[]"][value="'+f.community+'"]').check();
+ await page.getByRole('status').filter({hasText:'4 published ads'}).waitFor();
+ const titles=await page.locator('#hive-website-thumbnails strong').allTextContents();
+ assert.deepEqual(titles,['1. Vendor one','2. Community one','3. Vendor two','4. Vendor three']);
+ assert.deepEqual(await page.locator('#hive-website-thumbnails small').allTextContents(),['Community','Community','Vendor Ads','Vendor Ads']);
+ assert.equal(await page.locator('input[name="sources[]"][value="'+f.menu+'"]').isChecked(),false);
+ const frame=page.frameLocator('#hive-website-editor-frame');
+ await page.locator('input[name=desktop]').fill('1');await page.locator('input[name=dots]').check();await page.locator('input[name=arrows]').uncheck();
+ await frame.locator('#hive-dots button').first().waitFor();assert.equal(await frame.locator('#hive-next').isVisible(),false);
+ assert.equal(await frame.locator('#hive-dots button[aria-current=true]').count(),1);
+ await page.waitForFunction(()=>document.querySelector('#hive-website-editor-frame').contentDocument.querySelectorAll('#hive-dots button').length===4);
+ await page.waitForTimeout(250);
+ await frame.getByRole('button',{name:'Show ad 2',exact:true}).click();
+ assert.equal(await frame.locator('.hive-card').first().getAttribute('aria-label'),'Community one');
+ await page.locator('input[name=dots]').uncheck();await page.locator('input[name=arrows]').check();
+ await frame.locator('#hive-next').waitFor();assert.equal(await frame.locator('#hive-dots').isVisible(),false);
+ assert.equal(await frame.locator('#hive-pause').count(),0);
+ for(const label of ['Tablet','Mobile','Desktop'])await page.getByRole('button',{name:label,exact:true}).click();
+ await page.screenshot({path:'/private/tmp/adpoc-website-editor.png',fullPage:true});
+ await page.locator('input[name=dots]').check();
+ await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save Website Playlist',exact:true}).click()]);
+ const embed=await page.locator('textarea').inputValue();assert.ok(!/hwads|hpads/.test(embed));
+ const previewCounts=await(await page.request.get(base+'/website-community-state.php')).json();assert.equal(previewCounts.impressions.length,before);
+ const src=embed.match(/src="([^"]+)"/)[1].replaceAll('&amp;','&');
+ const publicPage=await browser.newPage({viewport:{width:1100,height:700}});await publicPage.goto(src);
+ await publicPage.locator('#hive-next').waitFor();await publicPage.locator('#hive-dots button').first().waitFor();
+ assert.equal(await publicPage.locator('#hive-pause').count(),0);
+ await publicPage.getByRole('button',{name:'Show ad 2',exact:true}).focus();await publicPage.keyboard.press('Enter');assert.equal(await publicPage.locator('.hive-card').first().getAttribute('aria-label'),'Community one');
+ await publicPage.setViewportSize({width:390,height:700});assert.ok(await publicPage.locator('#hive-dots').isVisible());
+ await publicPage.waitForTimeout(1600);
+ await publicPage.close();
+ const current=await(await page.request.get(base+'/website-community-state.php')).json();
+ // Only the separate public page may report; preview itself was checked before opening it.
+ assert.ok(current.impressions.length>before,'Public embed impression did not reach the adpoc endpoint');
+ assert.deepEqual(errors,[]);
+ console.log('PASS unsaved published ads/order/dedup/source labels, independent arrows/dots, responsive preview, save/embed, keyboard dots and no pause button');
+}finally{await browser.close();}

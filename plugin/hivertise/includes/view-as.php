@@ -21,7 +21,7 @@ final class HPADS_View_As {
         return array_merge(array_fill_keys(array_keys($all),false),$role->capabilities,['exist'=>true,'do_not_allow'=>false]);
     }
     static function assignments($type,$default) { $s=self::state();return $s?(!empty($s[$type])?[(int)$s[$type]]:[]):$default; }
-    static function link($role='') { return wp_nonce_url(add_query_arg(['action'=>'hwads_view_as','role'=>$role],admin_url('admin-post.php')),'hwads_view_as'); }
+    static function link($role='') { return wp_nonce_url(HIVE_URLs::query(['action'=>'hwads_view_as','role'=>$role],admin_url('admin-post.php')),'hwads_view_as'); }
     static function toolbar($bar) {
         if (!self::owner()) { return; }$s=self::state();$bar->add_node(['id'=>'hwads-view-as','title'=>$s?'Viewing as: '.HPADS_Workflow::ROLES[$s['role']]:'View as','href'=>'#']);
         $bar->add_node(['id'=>'hwads-view-owner','parent'=>'hwads-view-as','title'=>'Return to SuperAdmin','href'=>self::link()]);

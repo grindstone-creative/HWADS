@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "updater_protocol": 1,
-  "version": "0.6.14",
+  "version": "0.6.15",
   "files": {
-    "hwads_sync.py": "a55e88fd920b019c56fe996872e1a2bb3f743bf6e05e3e4a014950e57183578c",
+    "hwads_sync.py": "099b3155e0d0fa8d201f44a37a32f2b497907039766bfb8d707cfc24d2e68026",
     "hwads_player.py": "e651b7e1916afaf1ca9f411fbb26bfe83154158b1bb8ba96d3fdb7abc6f44bd8",
     "hwads_browser.py": "e39fd74bfe55dcd529bc7c83df0c51d124263a810ba8b349078f9cd542692764",
     "hwads_launch.py": "1134e3dedae78c2403f97afc63f02a8d152a04f3f38065bacbcffc1c71451317",
-    "hwads-control.py": "e2dd480fd2e9715138105971f60ba2335ea3369a0e02b58ec653275bf48b11e7",
+    "hwads-control.py": "670d6cc1c2b7387d6d37eece11a6970aad881bcc77422bcd2a198df8d9b9f780",
     "hwads_update.py": "e8a3852e9832f9d6810de67aebc4b9c26397dbfecfbebf5d95eadaba8daa6c46",
     "browser/index.html": "aedf1efe4e8bbe1731cbc8bb99e9b8508df87f578b45be2b317062974e687c03",
     "browser/player.js": "5a4804a42a6a63c669ace85dea853793910add597355161aaeb04cf21ae8c874",

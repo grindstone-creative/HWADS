@@ -10,9 +10,9 @@ final class HPADS_Ad_Library {
         foreach (['hpads_placement','hpads_template'] as $type) { add_action('manage_'.$type.'_posts_custom_column',[__CLASS__,'column'],30,2); }
     }
     static function filters(){if(!in_array($_GET['post_type']??'',['hpads_playlist','hpads_placement'],true))return;foreach(['hivertise_status','hivertise_category'] as $key)if(isset($_GET[$key])&&is_string($_GET[$key]))echo '<input type="hidden" name="'.esc_attr($key).'" value="'.esc_attr(sanitize_key($_GET[$key])).'">';}
-    static function tab() { $tab=sanitize_key($_GET['hwads_ads'] ?? 'all');return in_array($tab,['all','templates','placements'],true)?$tab:'all'; }
-    static function active() { return isset($_GET['hwads_ads']) && ($_GET['post_type'] ?? '')==='hpads_placement'; }
-    static function url($tab='all') { return add_query_arg(['post_type'=>'hpads_placement','hwads_ads'=>$tab],admin_url('edit.php')); }
+    static function tab() { $tab=sanitize_key($_GET['adpoc_ads'] ?? 'all');return in_array($tab,['all','templates','placements'],true)?$tab:'all'; }
+    static function active() { return isset($_GET['adpoc_ads']) && ($_GET['post_type'] ?? '')==='hpads_placement'; }
+    static function url($tab='all') { return HIVE_URLs::query(['post_type'=>'hpads_placement','adpoc_ads'=>$tab],admin_url('edit.php')); }
     static function rows($tab=null) {
         $tab=$tab ?? self::tab();$rows=[];
         foreach (HPADS_Core::all('creative',($_GET['post_status']??'')==='trash') as $r) {

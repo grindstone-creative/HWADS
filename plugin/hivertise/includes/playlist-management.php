@@ -18,7 +18,7 @@ final class HPADS_Playlist_Management {
     static function fields($p){
         if(!$p||HPADS_Playlist_Limits::category($p)!=='ads'||!HPADS_Core::can($p,true)||HPADS_View_As::state()||!HPADS_Ad_Slots::enabled())return;
         $paid=HPADS_Ad_Slots::playlist($p);$next=$paid?'manual':'reserved';
-        $url=wp_nonce_url(add_query_arg(['action'=>'hivertise_playlist_management','id'=>$p['id'],'revision'=>$p['revision'],'mode'=>$next],admin_url('admin-post.php')),'hivertise_playlist_management_'.$p['id']);
+        $url=wp_nonce_url(HIVE_URLs::query(['action'=>'hivertise_playlist_management','id'=>$p['id'],'revision'=>$p['revision'],'mode'=>$next],admin_url('admin-post.php')),'hivertise_playlist_management_'.$p['id']);
         echo '<p><strong>Management: '.($paid?'Reservation-based':'Manually managed').'</strong></p><p><a class="button" href="'.esc_url($url).'">Switch to '.($paid?'manual management':'reservations').'</a></p><p class="description">Save any edits first. Switching retains saved ads and publication history; publish/update to change delivery. Active or held reservations must be resolved before switching to manual management. Manual assignments are retained but do not become reservations.</p>';
     }
     static function change($id,$mode,$revision){

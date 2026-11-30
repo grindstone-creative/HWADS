@@ -62,7 +62,7 @@ final class HPADS_Native_Editor {
     }
 
     static function classic($use,$type) { return self::supports($type)?false:$use; }
-    static function url($type,$id=0) { return $id?add_query_arg(['post'=>HPADS_Storage::post_id($id),'action'=>'edit'],admin_url('post.php')):add_query_arg('post_type',$type,admin_url('post-new.php')); }
+    static function url($type,$id=0) { return $id?HIVE_URLs::query(['post'=>HPADS_Storage::post_id($id),'action'=>'edit'],admin_url('post.php')):add_query_arg('post_type',$type,admin_url('post-new.php')); }
     static function record($pid) { return HPADS_Post_Types::record($pid); }
     static function assets() {
         $s=get_current_screen();if (!$s || !self::supports($s->post_type) || $s->base!=='post') { return; }
@@ -311,7 +311,7 @@ final class HPADS_Native_Editor {
         return ['title'=>$title,'parent'=>$parent,'data'=>$d];
     }
     static $redirect='';
-    static function redirect($url,$pid) { return self::$redirect?:remove_query_arg('hwads_editor_error',$url); }
+    static function redirect($url,$pid) { return self::$redirect?:remove_query_arg('adpoc_editor_error',$url); }
     static function sidebar($post) {
         if (!self::supports($post->post_type)) { return; }$r=self::record($post->ID);
         if (isset(self::CONFIG[$post->post_type])) { echo '<div class="misc-pub-section">Save makes this record available immediately. No approval or player-publication step is required.</div>';if ($r && $post->post_type==='hpads_device') { echo '<div class="misc-pub-section"><strong>Device status</strong><p>'.HPADS_Admin::status($r['id'],true).'</p></div>'; }return; }

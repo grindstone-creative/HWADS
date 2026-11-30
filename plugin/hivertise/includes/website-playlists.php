@@ -5,13 +5,14 @@ final class HPADS_Website_Playlists {
     const TYPE = 'hpads_web_rotation';
     const PAGE = 'hive-website-playlists';
     const DEFAULTS = ['mode'=>'carousel','desktop'=>3,'tablet'=>2,'mobile'=>1,'seconds'=>7,'mobile_seconds'=>7,
-        'gap'=>11,'padding'=>11,'transition'=>450,'autoplay'=>true,'loop'=>true,'arrows'=>true,'swipe'=>true];
+        'gap'=>11,'padding'=>11,'transition'=>450,'autoplay'=>true,'loop'=>true,'arrows'=>true,'dots'=>false,'swipe'=>true];
 
     static function init() {
         add_action('init',function () { register_post_type(self::TYPE,['public'=>false,'show_ui'=>false]); });
         add_action('admin_menu', [self::class,'menu'], 32);
         add_action('admin_post_hive_website_playlist', [self::class,'save']);
         add_action('template_redirect', [self::class,'route'], 0);
+        add_action('wp_ajax_hive_website_preview',[self::class,'preview_ajax']);
         add_shortcode('hive_website_playlist', [self::class,'shortcode']);
     }
 
@@ -34,7 +35,7 @@ final class HPADS_Website_Playlists {
     }
 
     static function page_url($args=[]) {
-        return add_query_arg($args+['page'=>self::PAGE],admin_url('admin.php'));
+        return HIVE_URLs::query($args+['page'=>self::PAGE],admin_url('admin.php'));
     }
 
     static function record($id) {
@@ -71,6 +72,13 @@ final class HPADS_Website_Playlists {
         }
         if (!self::manage($location)) { wp_die('Location unavailable.','',['response'=>403]); }
         $display=($record['display']??[])+self::DEFAULTS;
+        wp_enqueue_style('hive-website-editor',plugins_url('assets/website-editor.css',HPADS_FILE),[],HPADS_VERSION);
+        foreach (['website-rotation','website-editor'] as $asset) { wp_enqueue_script('hive-'.$asset,plugins_url('assets/'.$asset.'.js',HPADS_FILE),[],HPADS_VERSION,true); }
+        wp_localize_script('hive-website-editor','HIVEWebsiteEditor',['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('hive_website_editor_'.$location),'location'=>$location]);
+        $preview_url=HIVE_URLs::query(['hive_website_editor_preview'=>$location,'_wpnonce'=>wp_create_nonce('hive_website_editor_'.$location)],home_url('/'));
+        echo '<section class="hive-website-workspace"><h2>Website playlist preview</h2><div class="hive-website-sizes">';
+        foreach (['Desktop'=>1100,'Tablet'=>820,'Mobile'=>390] as $label=>$width) { echo '<button type="button" class="button" data-preview-width="'.$width.'" aria-pressed="'.($width===1100?'true':'false').'">'.$label.'</button> '; }
+        echo '</div><div class="hive-website-preview-viewport"><iframe id="hive-website-editor-frame" title="Website playlist preview" src="'.esc_url($preview_url).'"></iframe></div><p id="hive-website-preview-status" role="status">Select source playlists to preview their published ads.</p><div id="hive-website-thumbnails" aria-label="Website playback order"></div></section>';
         echo '<p><a href="'.esc_url(self::page_url()).'">All Website Playlists</a></p>';
         if (!empty($_GET['saved'])) { echo '<div class="notice notice-success"><p>Website playlist saved.</p></div>'; }
         echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'" class="hpads-form">';
@@ -92,20 +100,33 @@ final class HPADS_Website_Playlists {
             'mobile_seconds'=>'Mobile seconds per slide','gap'=>'Gap (px)','padding'=>'Outer padding (px)','transition'=>'Transition (ms)'] as $key=>$label) {
             HPADS_Admin::field($label,$key,$display[$key],'number');
         }
-        foreach (['autoplay'=>'Autoplay','loop'=>'Loop','arrows'=>'Arrows','swipe'=>'Drag/swipe'] as $key=>$label) {
+        foreach (['autoplay'=>'Autoplay','loop'=>'Loop','arrows'=>'Arrows','dots'=>'Dots','swipe'=>'Drag/swipe'] as $key=>$label) {
             HPADS_Admin::check($label,$key,$display[$key]);
         }
         submit_button('Save Website Playlist');echo '</form>';
         if ($record) {
             echo '<h2>Preview and embed code</h2>';
-            $preview=self::frame($id,[],true);
-            foreach (['Desktop'=>1100,'Tablet'=>820,'Mobile'=>390] as $name=>$width) {
-                echo '<details'.($name==='Mobile'?' open':'').'><summary>'.esc_html($name).'</summary><div style="overflow-x:auto"><div style="width:'.$width.'px">'.$preview.'</div></div></details>';
-            }
             echo '<p><label>Venue website embed code<textarea readonly rows="5" class="large-text code" onclick="this.select()">'.esc_textarea(self::frame($id,['source'=>'client'])).'</textarea></label></p>';
             echo '<p><label>Shortcode for this site<input class="large-text code" readonly onclick="this.select()" value="'.esc_attr('[hive_website_playlist id="'.$id.'"]').'"></label></p>';
         }
         echo '</div>';
+    }
+
+    static function preview_ajax() {
+        $location=absint($_POST['location']??0);
+        check_ajax_referer('hive_website_editor_'.$location,'nonce');
+        if (!self::manage($location)) { wp_send_json_error(['message'=>'Location unavailable.'],403); }
+        $sources=HPADS_Core::ids($_POST['sources']??[]);
+        $available=array_column(self::sources($location),'id');
+        if (count($sources)>10 || array_diff($sources,$available)) { wp_send_json_error(['message'=>'Choose playlists at this location.'],403); }
+        $display=self::DEFAULTS;
+        $display['mode']=($_POST['mode']??'')==='single'?'single':'carousel';
+        foreach (['desktop'=>[1,6],'tablet'=>[1,6],'mobile'=>[1,3],'seconds'=>[2,120],'mobile_seconds'=>[2,120],
+            'gap'=>[0,48],'padding'=>[0,48],'transition'=>[0,1500]] as $key=>[$min,$max]) {
+            $value=$_POST[$key]??self::DEFAULTS[$key];$display[$key]=max($min,min($max,is_scalar($value)?(int)$value:self::DEFAULTS[$key]));
+        }
+        foreach (['loop','autoplay','arrows','dots','swipe'] as $key) { $display[$key]=!empty($_POST[$key]); }
+        wp_send_json_success(self::payload(['location'=>$location,'sources'=>$sources,'display'=>$display],[],true));
     }
 
     static function revision($record) { return hash('sha256',wp_json_encode($record)); }
@@ -128,7 +149,7 @@ final class HPADS_Website_Playlists {
             $value=$_POST[$key]??self::DEFAULTS[$key];
             $display[$key]=max($min,min($max,is_scalar($value)?(int)$value:self::DEFAULTS[$key]));
         }
-        foreach (['loop','autoplay','arrows','swipe'] as $key) { $display[$key]=!empty($_POST[$key]); }
+        foreach (['loop','autoplay','arrows','dots','swipe'] as $key) { $display[$key]=!empty($_POST[$key]); }
         $data=['location'=>$location,'sources'=>$sources,'display'=>$display];
         $post=['post_type'=>self::TYPE,'post_status'=>'publish','post_title'=>$title,'meta_input'=>['_hive_website_playlist'=>$data]];
         if ($old) { $post['ID']=$id; }
@@ -154,8 +175,8 @@ final class HPADS_Website_Playlists {
     static function frame($id,$context=[],$preview=false) {
         $query=['hive_website_playlist'=>$id]+HPADS_Web_Metrics::embed_query('website',$id,$context['source']??'',$context['partner']??'');
         if ($preview) { $query['hive_preview']=wp_create_nonce('hive_website_preview_'.$id); }
-        $bridge=add_query_arg('ver',HPADS_VERSION,plugins_url('assets/website-frame.js',HPADS_FILE));
-        return '<iframe data-hive-website-playlist src="'.esc_url(add_query_arg($query,home_url('/'))).'" title="Website ad playlist" loading="lazy" allow="autoplay" style="display:block;width:100%;height:auto;aspect-ratio:16/9;border:0"></iframe><script defer src="'.esc_url($bridge).'"></script>';
+        $bridge=HIVE_URLs::query('ver',HPADS_VERSION,plugins_url('assets/website-frame.js',HPADS_FILE));
+        return '<iframe data-hive-website-playlist src="'.esc_url(HIVE_URLs::query($query,home_url('/'))).'" title="Website ad playlist" loading="lazy" allow="autoplay" style="display:block;width:100%;height:auto;aspect-ratio:16/9;border:0"></iframe><script defer src="'.esc_url($bridge).'"></script>';
     }
 
     static function payload($record,$context,$preview=false) {
@@ -171,13 +192,20 @@ final class HPADS_Website_Playlists {
                 $m=HPADS_Core::version($p['data']['published_version']);
                 if (!$m || (int)$m['playlist_id']!==(int)$id || (int)$m['location_id']!==(int)$record['location']) { continue; }
                 $items=HPADS_Embeds::public_items($m['items'],$m['version_id'],$id,$context+['source'=>'unknown']);
-                $groups[]=['items'=>$items,'metrics'=>$preview?null:HPADS_Web_Metrics::config('playlist',$id,$m['version_id'],$context)];
+                if ($preview) { foreach ($items as &$item) { $item['href']='#'; if (!empty($item['qr_enabled'])) { $raw=null;foreach($m['items'] as $candidate){if((int)($candidate['placement_id']??0)===$item['id']){$raw=$candidate;break;}}$item['qr_url']=$raw?(!empty($raw['qr_fixed'])?HPADS_Visit_Metrics::qr_url($raw,$m['version_id'],$id,['source'=>'screensaver']):(HPADS_Visit_Metrics::external_destination($raw)?:HPADS_Visit_Metrics::landing_url($item['id'],$m['version_id'],['source'=>'screensaver','origin'=>'qr']))):''; } } unset($item); }
+                $groups[]=['id'=>(int)$id,'name'=>$p['title'],'items'=>$items,'metrics'=>$preview?null:HPADS_Web_Metrics::config('playlist',$id,$m['version_id'],$context)];
             }
         }
         return ['groups'=>$groups,'display'=>$record['display']+self::DEFAULTS,'preview'=>$preview];
     }
 
     static function route() {
+        if (isset($_GET['hive_website_editor_preview'])) {
+            $location=absint($_GET['hive_website_editor_preview']);
+            if (!self::manage($location) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_GET['_wpnonce']??'')),'hive_website_editor_'.$location)) { status_header(404);exit; }
+            nocache_headers();header("Content-Security-Policy: frame-ancestors 'self'");
+            self::document(['groups'=>[],'display'=>self::DEFAULTS,'preview'=>true]);
+        }
         if (!isset($_GET['hive_website_playlist'])) { return; }
         $id=absint($_GET['hive_website_playlist']);
         $record=self::record($id);
@@ -200,15 +228,20 @@ final class HPADS_Website_Playlists {
             if (($_SERVER['HTTP_IF_NONE_MATCH']??'')===$tag) { status_header(304);exit; }
             header('Content-Type: application/json; charset=UTF-8');echo $json;exit;
         }
+        self::document($payload);
+    }
+
+    static function document($payload) {
+        $json=wp_json_encode($payload,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);
         header('Content-Type: text/html; charset=UTF-8');
         echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Website ad playlist</title>';
         foreach (['overlays.css','website-playlist.css'] as $asset) {
-            echo '<link rel="stylesheet" href="'.esc_url(add_query_arg('ver',HPADS_VERSION,plugins_url('assets/'.$asset,HPADS_FILE))).'">';
+            echo '<link rel="stylesheet" href="'.esc_url(HIVE_URLs::query('ver',HPADS_VERSION,plugins_url('assets/'.$asset,HPADS_FILE))).'">';
         }
-        echo '</head><body><main id="hive-carousel" aria-label="Website ads"><div id="hive-cards"></div><button type="button" id="hive-prev" aria-label="Previous ad" hidden>‹</button><button type="button" id="hive-next" aria-label="Next ad" hidden>›</button><button type="button" id="hive-pause" aria-label="Pause ad rotation" hidden>Ⅱ</button></main>';
+        echo '</head><body><main id="hive-carousel" aria-label="Website ads"><div id="hive-cards"></div><button type="button" id="hive-prev" aria-label="Previous ad" hidden>‹</button><button type="button" id="hive-next" aria-label="Next ad" hidden>›</button><nav id="hive-dots" aria-label="Choose ad" hidden></nav></main>';
         echo '<script type="application/json" id="hive-carousel-data">'.$json.'</script>';
-        foreach (['vendor/qrcodegen.js','overlays.js','website-playlist.js'] as $asset) {
-            echo '<script defer src="'.esc_url(add_query_arg('ver',HPADS_VERSION,plugins_url('assets/'.$asset,HPADS_FILE))).'"></script>';
+        foreach (['vendor/qrcodegen.js','overlays.js','website-rotation.js','website-playlist.js'] as $asset) {
+            echo '<script defer src="'.esc_url(HIVE_URLs::query('ver',HPADS_VERSION,plugins_url('assets/'.$asset,HPADS_FILE))).'"></script>';
         }
         echo '</body></html>';exit;
     }

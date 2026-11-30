@@ -9,7 +9,7 @@ final class HPADS_Web_Metrics {
         add_action('init',[__CLASS__,'install'],31);
         add_action('template_redirect',[__CLASS__,'click_route'],-2);
         add_action('wp_ajax_hwads_embed_code',[__CLASS__,'code_ajax']);
-        add_action('rest_api_init',function(){register_rest_route('hpads/v1','/embed-events',['methods'=>'POST','callback'=>[__CLASS__,'receive'],'permission_callback'=>'__return_true']);});
+        add_action('rest_api_init',function(){register_rest_route('adpoc/v1','/embed-events',['methods'=>'POST','callback'=>[__CLASS__,'receive'],'permission_callback'=>'__return_true']);});
         add_action('hwads_analytics_cleanup',[__CLASS__,'cleanup']);
         add_action('hwads_web_cleanup_batch',[__CLASS__,'cleanup']);
     }
@@ -64,16 +64,16 @@ final class HPADS_Web_Metrics {
     }
     static function config($type,$id,$version,$context=[]) {
         $stamp=(int)(floor(time()/3600)*3600);$source=$context['source']??'';$partner=$context['partner']??'';
-        $out=['endpoint'=>rest_url('hpads/v1/embed-events'),'type'=>$type,'id'=>(int)$id,'stamp'=>$stamp,'version'=>$version,'token'=>self::token($type,$id,$stamp,$version,$source,$partner),'host'=>wp_parse_url(home_url('/'),PHP_URL_HOST)];
+        $out=['endpoint'=>rest_url('adpoc/v1/embed-events'),'type'=>$type,'id'=>(int)$id,'stamp'=>$stamp,'version'=>$version,'token'=>self::token($type,$id,$stamp,$version,$source,$partner),'host'=>wp_parse_url(home_url('/'),PHP_URL_HOST)];
         if($source!==''){$out['embed_source']=$source;$out['partner']=$partner;}return $out;
     }
     static function click_token($id,$version,$source,$partner){return hash_hmac('sha256','embed-click:'.$id.':'.$version.':'.$source.':'.$partner,wp_salt('auth'));}
     static function click_url($id,$version,$context=[]){
         $source=$context['source']??'unknown';$partner=$context['partner']??'';
-        return add_query_arg(['hwads_embed_click'=>1,'placement'=>(int)$id,'publication'=>(int)$version,'embed_source'=>$source,'partner'=>$partner,'click_grant'=>self::click_token($id,$version,$source,$partner)],home_url('/'));
+        return HIVE_URLs::query(['adpoc_embed_click'=>1,'placement'=>(int)$id,'publication'=>(int)$version,'embed_source'=>$source,'partner'=>$partner,'click_grant'=>self::click_token($id,$version,$source,$partner)],home_url('/'));
     }
     static function click_route(){
-        if(!isset($_GET['hwads_embed_click']))return;
+        if(!isset($_GET['adpoc_embed_click']))return;
         $id=absint($_GET['placement']??0);$version=absint($_GET['publication']??0);$source=$_GET['embed_source']??'';$partner=$_GET['partner']??'';$grant=$_GET['click_grant']??'';
         if(!is_string($source)||!self::valid_context($source,$partner)||!is_string($grant)||!hash_equals(self::click_token($id,$version,$source,$partner),$grant))wp_die('This embedded ad link is unavailable.','HIVE',['response'=>404]);
         $item=HPADS_Visit_Metrics::item($id,$version);

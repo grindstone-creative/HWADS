@@ -56,7 +56,7 @@ final class HPADS_Placements {
         if (is_wp_error($id)) { wp_send_json_error(['message'=>$id->get_error_message()],400); }
         wp_send_json_success(['id'=>(int)$id,'title'=>HPADS_Core::get($id)['title'],'edit'=>HPADS_Admin::url('templates',$id)]);
     }
-    static function public_url($id) { return class_exists('HPADS_Native_Landing')?HPADS_Native_Landing::url($id):add_query_arg('hpads_ad',(int)$id,home_url('/')); }
+    static function public_url($id) { return class_exists('HPADS_Native_Landing')?HPADS_Native_Landing::url($id):add_query_arg('adpoc_ad',(int)$id,home_url('/')); }
     /** Editor QR codes target the published snapshot, never an untracked landing URL. */
     static function qr_url($id) {
         $item=self::published_item($id);
@@ -94,16 +94,16 @@ final class HPADS_Placements {
     static function public_page() {
         if(class_exists('HPADS_Native_Landing')&&HPADS_Native_Landing::builder_request())return;
         $native=class_exists('HPADS_Native_Landing')&&HPADS_Native_Landing::$native_request;
-        if (!isset($_GET['hpads_ad'])&&!$native) { return; }
-        $id=isset($_GET['hpads_ad'])?absint($_GET['hpads_ad']):HPADS_Native_Landing::$requested;$signed=isset($_GET['hwads_publication'])||isset($_GET['hwads_landing']);
-        if($signed){$item=HPADS_Visit_Metrics::resolve('landing',$id,absint($_GET['hwads_publication']??0),$_GET['hwads_landing']??'',HPADS_Visit_Metrics::query_context($_GET));}
+        if (!isset($_GET['adpoc_ad'])&&!$native) { return; }
+        $id=isset($_GET['adpoc_ad'])?absint($_GET['adpoc_ad']):HPADS_Native_Landing::$requested;$signed=isset($_GET['adpoc_publication'])||isset($_GET['adpoc_landing']);
+        if($signed){$item=HPADS_Visit_Metrics::resolve('landing',$id,absint($_GET['adpoc_publication']??0),$_GET['adpoc_landing']??'',HPADS_Visit_Metrics::query_context($_GET));}
         else{$item=self::published_item($id);}
 
         if (!$item) { status_header(404);nocache_headers();wp_die('This ad is not published.','HIVE',['response'=>404]); }
         if($native&&HPADS_Native_Landing::$old_slug&&!$signed){wp_safe_redirect(self::public_url($id),301);exit;}
         if($native)HPADS_Native_Landing::public_context($item);
         nocache_headers();
-        if(($_GET['hwads_source']??'')==='qr'&&!$signed){
+        if(($_GET['adpoc_source']??'')==='qr'&&!$signed){
             HPADS_Visit_Metrics::record('qr_legacy',['placement_id'=>$id]);
             $external=HPADS_Visit_Metrics::external_destination($item);
             if($external){header('X-Robots-Tag: noindex, nofollow');wp_redirect($external,302,'HIVE');exit;}
@@ -129,11 +129,11 @@ final class HPADS_Placements {
         if (!empty($d['external_url'])) { echo '<p><a rel="noopener noreferrer" href="'.esc_url($d['external_url']).'">Visit website</a></p>'; }
         wp_footer();echo '</body></html>';exit;
     }
-    static function preview_url($id) { $pid=HPADS_Storage::post_id($id);if($pid&&get_post_type($pid)==='hpads_placement')return get_preview_post_link($pid);return add_query_arg('hwads_landing_preview',(int)$id,home_url('/')); }
+    static function preview_url($id) { $pid=HPADS_Storage::post_id($id);if($pid&&get_post_type($pid)==='hpads_placement')return get_preview_post_link($pid);return HIVE_URLs::query('adpoc_landing_preview',(int)$id,home_url('/')); }
     static function front_preview() {
         if(class_exists('HPADS_Native_Landing'))HPADS_Native_Landing::preview();
-        if (!isset($_GET['hwads_landing_preview'])) { return; }
-        self::preview_record(absint($_GET['hwads_landing_preview']));
+        if (!isset($_GET['adpoc_landing_preview'])) { return; }
+        self::preview_record(absint($_GET['adpoc_landing_preview']));
     }
     static function preview() { self::preview_record(absint($_GET['id'] ?? 0)); }
     static function preview_record($id,$autosave=null) {

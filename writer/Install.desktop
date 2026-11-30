@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install USB Writer
+Comment=Install or update the USB Writer application
+Icon=drive-removable-media-usb
+Terminal=false
+Exec=/usr/bin/python3 -c "import pathlib,subprocess,sys,urllib.parse; p=pathlib.Path(urllib.parse.unquote(urllib.parse.urlsplit(sys.argv[1]).path)); sys.exit(subprocess.call(['/bin/sh',str(p.parent/'install.sh')]))" %k
+Categories=Utility;

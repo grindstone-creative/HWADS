@@ -188,7 +188,7 @@ final class HPADS_Engagement {
         }
         uasort($result['rows'],function($a,$b){return strcasecmp($a['title'],$b['title']);});ksort($result['partners']);return $result;
     }
-    static function url($f,$extra=[]) { return add_query_arg(array_merge(['page'=>self::report_page()],$f,$extra),admin_url('admin.php')); }
+    static function url($f,$extra=[]) { return HIVE_URLs::query(array_merge(['page'=>self::report_page()],$f,$extra),admin_url('admin.php')); }
     static function record_data($kind,$id,$from,$to) {
         $catalog=self::catalog();$f=self::filters(['record'=>$kind.':'.$id,'from'=>$from,'to'=>$to],$catalog);return is_wp_error($f)?$f:self::data($f,$catalog);
     }

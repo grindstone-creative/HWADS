@@ -40,11 +40,11 @@ final class HPADS_Community_Sections {
     }
 
     static function manager_url($playlist=0,$args=[]) {
-        return add_query_arg($args+['page'=>self::MENU,'playlist'=>(int)$playlist],admin_url('admin.php'));
+        return HIVE_URLs::query($args+['page'=>self::MENU,'playlist'=>(int)$playlist],admin_url('admin.php'));
     }
 
     static function submission_url($playlist,$args=[]) {
-        return add_query_arg($args+['hive_community'=>(int)$playlist],home_url('/'));
+        return HIVE_URLs::query($args+['hive_community'=>(int)$playlist],home_url('/'));
     }
 
     static function menu() {
@@ -183,7 +183,7 @@ final class HPADS_Community_Sections {
             $user=get_userdata($item['author']);
             echo '<details><summary>'.esc_html($item['title'].' · '.self::state($item).' · '.($sections[$item['section']]['name']??'Section')).'</summary>';
             echo '<p>'.esc_html(($user?$user->display_name:'Contributor').' · '.HPADS_Core::display_datetime(self::stamp($item['start'])).' to '.HPADS_Core::display_datetime(self::stamp($item['end']))).'</p>';
-            echo '<img loading="lazy" style="display:block;max-width:min(100%,420px);height:auto" alt="'.esc_attr($item['title']).'" src="'.esc_url(add_query_arg('hive_flyer_image',$item['id'],home_url('/'))).'">';
+            echo '<img loading="lazy" style="display:block;max-width:min(100%,420px);height:auto" alt="'.esc_attr($item['title']).'" src="'.esc_url(HIVE_URLs::query('hive_flyer_image',$item['id'],home_url('/'))).'">';
             if (($item['status']??'')==='pending') {
                 self::form($id,'review',$item['id']);
                 echo '<p><label>Notes to contributor<br><textarea name="note" rows="2" maxlength="500" class="large-text"></textarea></label></p><p><button name="decision" value="approved" class="button button-primary">Approve flyer</button> <button name="decision" value="changes" class="button">Request changes</button></p></form>';

@@ -7,7 +7,7 @@ final class HPADS_Device_Duplicate {
         return $record && $record['kind']==='device' && !HPADS_USB_Writer::is_writer($record) && !HPADS_View_As::state() && HPADS_Core::can($record,true) && (HPADS_Workflow::global_admin() || current_user_can('hpads_admin') || current_user_can('hpads_account_manager')) && HPADS_Core::can(HPADS_Core::get($record['parent_id'],'location'),true);
     }
     static function url($record) {
-        return wp_nonce_url(add_query_arg(['action'=>'hwads_duplicate_device','id'=>$record['id']],admin_url('admin-post.php')),'hwads_duplicate_device_'.$record['id']);
+        return wp_nonce_url(HIVE_URLs::query(['action'=>'hwads_duplicate_device','id'=>$record['id']],admin_url('admin-post.php')),'hwads_duplicate_device_'.$record['id']);
     }
     static function copy($id) {
         $record=HPADS_Core::get($id,'device');

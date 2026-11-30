@@ -78,14 +78,14 @@ final class HPADS_Post_Types {
         global $pagenow;
         if (!HPADS_Storage::active()) { return; }
         $page=sanitize_key($_GET['page'] ?? '');
-        if (($pagenow==='edit.php' && in_array($_GET['post_type'] ?? '',['hpads_template','hpads_placement'],true) && !isset($_GET['hwads_ads'])) || ($pagenow==='admin.php' && !isset($_GET['edit']) && in_array($page,['hpads-creative','hpads-templates'],true))) {
+        if (($pagenow==='edit.php' && in_array($_GET['post_type'] ?? '',['hpads_template','hpads_placement'],true) && !isset($_GET['adpoc_ads'])) || ($pagenow==='admin.php' && !isset($_GET['edit']) && in_array($page,['hpads-creative','hpads-templates'],true))) {
             $tab=($_GET['post_type'] ?? '')==='hpads_template' || $page==='hpads-templates'?'templates':'all';
-            $args=array_intersect_key($_GET,array_flip(['s','orderby','order','paged','approval_filter','work_status','post_status','m','hwads_location','hwads_venue']));
-            wp_safe_redirect(add_query_arg($args,HPADS_Ad_Library::url($tab)));exit;
+            $args=array_intersect_key($_GET,array_flip(['s','orderby','order','paged','approval_filter','work_status','post_status','m','adpoc_location','adpoc_venue']));
+            wp_safe_redirect(HIVE_URLs::query($args,HPADS_Ad_Library::url($tab)));exit;
         }
         if ($pagenow==='admin.php' && isset($_GET['edit']) && in_array($page,['hpads-creative','hpads-templates','hpads-playlist'],true)) { $type=$page==='hpads-templates'?'hpads_template':($page==='hpads-playlist'?'hpads_playlist':'hpads_placement');wp_safe_redirect(HPADS_Native_Editor::url($type,absint($_GET['edit'])));exit; }
         if ($pagenow==='admin.php' && ($page==='hpads-playlist' && (isset($_GET['revision']) || isset($_GET['copy_playlist'])))) { return; }
-        if ($pagenow==='admin.php' && !isset($_GET['edit'])) { foreach (self::KINDS as $type=>$kind) { $slug=$type==='hpads_template'?'templates':$kind; if ($page==='hpads-'.$slug) { wp_safe_redirect(add_query_arg('post_type',$type,admin_url('edit.php')));exit; } } }
+        if ($pagenow==='admin.php' && !isset($_GET['edit'])) { foreach (self::KINDS as $type=>$kind) { $slug=$type==='hpads_template'?'templates':$kind; if ($page==='hpads-'.$slug) { wp_safe_redirect(HIVE_URLs::query('post_type',$type,admin_url('edit.php')));exit; } } }
         if ($pagenow==='post-new.php' && isset(self::KINDS[$_GET['post_type'] ?? ''])) {
             $type=sanitize_key($_GET['post_type']);if (HPADS_Native_Editor::supports($type)) { return; }$kind=$type==='hpads_template'?'templates':self::KINDS[$type];wp_safe_redirect(HPADS_Admin::url($kind,0));exit;
         }
@@ -148,7 +148,7 @@ final class HPADS_Post_Types {
     static function upload_panel($type,$which='top') {
         if ($which!=='top') { return; }
         if ($type==='hpads_playlist') { echo '<a class="button" href="'.esc_url(HPADS_Ad_Library::url()).'">Ads</a> '; }
-        if ($type==='hpads_placement' && HPADS_Ad_Library::active()) { echo '<input type="hidden" name="hwads_ads" value="'.esc_attr(HPADS_Ad_Library::tab()).'">'; }
+        if ($type==='hpads_placement' && HPADS_Ad_Library::active()) { echo '<input type="hidden" name="adpoc_ads" value="'.esc_attr(HPADS_Ad_Library::tab()).'">'; }
         if ($type==='hpads_placement' && HPADS_Ad_Library::active()) { echo '<label>Work <select name="work_status"><option value="">All work</option>';foreach(['draft'=>'Unpublished changes','pending'=>'Awaiting venue review','rejected'=>'Changes requested','approved'=>'Published revision'] as $key=>$label)echo '<option value="'.esc_attr($key).'" '.selected(sanitize_key($_GET['work_status']??''),$key,false).'>'.esc_html($label).'</option>';echo '</select></label> '; }
         if ($type==='hpads_placement') { echo '<label>Approval <select name="approval_filter"><option value="">All approval statuses</option>';foreach (['pending'=>'Pending approval','approved'=>'Approved','rejected'=>'Changes requested','draft'=>'Not submitted / resubmit','setup'=>'Venue setup needed'] as $key=>$label) { echo '<option value="'.esc_attr($key).'" '.selected(sanitize_key($_GET['approval_filter'] ?? ''),$key,false).'>'.esc_html($label).'</option>'; }echo '</select></label> ';if (!HPADS_Ad_Library::active()) echo '<label><input type="checkbox" name="show_past" value="1" '.checked(!empty($_GET['show_past']),true,false).'> Include past/inactive placements</label>'; }
     }

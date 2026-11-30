@@ -1,6 +1,9 @@
 <?php
 /** Actual aggregation SQL against a disposable SQLite fixture, with WP scope adapters. */
-define('ABSPATH',1);define('ARRAY_A','ARRAY_A');define('HPADS_VERSION','test');define('HPADS_FILE',__FILE__);define('DAY_IN_SECONDS',86400);
+define('ABSPATH',1);
+require __DIR__.'/../plugin/hivertise/includes/urls.php';
+function wp_parse_url($url,$component=-1){return parse_url((string)$url,$component);}
+define('ARRAY_A','ARRAY_A');define('HPADS_VERSION','test');define('HPADS_FILE',__FILE__);define('DAY_IN_SECONDS',86400);
 $options=['hwads_analytics_schema'=>'3','hpads_settings'=>[]];$records=[];$allowed=[];$checks=0;
 class WP_Error{function __construct(public $code,public $message,public $data=[]){}function get_error_message(){return $this->message;}}
 function is_wp_error($v){return $v instanceof WP_Error;}function get_option($k,$default=false){return $GLOBALS['options'][$k]??$default;}

@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '0.6.14'
+VERSION = '0.6.15'
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -362,7 +362,7 @@ class Sync:
         self.media = self.root / 'media'
         self.media.mkdir(parents=True, exist_ok=True)
         (self.root / 'config').mkdir(exist_ok=True)
-        self.api = config['site_url'] + '/wp-json/hpads/v1/devices/' + str(config['device_id'])
+        self.api = config['site_url'] + '/wp-json/adpoc/v1/devices/' + str(config['device_id'])
         self.state_path = self.root / 'config/sync-state.json'
         self.active_path = self.root / 'config/playlist.json'
         try:

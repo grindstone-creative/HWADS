@@ -42,7 +42,7 @@ final class HPADS_Ad_Trash {
     static function delete($value,$post,$force=false){if(self::$discarding)return $value;return in_array($post->post_type,['hpads_placement','hpads_template'],true)&&HPADS_Post_Types::record($post->ID)?false:$value;}
     static function actions($actions,$post){
         if($post->post_type!=='hpads_placement')return $actions;$ad=HPADS_Post_Types::record($post->ID);if(!$ad||HPADS_View_As::state()||!HPADS_Workflow::can_ad($ad,true))return $actions;
-        if($post->post_status==='trash')return ['untrash'=>'<a href="'.esc_url(wp_nonce_url(add_query_arg(['action'=>'untrash','post'=>$post->ID],admin_url('post.php')),'untrash-post_'.$post->ID)).'">Restore</a>'];
+        if($post->post_status==='trash')return ['untrash'=>'<a href="'.esc_url(wp_nonce_url(HIVE_URLs::query(['action'=>'untrash','post'=>$post->ID],admin_url('post.php')),'untrash-post_'.$post->ID)).'">Restore</a>'];
         if(self::eligible($post))$actions['trash']='<a class="submitdelete" href="'.esc_url(get_delete_post_link($post->ID,'',false)).'">Trash</a>';
         return $actions;
     }

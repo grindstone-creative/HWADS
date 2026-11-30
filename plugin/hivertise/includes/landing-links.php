@@ -10,7 +10,7 @@ final class HPADS_Landing_Links {
         $p=wp_parse_url($url);
         if(!$p||!in_array(strtolower($p['scheme']??''),['http','https'],true)||empty($p['host'])||isset($p['user'])||isset($p['pass']))return '';
         parse_str($p['query']??'',$query);
-        foreach(['hwads_visit','hwads_embed_click','hwads_landing_click'] as $key)if(isset($query[$key]))return '';
+        foreach(['adpoc_visit','adpoc_embed_click','adpoc_landing_click'] as $key)if(isset($query[$key]))return '';
         return esc_url_raw($url,['http','https']);
     }
     static function label($text,$fallback) {
@@ -46,7 +46,7 @@ final class HPADS_Landing_Links {
         if(!HPADS_Visit_Metrics::valid_context($context))return '';
         $id=(int)$item['placement_id'];$version=(int)$item['version_id'];
         $grant=hash_hmac('sha256','landing-content:'.$id.':'.$version.':'.$link.'|'.wp_json_encode($context),wp_salt('auth'));
-        return add_query_arg(['hwads_landing_click'=>$link,'placement'=>$id,'publication'=>$version,'link_grant'=>$grant]+HPADS_Visit_Metrics::context_query($context),home_url('/'));
+        return HIVE_URLs::query(['adpoc_landing_click'=>$link,'placement'=>$id,'publication'=>$version,'link_grant'=>$grant]+HPADS_Visit_Metrics::context_query($context),home_url('/'));
     }
     static function rewrite($html,$item) {
         if(empty($item['version_id']))return $html;
@@ -60,8 +60,8 @@ final class HPADS_Landing_Links {
         }return $p->get_updated_html();
     }
     static function route() {
-        if(!isset($_GET['hwads_landing_click']))return;
-        $link=$_GET['hwads_landing_click'];$id=absint($_GET['placement']??0);$version=absint($_GET['publication']??0);$context=HPADS_Visit_Metrics::query_context($_GET);$grant=$_GET['link_grant']??'';
+        if(!isset($_GET['adpoc_landing_click']))return;
+        $link=$_GET['adpoc_landing_click'];$id=absint($_GET['placement']??0);$version=absint($_GET['publication']??0);$context=HPADS_Visit_Metrics::query_context($_GET);$grant=$_GET['link_grant']??'';
         if(!is_string($link)||!preg_match('/^content_[a-f0-9]{32}$/D',$link)||!is_array($context)||!is_string($grant))wp_die('This published link is unavailable.','HIVE',['response'=>404]);
         $expected=hash_hmac('sha256','landing-content:'.$id.':'.$version.':'.$link.'|'.wp_json_encode($context),wp_salt('auth'));
         if(!hash_equals($expected,$grant))wp_die('This published link is unavailable.','HIVE',['response'=>404]);

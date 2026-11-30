@@ -240,7 +240,7 @@ class USBWriterConnection:
         if writer < 1 or not re.fullmatch(r'[A-Za-z0-9_-]{43}', key):
             raise ValueError('Enter the Devices record ID and key for this USB Writer.')
         self.root = site.rstrip('/') + '/'
-        self.route = f'/hpads/v1/usb-writers/{writer}'
+        self.route = f'/adpoc/v1/usb-writers/{writer}'
         self.key = key
         self.opener = build_opener(NoRedirect())
 

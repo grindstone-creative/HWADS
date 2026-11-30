@@ -9,6 +9,7 @@ html, body {margin:0; overflow:hidden; background:transparent}
 #hive-carousel button[hidden] {display:none}
 #hive-prev, #hive-next {top:50%; transform:translateY(-50%); font-size:28px}
 #hive-prev {left:6px}
-#hive-next, #hive-pause {right:6px}
-#hive-pause {bottom:6px; font-size:16px}
+#hive-next {right:6px}
 #hive-carousel :focus-visible {outline:3px solid #fff; outline-offset:-4px}
+
+#hive-dots{display:flex;position:relative;justify-content:center;flex-wrap:wrap;gap:8px;padding:4px 12px 12px}#hive-dots[hidden]{display:none}#hive-carousel #hive-dots button{position:static;min-width:24px;min-height:24px;width:24px;height:24px;border-radius:50%;background:#737373;border:5px solid transparent;background-clip:padding-box;padding:0}#hive-carousel #hive-dots button[aria-current=true]{background-color:#2271b1}#hive-dots button:focus-visible{outline:2px solid #2271b1;outline-offset:1px}

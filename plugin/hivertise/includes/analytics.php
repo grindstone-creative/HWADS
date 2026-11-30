@@ -11,7 +11,7 @@ final class HPADS_Analytics {
         add_action('hwads_analytics_cleanup_batch',[__CLASS__,'cleanup']);
         add_action('init',[__CLASS__,'install'],30);
         add_action('rest_api_init',function() {
-            register_rest_route('hpads/v1','/devices/(?P<id>\d+)/events',['methods'=>'POST','callback'=>[__CLASS__,'ingest'],'permission_callback'=>['HPADS_API','auth']]);
+            register_rest_route('adpoc/v1','/devices/(?P<id>\d+)/events',['methods'=>'POST','callback'=>[__CLASS__,'ingest'],'permission_callback'=>['HPADS_API','auth']]);
         });
         add_action('admin_menu',function() { if (!HPADS_Admin::can_section('engagement')) { return; }add_submenu_page('hpads-dashboard','Engagement','Engagement','hpads_access','hwads-engagement',[__CLASS__,'page']); },20);
         add_action('admin_menu',function(){add_submenu_page(null,'Pending playback records','Pending playback records','hpads_access','hwads-pending-playback',[__CLASS__,'queue_page']);},20);
@@ -158,7 +158,7 @@ final class HPADS_Analytics {
         $command=($purge['status'] ?? '')==='pending' && time()-$purge['requested_at']<3600?array_intersect_key($purge,array_flip(['id','records'])):null;
         return new WP_REST_Response(['acknowledged'=>$ack,'rejected'=>$rejected,'queue_snapshot_request'=>$pending,'queue_purge'=>$command]);
     }
-    static function queue_url($device) { return add_query_arg(['page'=>'hwads-pending-playback','device_id'=>(int)$device],admin_url('admin.php')); }
+    static function queue_url($device) { return HIVE_URLs::query(['page'=>'hwads-pending-playback','device_id'=>(int)$device],admin_url('admin.php')); }
     static function request_queue() {
         $id=absint($_POST['device_id'] ?? 0);check_admin_referer('hwads_queue_snapshot_'.$id);
         $device=HPADS_Core::get($id,'device');
@@ -246,7 +246,7 @@ final class HPADS_Analytics {
             echo '<p><strong>This month</strong> · '.esc_html($from.' through '.$to.' · '.wp_timezone_string()).'</p><div class="hwads-inline-engagement" style="overflow-x:auto">';
             self::render_report($kind,$r['id'],$from,$to);echo '</div>';return;
         }
-        echo '<p>Screen starts, completed plays and cumulative play time across reporting devices.</p><a class="button" href="'.esc_url(add_query_arg(['page'=>'hwads-engagement','kind'=>$kind,'id'=>$r['id']],admin_url('admin.php'))).'">View screen engagement</a><p class="description">Website embed impressions, QR arrivals, landing-page loads and configured website-link clicks are reported separately.</p>';
+        echo '<p>Screen starts, completed plays and cumulative play time across reporting devices.</p><a class="button" href="'.esc_url(HIVE_URLs::query(['page'=>'hwads-engagement','kind'=>$kind,'id'=>$r['id']],admin_url('admin.php'))).'">View screen engagement</a><p class="description">Website embed impressions, QR arrivals, landing-page loads and configured website-link clicks are reported separately.</p>';
     }
     static function dates($from,$to) {
         $zone=wp_timezone();$a=DateTimeImmutable::createFromFormat('!Y-m-d',$from,$zone);$b=DateTimeImmutable::createFromFormat('!Y-m-d',$to,$zone);

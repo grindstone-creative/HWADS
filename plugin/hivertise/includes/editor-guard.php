@@ -16,11 +16,11 @@ final class HPADS_Editor_Guard {
     static function fail($pid,$error,$raw){
         $token=wp_generate_uuid4();$data=['message'=>$error->get_error_message(),'fields'=>self::fields($raw),'time'=>time()];
         set_transient(self::key($pid,$token),$data,15*MINUTE_IN_SECONDS);
-        wp_safe_redirect(add_query_arg(['post'=>(int)$pid,'action'=>'edit','hwads_editor_error'=>$token],admin_url('post.php')));exit;
+        wp_safe_redirect(HIVE_URLs::query(['post'=>(int)$pid,'action'=>'edit','adpoc_editor_error'=>$token],admin_url('post.php')));exit;
     }
     static function recovery(){
         if(self::$recovery!==null)return self::$recovery;
-        self::$recovery=[];$pid=absint($_GET['post']??0);$token=$_GET['hwads_editor_error']??'';
+        self::$recovery=[];$pid=absint($_GET['post']??0);$token=$_GET['adpoc_editor_error']??'';
         if(!is_string($token)||!preg_match('/^[a-f0-9-]{36}$/D',$token)||!$pid||!current_user_can('edit_post',$pid))return self::$recovery;
         $post=get_post($pid);if(!$post||!HPADS_Native_Editor::supports($post->post_type))return self::$recovery;
         $value=get_transient(self::key($pid,$token));if(is_array($value)){$value['fields']=self::fields(is_array($value['fields']??null)?$value['fields']:[]);self::$recovery=$value;}

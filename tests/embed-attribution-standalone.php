@@ -74,6 +74,7 @@ function wp_redirect($url,$s,...$a){$GLOBALS['target']=$url;$GLOBALS['safe']=fal
 function wp_die($m,$t,$a){$GLOBALS['status']=$a['response'];exit;}
 class Request{function __construct(public $data){}function get_body(){return json_encode($this->data);}function get_json_params(){return $this->data;}function get_param($key){return $this->data[$key]??null;}function get_header($key){return '';}}
 require __DIR__.'/fixtures/wp-html.php';
+require __DIR__.'/../plugin/hivertise/includes/urls.php';
 require __DIR__.'/../plugin/hivertise/includes/visit-metrics.php';
 require __DIR__.'/../plugin/hivertise/includes/web-metrics.php';
 require __DIR__.'/../plugin/hivertise/includes/embeds.php';
@@ -117,8 +118,8 @@ if($mode==='unit'){
  check(!is_wp_error(HPADS_Web_Metrics::receive(new Request($old))),'legacy impression grant remains compatible');
  $forged=$old;$forged['source']='client';check(is_wp_error(HPADS_Web_Metrics::receive(new Request($forged))),'legacy grant cannot claim client classification');
  $payload=HPADS_Embeds::payload('placement',9,['source'=>'third_party','partner'=>'comedy-blog']);
- check(str_contains($payload['items'][0]['href'],'hwads_embed_click=1')&&str_contains($payload['items'][0]['href'],'partner=comedy-blog'),'actual public payload uses source-aware ad click URL');
- check(str_contains($payload['items'][0]['qr_url'],'hwads_visit=qr'),'embed QR remains a separate QR route');
+ check(str_contains($payload['items'][0]['href'],'adpoc_embed_click=1')&&str_contains($payload['items'][0]['href'],'partner=comedy-blog'),'actual public payload uses source-aware ad click URL');
+ check(str_contains($payload['items'][0]['qr_url'],'adpoc_visit=qr'),'embed QR remains a separate QR route');
  check($payload['metrics']['embed_source']==='third_party','actual public payload carries signed impression source');
  $frame=HPADS_Embeds::frame('placement',9,'16/9',['embed_source'=>'client']);check(str_contains($frame,'embed_sig=')&&str_contains($frame,'embed_source=client'),'iframe code contains explicit signed source');
  $shortcode=HPADS_Embeds::shortcode('placement',['id'=>9,'source'=>'third_party','partner'=>'comedy-blog']);check(str_contains($shortcode,'partner=comedy-blog')&&str_contains($shortcode,'embed_sig='),'shortcode produces the same signed context');
@@ -156,22 +157,22 @@ if($mode==='unit'){
  check(str_contains($report,'<td>5</td>')&&str_contains($report,'<td>1</td><td>1</td><td>1</td><td>2</td>'),'QR total and source breakdown preserve unknown historical events');
  $editorQR=HPADS_Placements::qr_url(9);
  parse_str(parse_url($editorQR,PHP_URL_QUERY),$editorQuery);
- check(($editorQuery['hwads_visit']??'')==='qr'&&($editorQuery['publication']??0)==41&&($editorQuery['qr_source']??'')==='unknown','editor QR uses signed published tracking route');
+ check(($editorQuery['adpoc_visit']??'')==='qr'&&($editorQuery['publication']??0)==41&&($editorQuery['qr_source']??'')==='unknown','editor QR uses signed published tracking route');
  check(HPADS_Placements::qr_url(999)==='','unpublished editor placement has no live QR');
  $manifest['items'][0]['qr_enabled']=false;
  check(HPADS_Placements::qr_url(9)==='','published QR-disabled placement has no live editor QR');
  $manifest['items'][0]['qr_enabled']=true;
  $previewItems=HPADS_Embeds::public_items($manifest['items'],41);
- check(str_contains($previewItems[0]['href'],'hwads_embed_click=1'),'shared published preview uses tracked click for external destination');
+ check(str_contains($previewItems[0]['href'],'adpoc_embed_click=1'),'shared published preview uses tracked click for external destination');
  $manifest['items'][0]['landing']['external_url']='';
  $previewItems=HPADS_Embeds::public_items($manifest['items'],41);
- check(str_contains($previewItems[0]['href'],'hwads_embed_click=1'),'shared published preview uses tracked click for internal destination');
+ check(str_contains($previewItems[0]['href'],'adpoc_embed_click=1'),'shared published preview uses tracked click for internal destination');
  $context=['source'=>'third_party','partner'=>'comedy-blog','origin'=>'embed','journey'=>wp_generate_uuid4()];
  $landingUrl=HPADS_Visit_Metrics::landing_url(9,41,$context);parse_str(parse_url($landingUrl,PHP_URL_QUERY),$landingQuery);
- $resolved=HPADS_Visit_Metrics::resolve('landing',9,41,$landingQuery['hwads_landing'],HPADS_Visit_Metrics::query_context($landingQuery));
+ $resolved=HPADS_Visit_Metrics::resolve('landing',9,41,$landingQuery['adpoc_landing'],HPADS_Visit_Metrics::query_context($landingQuery));
  check($resolved['tracking_context']===$context,'signed landing preserves embed source partner and journey');
- $tampered=$context;$tampered['partner']='other';check(!HPADS_Visit_Metrics::resolve('landing',9,41,$landingQuery['hwads_landing'],$tampered),'landing partner substitution rejected');
- check(!HPADS_Visit_Metrics::resolve('landing',9,41,$landingQuery['hwads_landing']),'landing attribution cannot be stripped');
+ $tampered=$context;$tampered['partner']='other';check(!HPADS_Visit_Metrics::resolve('landing',9,41,$landingQuery['adpoc_landing'],$tampered),'landing partner substitution rejected');
+ check(!HPADS_Visit_Metrics::resolve('landing',9,41,$landingQuery['adpoc_landing']),'landing attribution cannot be stripped');
  $button=HPADS_Visit_Metrics::url('landing_link',9,41,$context);parse_str(parse_url($button,PHP_URL_QUERY),$buttonQuery);
  $buttonItem=HPADS_Visit_Metrics::resolve('landing_link',9,41,$buttonQuery['grant'],HPADS_Visit_Metrics::query_context($buttonQuery));check($buttonItem['tracking_context']===$context,'website button retains original attribution');
  $before=count($visitRows);$action=wp_generate_uuid4();
@@ -181,7 +182,7 @@ if($mode==='unit'){
  HPADS_Visit_Metrics::record('landing',$resolved,$action);check(count($visitRows)===$before+3,'same token cannot collapse distinct event kinds');
  $last=end($visitRows);check($last['source']==='third_party'&&$last['partner']==='comedy-blog'&&$last['journey_id']===$context['journey'],'stored landing row retains original context');
  $_SERVER['HTTP_SEC_PURPOSE']='prefetch';HPADS_Visit_Metrics::record('landing',$resolved);check(count($visitRows)===$before+3,'prefetch does not count a landing action');unset($_SERVER['HTTP_SEC_PURPOSE']);
- $_GET=['hwads_event_id'=>['malformed']];check(HPADS_Event_Ledger::uuid(HPADS_Event_Ledger::request_id()),'malformed action ID safely receives fresh UUID');$_GET=[];
+ $_GET=['adpoc_event_id'=>['malformed']];check(HPADS_Event_Ledger::uuid(HPADS_Event_Ledger::request_id()),'malformed action ID safely receives fresh UUID');$_GET=[];
  $content='<p><a href="https://example.test/tickets?a=1&amp;b=2">Buy <strong>tickets</strong></a> <a href="/menu">Menu</a> <a href="#top">Top</a> <a href="mailto:hi@example.test">Email</a> <a href="javascript:alert(1)">Bad</a></p>';
  $landingItem=$item;$landingItem['version_id']=41;$landingItem['playlist_id']=22;$landingItem['landing']['main_text']=$content;
  $snapshot=HPADS_Landing_Links::snapshot($landingItem);$landingItem['landing']['links']=$snapshot;
@@ -192,10 +193,10 @@ if($mode==='unit'){
  check(HPADS_Landing_Links::snapshot($landingItem)===$snapshot,'identical publications preserve stable link identities');
  $landingItem['tracking_context']=$context;
  $html=HPADS_Landing_Links::rewrite($content,$landingItem);
- check(substr_count($html,'hwads_landing_click')===2,'only eligible published editor anchors are rewritten');
+ check(substr_count($html,'adpoc_landing_click')===2,'only eligible published editor anchors are rewritten');
  check(str_contains($html,'href="#top"')&&str_contains($html,'mailto:hi@example.test'),'fragment and non-HTTP links remain unchanged');
  $changed=HPADS_Landing_Links::rewrite('<a href="https://unpublished.example/">New dynamic URL</a>',$landingItem);
- check(!str_contains($changed,'hwads_landing_click'),'unpublished destinations are never granted a redirect');
+ check(!str_contains($changed,'adpoc_landing_click'),'unpublished destinations are never granted a redirect');
  $catalog=$snapshot['items'];$landingItem['landing']['external_url']='https://changed-draft.example/';
  check(HPADS_Landing_Links::catalog($landingItem)===$catalog,'frozen destinations survive draft changes');
  $before=count($visitRows);$landingItem['link_id']=$linkId;$action=wp_generate_uuid4();
@@ -209,7 +210,7 @@ if($mode==='unit'){
  check(!HPADS_Visit_Metrics::resolve('qr',9,41,$q['grant'],$otherContext),'Box substitution invalidates QR signature');
  check(!HPADS_Visit_Metrics::resolve('qr',9,41,$q['grant'],['source'=>'box']),'Box identity cannot be stripped from signed QR');
  $boxItem['tracking_context']=HPADS_Event_Ledger::journey($boxItem);$page=HPADS_Visit_Metrics::landing_url(9,41,$boxItem['tracking_context']);parse_str(parse_url($page,PHP_URL_QUERY),$q);
- $arrived=HPADS_Visit_Metrics::resolve('landing',9,41,$q['hwads_landing'],HPADS_Visit_Metrics::query_context($q));check(HPADS_Box_Attribution::device($arrived['tracking_context'])===7,'Box identity survives signed internal landing');
+ $arrived=HPADS_Visit_Metrics::resolve('landing',9,41,$q['adpoc_landing'],HPADS_Visit_Metrics::query_context($q));check(HPADS_Box_Attribution::device($arrived['tracking_context'])===7,'Box identity survives signed internal landing');
  HPADS_Visit_Metrics::record('qr',$boxItem);$last=end($visitRows);check($last['device_id']===7,'event stores Box identity without a parallel counter');
  check(HPADS_Visit_Metrics::url('qr',9,41,['source'=>'client','box_ref'=>$boxContext['box_ref']])==='','website embed cannot claim a Box identity');
  $GLOBALS['advertiser_view']=true;ob_start();HPADS_Embeds::box((object)['ID'=>9,'post_type'=>'hpads_placement']);$advertiserCodes=ob_get_clean();
@@ -227,7 +228,7 @@ if(str_starts_with($mode,'content-')){
  $context=['source'=>'third_party','partner'=>'partner-a','origin'=>'qr','journey'=>wp_generate_uuid4()];
  $published=HPADS_Visit_Metrics::item(9,41);parse_str(parse_url(HPADS_Landing_Links::url($published,$entry['id'],$context),PHP_URL_QUERY),$_GET);
  if($mode==='content-bad-grant')$_GET['link_grant']='bad';
- if($mode==='content-bad-id')$_GET['hwads_landing_click']='content_'.str_repeat('0',32);
+ if($mode==='content-bad-id')$_GET['adpoc_landing_click']='content_'.str_repeat('0',32);
  if($mode==='content-tamper-source')$_GET['visit_source']='client';
  if($mode==='content-external-injection')$_GET['redirect']='https://evil.example/';
  if($mode==='content-store-failure')$GLOBALS['visit_store_failure']=true;
@@ -236,7 +237,7 @@ if(str_starts_with($mode,'content-')){
  if($mode==='content-follow'){parse_str(parse_url($argv[2],PHP_URL_QUERY),$_GET);}
  HPADS_Landing_Links::route();
 }
-if(in_array($mode,['legacy-qr','legacy-qr-tamper'],true)){$_GET=['hpads_ad'=>9,'hwads_source'=>'qr'];if($mode==='legacy-qr-tamper')$_GET['qr_source']='box';HPADS_Placements::public_page();}
+if(in_array($mode,['legacy-qr','legacy-qr-tamper'],true)){$_GET=['adpoc_ad'=>9,'adpoc_source'=>'qr'];if($mode==='legacy-qr-tamper')$_GET['qr_source']='box';HPADS_Placements::public_page();}
 if(in_array($mode,['editor-qr-external','editor-qr-internal'],true)){if($mode==='editor-qr-internal')$manifest['items'][0]['landing']['external_url']='';parse_str(parse_url(HPADS_Placements::qr_url(9),PHP_URL_QUERY),$_GET);HPADS_Visit_Metrics::route();}
 if(str_starts_with($mode,'qr-')){
  $source=match($mode){'qr-tv','qr-tamper','qr-strip','qr-head'=>'box','qr-client'=>'client','qr-partner','qr-partner-tamper'=>'third_party',default=>'unknown'};
@@ -255,11 +256,11 @@ if($mode==='click-expired')$manifest['items'][0]['end_utc']='2000-01-01T00:00:00
 if($mode==='click-limited')$limited=true;
 if($mode==='click-internal')$manifest['items'][0]['landing']['external_url']='';
 if($mode==='qr-scan'){
- $_GET=['hwads_visit'=>'qr','placement'=>9,'publication'=>41,'grant'=>HPADS_Visit_Metrics::token('qr',9,41)];HPADS_Visit_Metrics::route();
+ $_GET=['adpoc_visit'=>'qr','placement'=>9,'publication'=>41,'grant'=>HPADS_Visit_Metrics::token('qr',9,41)];HPADS_Visit_Metrics::route();
 }elseif($mode==='landing-button'){
- $_GET=['hwads_visit'=>'landing_link','placement'=>9,'publication'=>41,'grant'=>HPADS_Visit_Metrics::token('landing_link',9,41)];HPADS_Visit_Metrics::route();
+ $_GET=['adpoc_visit'=>'landing_link','placement'=>9,'publication'=>41,'grant'=>HPADS_Visit_Metrics::token('landing_link',9,41)];HPADS_Visit_Metrics::route();
 }elseif($mode==='landing-page'){
- $_GET=['hpads_ad'=>9,'hwads_publication'=>41,'hwads_landing'=>HPADS_Visit_Metrics::token('landing',9,41)];HPADS_Placements::public_page();
+ $_GET=['adpoc_ad'=>9,'adpoc_publication'=>41,'adpoc_landing'=>HPADS_Visit_Metrics::token('landing',9,41)];HPADS_Placements::public_page();
 }else{
- $_GET=['hwads_embed_click'=>1,'placement'=>9,'publication'=>41,'embed_source'=>$source,'partner'=>$partner,'click_grant'=>$mode==='click-bad'?'bad':HPADS_Web_Metrics::click_token(9,41,$source,$partner)];HPADS_Web_Metrics::click_route();
+ $_GET=['adpoc_embed_click'=>1,'placement'=>9,'publication'=>41,'embed_source'=>$source,'partner'=>$partner,'click_grant'=>$mode==='click-bad'?'bad':HPADS_Web_Metrics::click_token(9,41,$source,$partner)];HPADS_Web_Metrics::click_route();
 }

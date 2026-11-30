@@ -10,7 +10,7 @@ final class HPADS_Venue_Editor_Dashboard {
         add_action('admin_enqueue_scripts',function(){if(self::$html){wp_enqueue_script('hwads-venue-editor',plugins_url('assets/venue-editor.js',HPADS_FILE),wp_script_is('hwads-native','registered')?['hpads','hwads-native']:['hpads'],HPADS_VERSION,true);}});
     }
     static function url($venue,$tab='playlists',$location=0) {
-        $url=add_query_arg(['hwads_tab'=>$tab,'hwads_location'=>(int)$location],HPADS_Admin::url('company',$venue));
+        $url=HIVE_URLs::query(['adpoc_tab'=>$tab,'adpoc_location'=>(int)$location],HPADS_Admin::url('company',$venue));
         return $tab==='settings'?$url.'#hwads-details':$url;
     }
     static function prepare() {
@@ -18,19 +18,19 @@ final class HPADS_Venue_Editor_Dashboard {
         $post=get_post(absint($_GET['post'] ?? 0));
         if (!$post || $post->post_type!=='hpads_venue' || !current_user_can('edit_post',$post->ID)) { return; }
         $v=HPADS_Post_Types::record($post->ID);if (!$v || !HPADS_Core::can($v,true)) { return; }
-        $tab=sanitize_key($_GET['hwads_tab'] ?? 'playlists');
+        $tab=sanitize_key($_GET['adpoc_tab'] ?? 'playlists');
         $types=['playlists'=>'hpads_playlist','templates'=>'hpads_placement','devices'=>'hpads_device','locations'=>'hpads_location'];
         if ($tab==='settings') { $tab='playlists'; }
         if ($tab!=='pricing' && !isset($types[$tab])) { $tab='playlists'; }
-        $lid=absint($_GET['hwads_location'] ?? 0);$l=$lid?HPADS_Core::get($lid,'location'):null;
+        $lid=absint($_GET['adpoc_location'] ?? 0);$l=$lid?HPADS_Core::get($lid,'location'):null;
         if ($lid && (!$l || !HPADS_Core::can($l) || (int)$l['parent_id']!==(int)$v['id'])) { wp_die('Location does not belong to an available venue.','HIVE',['response'=>403]); }
         self::$html=self::build($v,$tab,$l);
     }
     static function prepare_readonly() {
         global $pagenow;if ($pagenow!=='admin.php' || ($_GET['page'] ?? '')!=='hpads-company' || empty($_GET['edit']) || ($_SERVER['REQUEST_METHOD'] ?? 'GET')!=='GET') { return; }
         $v=HPADS_Core::get(absint($_GET['edit']),'company');if (!$v || !HPADS_Core::can($v) || HPADS_Core::can($v,true)) { return; }
-        $tab=sanitize_key($_GET['hwads_tab'] ?? 'playlists');if ($tab==='settings') { $tab='playlists'; }
-        $lid=absint($_GET['hwads_location'] ?? 0);$l=$lid?HPADS_Core::get($lid,'location'):null;
+        $tab=sanitize_key($_GET['adpoc_tab'] ?? 'playlists');if ($tab==='settings') { $tab='playlists'; }
+        $lid=absint($_GET['adpoc_location'] ?? 0);$l=$lid?HPADS_Core::get($lid,'location'):null;
         if ($lid && (!$l || !HPADS_Core::can($l) || (int)$l['parent_id']!==(int)$v['id'])) { wp_die('Location unavailable.','HIVE',['response'=>403]); }
         self::$html=self::build($v,$tab,$l);
     }
@@ -52,23 +52,23 @@ final class HPADS_Venue_Editor_Dashboard {
         $columns='manage_'.$types[$tab].'_posts_columns';$no_checks=function($values){unset($values['cb']);return $values;};add_filter($columns,$no_checks,100);
         try {
             $_GET=array_intersect_key($get,array_flip(['s','m','paged','orderby','order','post_status','author','copy_template']));
-            $_GET+=['hwads_tab'=>$tab,'post_type'=>$types[$tab],'hwads_venue'=>(int)$v['id'],'hwads_location'=>(int)($l['id'] ?? 0)];
-            if ($tab==='templates') { $ad_tab=sanitize_key($get['hwads_ads'] ?? 'templates');$_GET['hwads_ads']=in_array($ad_tab,['all','templates','placements'],true)?$ad_tab:'templates'; }
+            $_GET+=['adpoc_tab'=>$tab,'post_type'=>$types[$tab],'adpoc_venue'=>(int)$v['id'],'adpoc_location'=>(int)($l['id'] ?? 0)];
+            if ($tab==='templates') { $ad_tab=sanitize_key($get['adpoc_ads'] ?? 'templates');$_GET['adpoc_ads']=in_array($ad_tab,['all','templates','placements'],true)?$ad_tab:'templates'; }
             $_REQUEST=$_GET;
             $GLOBALS['pagenow']='edit.php';$GLOBALS['typenow']=$types[$tab];$GLOBALS['post_type']=$types[$tab];
             $GLOBALS['wp']=new WP();$GLOBALS['wp_the_query']=new WP_Query();$GLOBALS['wp_query']=$GLOBALS['wp_the_query'];
             set_current_screen('edit-'.$types[$tab]);
-            parse_str(wp_parse_url(self::url($v['id'],$tab,$l['id'] ?? 0),PHP_URL_QUERY),$identity);$_SERVER['REQUEST_URI']=wp_parse_url(self::url($v['id'],$tab,$l['id'] ?? 0),PHP_URL_PATH).'?'.http_build_query(array_merge(array_intersect_key($_GET,array_flip(['s','m','paged','orderby','order','post_status','author','hwads_ads','copy_template'])),$identity));
+            parse_str(wp_parse_url(self::url($v['id'],$tab,$l['id'] ?? 0),PHP_URL_QUERY),$identity);$_SERVER['REQUEST_URI']=wp_parse_url(self::url($v['id'],$tab,$l['id'] ?? 0),PHP_URL_PATH).'?'.http_build_query(array_merge(array_intersect_key($_GET,array_flip(['s','m','paged','orderby','order','post_status','author','adpoc_ads','copy_template'])),$identity));
             $table=new WP_Posts_List_Table(['screen'=>get_current_screen()]);$table->prepare_items();
             ob_start();
             echo '<section id="hwads-venue-dashboard" class="wrap hwads-location-context" data-location="'.(int)($l['id'] ?? 0).'" data-venue="'.(int)$v['id'].'" aria-label="Venue dashboard"><h1>Venue Dashboard</h1><h2>'.esc_html($v['title']).'</h2>';
             echo '<form method="get" action="'.esc_url(strtok(self::url($v['id'],$tab,$l['id'] ?? 0),'?')).'" class="hwads-dashboard-filters">';
-            self::hidden($v,$tab);echo '<label>Location <select name="hwads_location"><option value="0">All locations</option>';
+            self::hidden($v,$tab);echo '<label>Location <select name="adpoc_location"><option value="0">All locations</option>';
             foreach (HPADS_Core::all('location') as $location) { if ((int)$location['parent_id']!==(int)$v['id']) { continue; }echo '<option value="'.(int)$location['id'].'" '.selected($l['id'] ?? 0,$location['id'],false).'>'.esc_html($location['title']).'</option>'; }
             echo '</select></label> ';submit_button('Apply','secondary','submit',false);echo '</form>';HPADS_Playback_Mix::compilation($l);echo '<nav class="nav-tab-wrapper">';
             echo self::tabs($v,$tab,$l);
             echo '</nav><h2>'.esc_html(ucfirst($tab)).'</h2>';
-            if (current_user_can('create_'.$types[$tab])) { $kind=$tab==='templates'?'templates':$kinds[$tab];$url=HPADS_Admin::url($kind,0);if ($l && in_array($tab,['playlists','devices'],true)) { $url=add_query_arg('location_id',$l['id'],$url); }if ($tab==='locations') { $url=add_query_arg('venue_id',$v['id'],$url); }if ($tab!=='templates') { echo '<p><a class="button" href="'.esc_url($url).'">Add New '.esc_html(['playlists'=>'Playlist','devices'=>'Device','locations'=>'Location'][$tab]).'</a></p>'; } }
+            if (current_user_can('create_'.$types[$tab])) { $kind=$tab==='templates'?'templates':$kinds[$tab];$url=HPADS_Admin::url($kind,0);if ($l && in_array($tab,['playlists','devices'],true)) { $url=HIVE_URLs::query('location_id',$l['id'],$url); }if ($tab==='locations') { $url=HIVE_URLs::query('venue_id',$v['id'],$url); }if ($tab!=='templates') { echo '<p><a class="button" href="'.esc_url($url).'">Add New '.esc_html(['playlists'=>'Playlist','devices'=>'Device','locations'=>'Location'][$tab]).'</a></p>'; } }
             if ($tab==='devices') { $records=array_values(array_filter(HPADS_Core::all('device'),['HPADS_Venue_Workspace','matches_context']));HPADS_Dashboards::cards(HPADS_Dashboards::device_totals($records,HPADS_Dashboards::health_rows($records)),'Device status overview'); }
             if ($tab==='templates') { HPADS_Venue_Workspace::template_copy_panel(); }
             $table->views();
@@ -83,7 +83,7 @@ final class HPADS_Venue_Editor_Dashboard {
                 if ($tags->get_tag()!=='A') { continue; }
                 $href=$tags->get_attribute('href');if (!is_string($href)) { continue; }$parts=wp_parse_url($href);if (basename($parts['path'] ?? '')!=='edit.php') { continue; }
                 parse_str($parts['query'] ?? '',$args);if (($args['post_type'] ?? '')!==$types[$tab]) { continue; }
-                unset($args['post_type'],$args['hwads_venue']);$tags->set_attribute('href',add_query_arg($args,self::url($v['id'],$tab,$l['id'] ?? 0)));
+                unset($args['post_type'],$args['adpoc_venue']);$tags->set_attribute('href',HIVE_URLs::query($args,self::url($v['id'],$tab,$l['id'] ?? 0)));
             }
             return $tags->get_updated_html();
         } finally {
@@ -124,6 +124,6 @@ final class HPADS_Venue_Editor_Dashboard {
     }
     private static function hidden($v,$tab) {
         parse_str(wp_parse_url(self::url($v['id'],$tab),PHP_URL_QUERY),$identity);
-        foreach (['post','action','page','edit','hwads_tab'] as $key) { if (isset($identity[$key])) { echo '<input type="hidden" name="'.esc_attr($key).'" value="'.esc_attr($identity[$key]).'">'; } }
+        foreach (['post','action','page','edit','adpoc_tab'] as $key) { if (isset($identity[$key])) { echo '<input type="hidden" name="'.esc_attr($key).'" value="'.esc_attr($identity[$key]).'">'; } }
     }
 }

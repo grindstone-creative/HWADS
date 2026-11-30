@@ -4,7 +4,7 @@ if(!defined('ABSPATH'))exit;
 final class HPADS_Navigation {
     const ADS=['running'=>'Active / Running','inactive'=>'Inactive','approved'=>'Approved','pending'=>'Submitted / Pending','response'=>'Awaiting Action / Response','denied'=>'Denied','archived'=>'Archived','draft'=>'Drafts'];
     static function init(){add_action('admin_menu',[__CLASS__,'arrange'],99);add_filter('post_row_actions',[__CLASS__,'actions'],40,2);add_action('admin_post_hivertise_archive_ad',[__CLASS__,'archive']);}
-    static function ad_url($view='all'){return add_query_arg('hivertise_status',$view,HPADS_Ad_Library::url());}
+    static function ad_url($view='all'){return HIVE_URLs::query('hivertise_status',$view,HPADS_Ad_Library::url());}
     static function matches($ad,$view){
         if($view==='all'||$view==='')return true;
         if(HPADS_Placements::is_template($ad))return false;
@@ -28,7 +28,7 @@ final class HPADS_Navigation {
     static function actions($actions,$post){
         if($post->post_type!=='hpads_placement')return $actions;$ad=HPADS_Post_Types::record($post->ID);
         if(!$ad||HPADS_View_As::state()||!HPADS_Workflow::can_ad($ad,true)||HPADS_Placements::published_item($ad['id']))return $actions;
-        $url=wp_nonce_url(add_query_arg(['action'=>'hivertise_archive_ad','ad'=>$ad['id'],'revision'=>$ad['revision']],admin_url('admin-post.php')),'hivertise_archive_'.$ad['id']);
+        $url=wp_nonce_url(HIVE_URLs::query(['action'=>'hivertise_archive_ad','ad'=>$ad['id'],'revision'=>$ad['revision']],admin_url('admin-post.php')),'hivertise_archive_'.$ad['id']);
         $actions['hivertise_archive']='<a href="'.esc_url($url).'">'.(!empty($ad['data']['archived'])?'Restore ad':'Archive ad').'</a>';return $actions;
     }
     static function archive(){

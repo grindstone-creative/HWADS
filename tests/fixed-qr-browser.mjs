@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from '/Users/grindstone/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 
-const base = 'http://127.0.0.1:9461';
+const base = process.env.HIVERTISE_TEST_URL || 'http://127.0.0.1:9461';
 const admin = base + '/wp-admin/';
 const browser = await chromium.launch({
     executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless:true,
@@ -30,7 +30,7 @@ async function checkLegacy(qr, destination) {
     assert.equal(response.status(),302);
     const actual=new URL(response.headers().location);
     const expected=new URL(destination);
-    for(const key of ['hpads_ad','hwads_publication','visit_source','visit_origin']) {
+    for(const key of ['adpoc_ad','adpoc_publication','visit_source','visit_origin']) {
         assert.equal(actual.searchParams.get(key),expected.searchParams.get(key));
     }
 }
@@ -63,7 +63,7 @@ async function quickSave(url, fixed) {
 try {
     await page.goto(admin);
     const old = await fixture();
-    assert(old.storedLegacy.includes('hwads_visit=qr&'));
+    assert(old.storedLegacy.includes('adpoc_visit=qr&'));
     assert.equal(old.fixed,false);
     const legacyResponse=await head(old.storedLegacy);
     assert.equal(legacyResponse.status(),302);
@@ -85,7 +85,7 @@ try {
     await updatePlaylist(old.playlistPost);
     const first = await fixture();
     assert.notEqual(first.current,old.current);
-    assert(first.tvQr.includes('hwads_visit=fixed_qr&'));
+    assert(first.tvQr.includes('adpoc_visit=fixed_qr&'));
     assert.equal(new URL(first.tvQr).searchParams.has('publication'),false);
     assert.notEqual(first.tvQr,first.secondTvQr);
     await target(first.tvQr,destinationA);
@@ -122,8 +122,8 @@ try {
     const redirect=await head(first.tvQr);
     assert.equal(redirect.status(),302);
     const landing=new URL(redirect.headers().location);
-    assert.equal(Number(landing.searchParams.get('hwads_publication')),fallback.current);
-    assert.equal(Number(landing.searchParams.get('hpads_ad')),old.ads[0]);
+    assert.equal(Number(landing.searchParams.get('adpoc_publication')),fallback.current);
+    assert.equal(Number(landing.searchParams.get('adpoc_ad')),old.ads[0]);
     assert.equal((await page.request.get(landing.toString(),{maxRedirects:0})).status(),200);
     await quickSave('',false);
     await updatePlaylist(old.playlistPost);

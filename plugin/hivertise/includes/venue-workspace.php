@@ -21,15 +21,15 @@ final class HPADS_Venue_Workspace {
     }
     static function venue_url($venue,$tab='playlists') { return HPADS_Venue_Editor_Dashboard::url($venue,$tab); }
     static function context_venue() {
-        $l=self::context_location();$id=absint($_GET['hwads_venue'] ?? ($l['parent_id'] ?? 0));
+        $l=self::context_location();$id=absint($_GET['adpoc_venue'] ?? ($l['parent_id'] ?? 0));
         $v=$id?HPADS_Core::get($id,'company'):null;return $v && HPADS_Core::can($v)?$v:null;
     }
     static function context_location() {
-        if (empty($_GET['hwads_location'])) { return null; }
-        $l=HPADS_Core::get(absint($_GET['hwads_location']),'location');return $l && HPADS_Core::can($l)?$l:null;
+        if (empty($_GET['adpoc_location'])) { return null; }
+        $l=HPADS_Core::get(absint($_GET['adpoc_location']),'location');return $l && HPADS_Core::can($l)?$l:null;
     }
     static function matches_context($r) {
-        $lid=absint($_GET['hwads_location'] ?? 0);$vid=absint($_GET['hwads_venue'] ?? 0);
+        $lid=absint($_GET['adpoc_location'] ?? 0);$vid=absint($_GET['adpoc_venue'] ?? 0);
         if (!$lid && !$vid) { return true; }$l=self::context_location();$v=self::context_venue();
         if (($lid && !$l) || ($vid && !$v) || ($l && $vid && (int)$l['parent_id']!==$vid)) { return false; }
         if ($r['kind']==='creative') {
@@ -41,40 +41,40 @@ final class HPADS_Venue_Workspace {
         return $l?(int)$r['parent_id']===$lid:HPADS_Core::company($r)===$vid;
     }
     static function preserve_views($views) {
-        $args=[];foreach (['hwads_location','hwads_venue'] as $key) { if (isset($_GET[$key])) { $args[$key]=absint($_GET[$key]); } }
+        $args=[];foreach (['adpoc_location','adpoc_venue'] as $key) { if (isset($_GET[$key])) { $args[$key]=absint($_GET[$key]); } }
         if (!$args) { return $views; }
         if (isset($views['mine'])) {
             $type=sanitize_key($_GET['post_type'] ?? '');$kind=HPADS_Post_Types::KINDS[$type] ?? null;$mine=0;
             if ($kind) { foreach (HPADS_Core::all($kind) as $r) { if (!self::matches_context($r) || HPADS_Storage::type($r['kind'],$r['data'])!==$type) { continue; }$post=get_post(HPADS_Storage::post_id($r['id']));if ($post && (int)$post->post_author===get_current_user_id() && !in_array($post->post_status,['trash','auto-draft','inherit'],true)) { $mine++; } } }
             if ($mine) { $views['mine']=preg_replace('/<span class="count">.*?<\/span>/','<span class="count">('.number_format_i18n($mine).')</span>',$views['mine']); }else { unset($views['mine']); }
         }
-        foreach ($views as &$view) { $view=preg_replace_callback('/href="([^"]+)"/',function($m)use($args){return 'href="'.esc_url(add_query_arg($args,html_entity_decode($m[1],ENT_QUOTES,'UTF-8'))).'"';},$view); }return $views;
+        foreach ($views as &$view) { $view=preg_replace_callback('/href="([^"]+)"/',function($m)use($args){return 'href="'.esc_url(HIVE_URLs::query($args,html_entity_decode($m[1],ENT_QUOTES,'UTF-8'))).'"';},$view); }return $views;
     }
     static function hidden_context() {
-        if (HPADS_Ad_Library::active()) { echo '<input type="hidden" name="hwads_ads" value="'.esc_attr(HPADS_Ad_Library::tab()).'">'; }
-        foreach (['hwads_location','hwads_venue'] as $key) { if ($key==='hwads_venue' && isset($_GET['hwads_tab'])) { continue; }if (isset($_GET[$key])) { echo '<input type="hidden" name="'.esc_attr($key).'" value="'.absint($_GET[$key]).'">'; } }
+        if (HPADS_Ad_Library::active()) { echo '<input type="hidden" name="adpoc_ads" value="'.esc_attr(HPADS_Ad_Library::tab()).'">'; }
+        foreach (['adpoc_location','adpoc_venue'] as $key) { if ($key==='adpoc_venue' && isset($_GET['adpoc_tab'])) { continue; }if (isset($_GET[$key])) { echo '<input type="hidden" name="'.esc_attr($key).'" value="'.absint($_GET[$key]).'">'; } }
     }
     static function native_context() {
         global $pagenow;if ($pagenow!=='edit.php') { return; }
-        if (!empty($_GET['hwads_location']) && !self::context_location()) { wp_die('Location unavailable.','HIVE',['response'=>403]); }
-        if (!empty($_GET['hwads_venue'])) { $v=HPADS_Core::get(absint($_GET['hwads_venue']),'company');if (!$v || !HPADS_Core::can($v)) { wp_die('Venue unavailable.','HIVE',['response'=>403]); } }
-        $l=self::context_location();if ($l && !empty($_GET['hwads_venue']) && (int)$l['parent_id']!==absint($_GET['hwads_venue'])) { wp_die('Location does not belong to this venue.','HIVE',['response'=>403]); }
+        if (!empty($_GET['adpoc_location']) && !self::context_location()) { wp_die('Location unavailable.','HIVE',['response'=>403]); }
+        if (!empty($_GET['adpoc_venue'])) { $v=HPADS_Core::get(absint($_GET['adpoc_venue']),'company');if (!$v || !HPADS_Core::can($v)) { wp_die('Venue unavailable.','HIVE',['response'=>403]); } }
+        $l=self::context_location();if ($l && !empty($_GET['adpoc_venue']) && (int)$l['parent_id']!==absint($_GET['adpoc_venue'])) { wp_die('Location does not belong to this venue.','HIVE',['response'=>403]); }
     }
     static function selectors($fleet,$tab,$v=null,$l=null) {
         $types=['playlists'=>'hpads_playlist','devices'=>'hpads_device','locations'=>'hpads_location','templates'=>'hpads_placement'];
         echo '<form method="get" action="'.esc_url(admin_url('edit.php')).'" class="hwads-dashboard-filters"><input type="hidden" name="post_type" value="'.esc_attr($types[$tab] ?? 'hpads_device').'">';
-        if ($tab==='templates') { echo '<input type="hidden" name="hwads_ads" value="templates">'; }
-        if ($fleet) { echo '<label>Venue <select name="hwads_venue"><option value="0">All venues</option>';foreach (HPADS_Core::all('company') as $venue) { echo '<option value="'.(int)$venue['id'].'" '.selected($v['id'] ?? 0,$venue['id'],false).'>'.esc_html($venue['title']).'</option>'; }echo '</select></label> '; }
-        else { echo '<input type="hidden" name="hwads_venue" value="'.(int)$v['id'].'">'; }
-        echo '<label>Location <select name="hwads_location"><option value="0">All locations</option>';foreach (HPADS_Core::all('location') as $location) { if (!$fleet && $v && (int)$location['parent_id']!==(int)$v['id']) { continue; }echo '<option data-venue="'.(int)$location['parent_id'].'" value="'.(int)$location['id'].'" '.selected($l['id'] ?? 0,$location['id'],false).'>'.esc_html($location['title']).'</option>'; }echo '</select></label> ';submit_button('Apply','secondary','submit',false);echo '</form>';HPADS_Playback_Mix::compilation($l);
+        if ($tab==='templates') { echo '<input type="hidden" name="adpoc_ads" value="templates">'; }
+        if ($fleet) { echo '<label>Venue <select name="adpoc_venue"><option value="0">All venues</option>';foreach (HPADS_Core::all('company') as $venue) { echo '<option value="'.(int)$venue['id'].'" '.selected($v['id'] ?? 0,$venue['id'],false).'>'.esc_html($venue['title']).'</option>'; }echo '</select></label> '; }
+        else { echo '<input type="hidden" name="adpoc_venue" value="'.(int)$v['id'].'">'; }
+        echo '<label>Location <select name="adpoc_location"><option value="0">All locations</option>';foreach (HPADS_Core::all('location') as $location) { if (!$fleet && $v && (int)$location['parent_id']!==(int)$v['id']) { continue; }echo '<option data-venue="'.(int)$location['parent_id'].'" value="'.(int)$location['id'].'" '.selected($l['id'] ?? 0,$location['id'],false).'>'.esc_html($location['title']).'</option>'; }echo '</select></label> ';submit_button('Apply','secondary','submit',false);echo '</form>';HPADS_Playback_Mix::compilation($l);
     }
-    static function copy_url($p) { return add_query_arg(['page'=>'hpads-playlist','copy_playlist'=>(int)$p['id']],admin_url('admin.php')); }
+    static function copy_url($p) { return HIVE_URLs::query(['page'=>'hpads-playlist','copy_playlist'=>(int)$p['id']],admin_url('admin.php')); }
 
     static function location_links($venue) {
         $v=HPADS_Core::get($venue,'company');if (!$v || !HPADS_Core::can($v)) { return ''; }
         $links=['<a href="'.esc_url(self::venue_url($venue)).'">Open venue dashboard</a>'];$found=false;foreach (HPADS_Core::all('location') as $l) { if ((int)$l['parent_id']===(int)$venue) { $found=true;$links[]='<a href="'.esc_url(self::url($l['id'])).'">'.esc_html($l['title']).' — View playlists</a>'; } }
         if (!$found) { $links[]='No locations yet'; }
-        if (HPADS_Admin::can_add('location')) { $links[]='<a href="'.esc_url(add_query_arg('venue_id',$venue,HPADS_Admin::url('location',0))).'">Add location</a>'; }
+        if (HPADS_Admin::can_add('location')) { $links[]='<a href="'.esc_url(HIVE_URLs::query('venue_id',$venue,HPADS_Admin::url('location',0))).'">Add location</a>'; }
         return implode('<br>',$links);
     }
     static function scope($ad) {
@@ -179,7 +179,7 @@ final class HPADS_Venue_Workspace {
     }
     static function row_actions($actions,$post) {
         $r=HPADS_Post_Types::record($post->ID);if (!$r || !HPADS_Core::can($r)) { return $actions; }
-        if ($r['kind']==='creative' && HPADS_Placements::is_template($r) && !HPADS_View_As::state()) { $args=['copy_template'=>$r['id']];foreach (['hwads_location','hwads_venue'] as $key) { if (!empty($_GET[$key])) { $args[$key]=absint($_GET[$key]); } }$l=self::context_location();$v=self::context_venue();$target=$v?HPADS_Venue_Editor_Dashboard::url($v['id'],'templates',$l['id'] ?? 0):HPADS_Ad_Library::url('templates');unset($args['hwads_venue']);$actions['copy_template']='<a href="'.esc_url(add_query_arg($args,$target)).'">Copy template to…</a>'; }
+        if ($r['kind']==='creative' && HPADS_Placements::is_template($r) && !HPADS_View_As::state()) { $args=['copy_template'=>$r['id']];foreach (['adpoc_location','adpoc_venue'] as $key) { if (!empty($_GET[$key])) { $args[$key]=absint($_GET[$key]); } }$l=self::context_location();$v=self::context_venue();$target=$v?HPADS_Venue_Editor_Dashboard::url($v['id'],'templates',$l['id'] ?? 0):HPADS_Ad_Library::url('templates');unset($args['adpoc_venue']);$actions['copy_template']='<a href="'.esc_url(HIVE_URLs::query($args,$target)).'">Copy template to…</a>'; }
         if ($r['kind']==='device' && HPADS_Core::can($r,true) && !HPADS_View_As::state()) { foreach (['remote_shell_url'=>'Remote shell','screen_share_url'=>'Screen share'] as $key=>$label) { $url=$r['data'][$key] ?? '';if (wp_parse_url($url,PHP_URL_SCHEME)==='https') { $actions[$key]='<a href="'.esc_url($url).'" target="_blank" rel="noopener noreferrer">'.esc_html($label).'</a>'; } } }
         if ($r['kind']==='company') { $actions['dashboard']='<a href="'.esc_url(self::venue_url($r['id'])).'">Open venue dashboard</a>'; }
         if ($r['kind']==='location') { $actions['workspace']='<a href="'.esc_url(self::url($r['id'])).'">Open venue dashboard</a>'; }

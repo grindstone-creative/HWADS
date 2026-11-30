@@ -4,10 +4,10 @@
     const row = document.getElementById('hive-cards');
     const prev = document.getElementById('hive-prev');
     const next = document.getElementById('hive-next');
-    const pause = document.getElementById('hive-pause');
+    const dots = document.getElementById('hive-dots');
     let data = JSON.parse(document.getElementById('hive-carousel-data').textContent);
     let cards = new Map();
-    let anchor = 0, timer, paused = false, pointer, swiped = 0;
+    let anchor = 0, timer, paused = false, hovered = false, interactionTimer, pointer, swiped = 0;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
     function scheduled(item) {
@@ -17,20 +17,7 @@
 
     // Move through one active placement from each source in turn.
     function rotation() {
-        const groups = data.groups.map(group => ({
-            items:group.items.filter(scheduled), metrics:group.metrics,
-        }));
-        const ordered = [], seen = new Set();
-        const count = Math.max(0, ...groups.map(group => group.items.length));
-        for (let index = 0; index < count; index++) {
-            for (const {items, metrics} of groups) {
-                const item = items[index];
-                if (!item || seen.has(item.id)) continue;
-                seen.add(item.id);
-                ordered.push({item, metrics});
-            }
-        }
-        return ordered;
+        return HIVEWebsiteRotation(data.groups);
     }
 
     function impression(card, item, media, metrics) {
@@ -155,12 +142,19 @@
         prev.hidden = next.hidden = !display.arrows || !canMove;
         prev.disabled = !display.loop && anchor === 0;
         next.disabled = !display.loop && anchor >= list.length - count;
-        pause.hidden = !display.autoplay || (!canMove && ![...cards.values()].some(({media}) => media.tagName === 'VIDEO'));
-        pause.textContent = paused ? '▶' : 'Ⅱ';
-        pause.setAttribute('aria-label', paused ? 'Resume ad rotation' : 'Pause ad rotation');
         if (display.autoplay && !paused && canMove && !row.contains(document.activeElement) && document.visibilityState === 'visible' &&
             (display.loop || !next.disabled)) {
             timer = setTimeout(() => render(1), (width < 768 ? display.mobile_seconds : display.seconds) * 1000);
+        }
+        if (dots) {
+            dots.hidden = !display.dots || !canMove;
+            const total=display.loop?list.length:Math.max(1,list.length-count+1);
+            while(dots.children.length>total)dots.lastElementChild.remove();
+            while(dots.children.length<total){
+                const dot=document.createElement('button');dot.type='button';dot.className='hive-dot';
+                dot.onclick=()=>{anchor=Number(dot.dataset.index);render();};dots.append(dot);
+            }
+            [...dots.children].forEach((dot,index)=>{dot.dataset.index=index;dot.setAttribute('aria-label','Show ad '+(index+1));dot.setAttribute('aria-current',index===anchor?'true':'false');});
         }
         reportHeight();
     }
@@ -168,7 +162,9 @@
     prev.onclick = () => render(-1);
     next.onclick = () => render(1);
     paused = reduced.matches;
-    pause.onclick = () => { paused = !paused; render(); };
+    stage.addEventListener('pointerenter',event=>{if(event.pointerType==='touch')return;hovered=true;paused=true;render();});
+    stage.addEventListener('pointerleave',event=>{if(event.pointerType==='touch')return;hovered=false;paused=reduced.matches;render();});
+    stage.addEventListener('click',()=>{clearTimeout(interactionTimer);paused=true;render();interactionTimer=setTimeout(()=>{paused=hovered||reduced.matches;render();},(stage.clientWidth<768?data.display.mobile_seconds:data.display.seconds)*1000);});
     document.addEventListener('visibilitychange', () => render());
     row.addEventListener('focusin', () => clearTimeout(timer));
     row.addEventListener('focusout', () => setTimeout(() => render(), 0));
@@ -195,6 +191,12 @@
     stage.addEventListener('pointercancel', () => { pointer = null; });
     window.addEventListener('message', event => {
         if (event.source === parent && event.data?.type === 'hive-website-measure') reportHeight();
+        if (data.preview && event.source === parent && event.origin === location.origin) {
+            if (event.data?.type === 'hive-website-preview' && event.data.data?.preview === true && Array.isArray(event.data.data.groups)) {
+                for (const {card,media,cleanup} of cards.values()) { cleanup();if(media.tagName==='VIDEO')media.pause();card.remove(); }
+                cards=new Map();data={...event.data.data,display:{...data.display,...event.data.data.display}};anchor=0;render();
+            } else if (event.data?.type === 'hive-website-select' && Number.isInteger(event.data.index)) { anchor=event.data.index;render(); }
+        }
     });
     let previousWidth = 0;
     new ResizeObserver(() => {
@@ -206,7 +208,7 @@
     url.searchParams.set('format','json');
     let tag = '';
     setInterval(async () => {
-        if (document.visibilityState !== 'visible') return;
+        if (data.preview || document.visibilityState !== 'visible') return;
         try {
             const response = await fetch(url, {cache:'no-store', headers:tag ? {'If-None-Match':tag} : {}});
             tag = response.headers.get('ETag') || '';

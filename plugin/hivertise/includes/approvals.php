@@ -152,13 +152,13 @@ final class HPADS_Approvals {
         if (!empty($_GET['review'])) {
             $ad=HPADS_Core::get(absint($_GET['review']),'creative');if (!$ad || !self::placement($ad) || !HPADS_Workflow::can_ad($ad)) { HPADS_Admin::fail('Placement unavailable.'); }
             echo '<p><a href="'.esc_url(HPADS_Admin::url('approvals')).'">← Approvals</a></p><h2>'.esc_html($ad['title']).'</h2><p>Reviewing saved content revision '.(int)$ad['data']['content_revision'].'. Review access does not grant editing access.</p>';
-            $preview=add_query_arg(['action'=>'hpads_ad_review_preview','id'=>$ad['id']],admin_url('admin-post.php'));
+            $preview=HIVE_URLs::query(['action'=>'hpads_ad_review_preview','id'=>$ad['id']],admin_url('admin-post.php'));
             echo '<iframe title="Saved placement preview" style="width:100%;max-width:900px;aspect-ratio:'.(int)($ad['data']['width'] ?? 1920).'/'.(int)($ad['data']['height'] ?? 1080).';border:0" src="'.esc_url($preview).'"></iframe>';
             echo '<p><a class="button" target="_blank" rel="noopener" href="'.esc_url(HPADS_Placements::preview_url($ad['id'])).'">Preview Landing Page</a></p><p>External link: '.esc_html($ad['data']['link_url'] ?? 'None').'</p>';self::controls($ad);return;
         }
         $mine=($_GET['view'] ?? 'mine')!=='all';$all=self::rows(false);$needs=self::rows(true);
         echo '<p>Review ads submitted to your venues.</p><nav class="nav-tab-wrapper">';
-        foreach (['mine'=>'Needs my review ('.count($needs).')','all'=>'All venue approvals ('.count($all).')'] as $key=>$label) { echo '<a class="nav-tab '.(($mine?'mine':'all')===$key?'nav-tab-active':'').'" href="'.esc_url(add_query_arg('view',$key,HPADS_Admin::url('approvals'))).'">'.esc_html($label).'</a>'; }echo '</nav>';
+        foreach (['mine'=>'Needs my review ('.count($needs).')','all'=>'All venue approvals ('.count($all).')'] as $key=>$label) { echo '<a class="nav-tab '.(($mine?'mine':'all')===$key?'nav-tab-active':'').'" href="'.esc_url(HIVE_URLs::query('view',$key,HPADS_Admin::url('approvals'))).'">'.esc_html($label).'</a>'; }echo '</nav>';
         $venue=absint($_GET['venue'] ?? 0);$status=sanitize_key($_GET['status'] ?? ($mine?'pending':'all'));$search=sanitize_text_field(wp_unslash($_GET['s'] ?? ''));
         echo '<form method="get"><input type="hidden" name="page" value="hpads-approvals"><input type="hidden" name="view" value="'.($mine?'mine':'all').'"><p><label>Venue <select name="venue"><option value="0">All venues</option>';
         $venues=[];foreach ($all as $row) { $v=HPADS_Core::get($row['location']['parent_id'],'company');if ($v) { $venues[$v['id']]=$v['title']; } }
@@ -169,6 +169,6 @@ final class HPADS_Approvals {
         echo '<div style="overflow-x:auto"><table class="widefat striped" style="min-width:850px"><thead><tr><th>Ad</th><th>Advertiser / owner</th><th>Venue / location</th><th>Submitted</th><th>Progress</th><th>Action</th></tr></thead><tbody>';
         foreach ($rows as $row) { $ad=$row['ad'];$o=HPADS_Workflow::owner_record($ad);$v=HPADS_Core::get($row['location']['parent_id'],'company');echo '<tr><td>'.wp_get_attachment_image($ad['data']['attachment_id'],'thumbnail',false,['style'=>'width:100px;height:56px;object-fit:cover;vertical-align:middle;margin-right:10px']).esc_html($ad['title']).'</td><td>'.esc_html($o['title'] ?? '').'</td><td>'.esc_html(($v['title'] ?? '').' / '.$row['location']['title']).'</td><td>'.esc_html(HPADS_Core::display_datetime(strtotime($ad['data']['submitted_at']))).'</td><td>'.esc_html($row['context']['label']).'</td><td><a class="button button-primary" href="'.esc_url(self::url($ad)).'">Review Ad</a></td></tr>'; }
         if (!$rows) { echo '<tr><td colspan="6">No matching approvals.</td></tr>'; }echo '</tbody></table></div><p>Only ads you are authorized to view appear here.</p>';
-        echo wp_kses_post(paginate_links(['base'=>add_query_arg('paged','%#%'),'total'=>max(1,(int)ceil($total/20)),'current'=>$page]) ?? '');
+        echo wp_kses_post(paginate_links(['base'=>HIVE_URLs::query('paged','%#%'),'total'=>max(1,(int)ceil($total/20)),'current'=>$page]) ?? '');
     }
 }

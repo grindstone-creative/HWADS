@@ -1,5 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id), token=document.querySelector('meta[name=writer-token]').content;
+const compactScreen=matchMedia('(min-width: 640px) and (max-height: 700px)');
+function activityLayout(){document.querySelector('.activity').open=!compactScreen.matches;}
+activityLayout();compactScreen.addEventListener('change',activityLayout);
 let state=null,pending=null,uiError='',uploading=false,setupShown=false;
 const text=(id,value)=>{if(id==='driveIcon'&&value==='♧'){$(id).innerHTML='<svg viewBox="0 0 64 88" width="64" height="88" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M18 29V5h28v24M18 5h28M23 13v7m18-7v7M14 29h36a5 5 0 0 1 5 5v35a23 23 0 0 1-46 0V34a5 5 0 0 1 5-5Z"/><path d="M32 70V40m-5 6 5-6 5 6M32 59l-9-8v-6m9 12 9-7v-5"/><circle cx="32" cy="70" r="3"/></svg>';return;}$(id).textContent=value;};
 function show(id,on){$(id).hidden=!on;}

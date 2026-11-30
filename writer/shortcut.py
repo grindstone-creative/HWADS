@@ -2,6 +2,7 @@
 from pathlib import Path
 import shutil
 import subprocess
+import time
 
 
 def install(home=None, launch=True):
@@ -13,7 +14,14 @@ def install(home=None, launch=True):
             desktop=value
     for folder in (desktop,home/'.local/share/applications'):
         folder.mkdir(parents=True,exist_ok=True)
-        target=folder/'hivertise-usb-writer.desktop'
+        old=folder/'hivertise-usb-writer.desktop'
+        if old.is_file() and not old.is_symlink():
+            content=old.read_text()
+            if '/opt/hivertise-writer/app.py' in content or ('hwads-control.py' in content and 'writer-desktop' in content):
+                backup=home/'.local/share/hivertise-writer/launcher-backups'
+                backup.mkdir(parents=True,exist_ok=True)
+                old.rename(backup/(folder.name+'-'+str(time.time_ns())+'.desktop'))
+        target=folder/'usb-writer.desktop'
         target.write_text('[Desktop Entry]\nType=Application\nName=USB Writer\nComment=Prepare TV USB drives\nIcon=drive-removable-media-usb\nTerminal=false\nCategories=Utility;\nExec=/usr/bin/python3 /opt/hivertise-writer/app.py\n')
         target.chmod(0o755)
     if shutil.which('systemctl'):
@@ -24,7 +32,7 @@ def install(home=None, launch=True):
         subprocess.run(['systemctl','--user','daemon-reload'],check=True)
         subprocess.run(['systemctl','--user','enable','--now','hivertise-writer-heartbeat.timer'],check=True)
     if shutil.which('gio'):
-        subprocess.run(['gio','set',str(desktop/'hivertise-usb-writer.desktop'),'metadata::trusted','true'],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        subprocess.run(['gio','set',str(desktop/'usb-writer.desktop'),'metadata::trusted','true'],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     if launch:
         subprocess.Popen(['/usr/bin/python3','/opt/hivertise-writer/app.py'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
 

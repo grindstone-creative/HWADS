@@ -110,15 +110,25 @@ def main():
             except KeyboardInterrupt:
                 pass
         else:
+            if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
+                raise SystemExit('Open USB Writer from the station desktop. This terminal has no desktop display connection.')
             executable = next((shutil.which(x) for x in ('chromium', 'chromium-browser', 'google-chrome') if shutil.which(x)), None)
             if not executable:
                 raise SystemExit('Writer setup is incomplete. Reinstall the Writer application.')
             # A separate profile keeps the window lifecycle independent of other apps.
+            launch_path = model.root / 'startup.log'
+            launch_log = launch_path.open('w')
+            os.chmod(launch_path, 0o600)
             process = subprocess.Popen([executable, '--app=' + url, '--no-first-run', '--no-default-browser-check',
-                                        '--user-data-dir=' + str(model.root / 'app-profile'), '--window-size=1200,880'],
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                        '--user-data-dir=' + str(model.root / 'app-profile'), '--start-maximized'],
+                                       stdout=launch_log, stderr=launch_log)
             while process.poll() is None and not model.closed.wait(.25):
                 pass
+            launch_log.close()
+            if process.poll() not in (None, 0) and not model.closed.is_set():
+                message = 'USB Writer could not open. Reopen it from the station desktop. Startup details are saved in ' + str(launch_path)
+                print(message, file=__import__('sys').stderr)
+                subprocess.run(['zenity','--error','--title=USB Writer','--text='+message],check=False)
         # Stop detection before waiting, so a second insertion cannot start
         # another job after the native window has been closed.
         model.paused = True

@@ -2,20 +2,20 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.44**, **Hive device 0.6.15**, **Hivertise theme 1.0.3**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.44**, **Hive device 0.6.15**, **Hivertise theme 1.0.4**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [USB Writer 1.0.3](dist/usb-writer-1.0.3.zip) — standalone dark desktop application, drive modes and location-scoped new-drive formatting. [Setup and acceptance notes](writer/README.md).
+- [USB Writer 1.0.4](dist/usb-writer-1.0.4.zip) — standalone dark desktop application, drive modes and location-scoped new-drive formatting. [Setup and acceptance notes](writer/README.md).
 - [0.0.44 changes and validation](docs/HIVERTISE-0.0.44.md) — adpoc URLs, Website Playlist live editor preview, independent carousel controls and coordinated device APIs. Update Hivertise before the new client packages. Replace older public embed/link snippets and regenerate USB media with old query-style QR links.
 
 
 - [Hivertise 0.0.44](dist/hivertise-0.0.44.zip) — upload through Plugins. Adds website playlist combinations, responsive carousel settings, and Community flyer submissions.
 - [Menu Manager 0.9.0](dist/high-pockets-menu-manager-0.9.0.zip) — standalone menu editor, portrait/landscape TV PNGs and print PDF; optional same-site Hivertise integration.
 - [Hive device 0.6.15](dist/hivertise-box-0.6.15.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
-- [Hivertise theme 1.0.3](dist/hivertise-theme-1.0.3.zip) — upload through Appearance → Themes.
+- [Hivertise theme 1.0.4](dist/hivertise-theme-1.0.4.zip) — upload through Appearance → Themes.
 - [Site Identity 1.0.0](dist/site-identity-1.0.0.zip) — optional admin-footer/login-logo plugin.
 
 Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the test installation before replacement. Repository synchronization does not deploy a website or physical device.

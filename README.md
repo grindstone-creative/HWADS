@@ -2,13 +2,13 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.42**, **Hive device 0.6.14**, **Hivertise theme 1.0.1**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.43**, **Hive device 0.6.14**, **Hivertise theme 1.0.1**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [Hivertise 0.0.42](dist/hivertise-0.0.42.zip) — upload through Plugins. Shows USB Writer check-ins and station versions.
+- [Hivertise 0.0.43](dist/hivertise-0.0.43.zip) — upload through Plugins. Adds website playlist combinations, responsive carousel settings, and Community flyer submissions.
 - [Menu Manager 0.9.0](dist/high-pockets-menu-manager-0.9.0.zip) — standalone menu editor, portrait/landscape TV PNGs and print PDF; optional same-site Hivertise integration.
 - [Hive device 0.6.14](dist/hivertise-box-0.6.14.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
 - [Hivertise theme 1.0.1](dist/hivertise-theme-1.0.1.zip) — upload through Appearance → Themes.
@@ -24,7 +24,7 @@ Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the 
 - `themes/` and `standalone-plugins/`: companion sources.
 - `tests/quick-ads/`: temporary local WordPress/Chrome regression fixtures.
 - [Writer screensaver setup and validation](docs/HIVERTISE-WRITER-SCREENSAVER.md).
-- [0.0.42 setup and validation](docs/HIVERTISE-0.0.42.md).
+- [0.0.43 setup and validation](docs/HIVERTISE-0.0.43.md).
 - [0.0.39 setup and validation](docs/HIVERTISE-0.0.39.md).
 - [0.0.38 setup and validation](docs/HIVERTISE-0.0.38.md).
 - [0.0.37 setup and validation](docs/HIVERTISE-0.0.37.md).

@@ -1,3 +1,8 @@
+## 0.0.43 — November 30, 2026
+
+- Add reusable Website Playlists with per-width ad counts, mobile timing, and live source playlist references.
+- Add Community sections with contributor-only flyer submissions, capacity limits, review, and scheduled publication.
+
 ## 0.0.42 — November 30, 2026
 
 - Show USB Writer check-in status and reported software separately from playback.

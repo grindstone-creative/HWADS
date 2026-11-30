@@ -20,7 +20,7 @@ final class HPADS_Navigation {
         global $submenu;if(empty($submenu['hpads-dashboard']))return;
         $entries=$submenu['hpads-dashboard'];$out=[];
         $take=function($route)use(&$entries,&$out){foreach($entries as $i=>$e)if($e[2]===$route){$out[]=$e;unset($entries[$i]);return;}};
-        $take('hpads-dashboard');$take('edit.php?post_type=hpads_venue');$take('edit.php?post_type=hpads_location');$take('edit.php?post_type=hpads_playlist');
+        $take('hpads-dashboard');$take('edit.php?post_type=hpads_venue');$take('edit.php?post_type=hpads_location');$take('edit.php?post_type=hpads_playlist');$take('hive-website-playlists');$take('hive-community');
         $take('edit.php?post_type=hpads_device');$take('edit.php?post_type=hpads_advertiser');$take('edit.php?post_type=hpads_placement');
         foreach(['hpads-shared','hpads-users','hpads-billing','hpads-settings','hpads-approvals','hwads-engagement','hwads-migration'] as $route)$take($route);
         $submenu['hpads-dashboard']=array_merge($out,array_values($entries));

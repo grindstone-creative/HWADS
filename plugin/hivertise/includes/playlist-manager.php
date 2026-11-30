@@ -7,7 +7,7 @@ final class HPADS_Playlist_Manager {
     static function applies($p){return $p&&($p['kind']??'')==='playlist'&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::enabled()&&!HPADS_Ad_Slots::playlist($p);}
     static function can_manage($p){return !HPADS_View_As::state()&&HPADS_Core::can($p,true);}
     static function can_use($ad,$p){
-        if(!$ad||(class_exists('HPADS_Ad_Trash')&&!HPADS_Ad_Trash::available($ad))||!empty($ad['data']['archived'])||HPADS_Placements::is_template($ad)||!HPADS_Workflow::can_ad($ad))return false;
+        if(!$ad||!empty($ad['data']['community_submission'])||(class_exists('HPADS_Ad_Trash')&&!HPADS_Ad_Trash::available($ad))||!empty($ad['data']['archived'])||HPADS_Placements::is_template($ad)||!HPADS_Workflow::can_ad($ad))return false;
         [$type,$owner]=HPADS_Workflow::owner_ref($ad);$location=HPADS_Core::get($p['parent_id'],'location');
         if(!$location||!HPADS_Workflow::team_owns($type,$owner)&&!HPADS_Content_Access::grant($ad,false))return false;
         if($type==='company')return (int)$owner===(int)$location['parent_id'];
@@ -109,6 +109,10 @@ final class HPADS_Playlist_Manager {
             [$type,$owner]=HPADS_Workflow::owner_ref($ad);if($type==='advertiser'&&!HPADS_Ad_Slots::location_allowed($owner,$l['id'])||$type==='company'&&(int)$owner!==(int)$l['parent_id'])continue;
             $items[]=$item;
         }if(count($items)>HPADS_Playlist_Limits::cap($p))return HPADS_Core::error('Playlist exceeds its active capacity.');
+        if(class_exists('HPADS_Community_Sections')){
+            $items=HPADS_Community_Sections::merge($p,$items);
+            if(is_wp_error($items))return $items;
+        }
         $manifest=['schema'=>1,'playlist_id'=>(int)$id,'location_id'=>(int)$l['id'],'purpose'=>$p['data']['purpose'],'published_at'=>gmdate('c'),'timezone'=>'UTC','site_timezone'=>wp_timezone_string(),'items'=>$items];
         $wpdb->query('START TRANSACTION');if(!$wpdb->insert(HPADS_Core::table(true),['playlist_id'=>$id,'manifest'=>wp_json_encode($manifest),'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>get_current_user_id()])){$wpdb->query('ROLLBACK');return HPADS_Core::error('Could not publish playlist.',503);}
         $version=(int)$wpdb->insert_id;$d=$p['data'];$d['published_version']=$version;$d['managed_editor']=1;if($refresh_qr)$d['items']=$entries;$saved=HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$id,$p['revision']);if(is_wp_error($saved)){$wpdb->query('ROLLBACK');return $saved;}$wpdb->query('COMMIT');$writing=HPADS_Native_Editor::$writing;HPADS_Native_Editor::$writing=true;try{HPADS_Storage::mark_published($id);}finally{HPADS_Native_Editor::$writing=$writing;}return $version;

@@ -153,6 +153,7 @@ final class HPADS_Core {
         if (!$cid || !in_array($cid, self::assigned('companies'), true) || (!$staff && !$venue)) { return false; }
         if (!$write) { return true; }
         if ($staff) { return true; }
+        if ($r['kind']==='playlist' && ($r['data']['category'] ?? '')==='community' && HPADS_Workflow::venue_admin()) { return true; }
         if ($r['kind']==='playlist' && ($r['data']['purpose'] ?? '')==='house') {
             $l=self::get($r['parent_id'],'location'); return HPADS_Workflow::venue_admin() && !empty($l['data']['allow_house']);
         }
@@ -245,6 +246,11 @@ final class HPADS_Core {
             if (!in_array($c['data']['orientation'] ?? '',['horizontal','vertical'],true)) { return self::error('Media needs an explicit orientation before publishing.'); }
             $compiled=self::publication_item($c,$item,$p,$l);if(is_wp_error($compiled))return $compiled;
             $manifest['items'][]=$compiled;
+        }
+        if(class_exists('HPADS_Community_Sections')){
+            $merged=HPADS_Community_Sections::merge($p,$manifest['items']);
+            if(is_wp_error($merged))return $merged;
+            $manifest['items']=$merged;
         }
         foreach($manifest['items'] as &$published_item)$published_item['landing']['links']=HPADS_Landing_Links::snapshot($published_item);unset($published_item);
         // Insert a frozen snapshot, then compare-and-swap the current pointer. A competing edit rolls back both.

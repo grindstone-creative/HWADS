@@ -314,7 +314,7 @@ final class HPADS_Placements {
         $rollback=function() use (&$seen,$wpdb) { $wpdb->query('ROLLBACK');foreach (array_keys($seen) as $id) { $pid=HPADS_Storage::post_id($id);if ($pid) { clean_post_cache($pid); } } };
         foreach ($items as $item) {
             $id=absint($item['creative_id'] ?? 0);$entry=HPADS_Core::get($id,'creative');
-            if (!$entry || isset($seen[$id]) || ($entry['data']['record_type'] ?? '')!=='placement' || (int)($entry['data']['rotation_id'] ?? 0)!==(int)$r['id'] || !HPADS_Workflow::can_ad($entry,true)) { $rollback();return HPADS_Core::error('Choose independent placements belonging to this playlist that you can edit.'); }
+            if (!$entry || !empty($entry['data']['community_submission']) || isset($seen[$id]) || ($entry['data']['record_type'] ?? '')!=='placement' || (int)($entry['data']['rotation_id'] ?? 0)!==(int)$r['id'] || !HPADS_Workflow::can_ad($entry,true)) { $rollback();return HPADS_Core::error('Choose independent placements belonging to this playlist that you can edit.'); }
             $seen[$id]=true;
             if ($purpose==='house' && HPADS_Workflow::owner_ref($entry)[0]!=='company') { $rollback();return HPADS_Core::error('Remove advertiser placements before changing to House / Placeholder.'); }
             if (isset($item['revision'])) {

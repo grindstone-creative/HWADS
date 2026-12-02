@@ -8,12 +8,9 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
-import urllib.request
-import urllib.error
 import zipfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import backend
-import app
 
 
 def exported(path='TV-01/001.jpg',data=b'\xff\xd8fixture\xff\xd9'):
@@ -124,6 +121,26 @@ class WriterTest(unittest.TestCase):
         self.model.refresh();wait_idle(self.model)
         self.assertEqual(self.model.content_meta['label'],'test export')
         self.assertEqual(self.model.available['id'],'new')
+    def test_download_uses_device_mapping_from_writer_device_endpoint(self):
+        class Connection:
+            def json(self, path):
+                if path != '/1/devices':
+                    raise AssertionError(path)
+                return {'devices': [{'id': 8, 'folder': 'TV-01'}, {'id': 9, 'folder': None}]}
+
+            def download(self, location, batch, path):
+                path.write_bytes(exported())
+
+        self.model.connection = Connection()
+        self.model.credentials = {'site': 'https://writer.example', 'writer': 22}
+        self.model.location = 1
+        self.model.available = {'id': 'prepared', 'created_at': 'Example batch'}
+        self.model.download()
+        wait_idle(self.model)
+        self.assertEqual(self.model.content_meta['devices'], {'8': 'TV-01'})
+        self.assertIsNone(self.model.available)
+        self.assertEqual(self.model.state()['folders'], {'TV-01': 1})
+
     def test_new_location_clears_cached_selection_and_pauses(self):
         self.stage();self.model.locations=[{'id':2}]
         self.model.action('location',{'location':2})
@@ -156,24 +173,6 @@ class WriterTest(unittest.TestCase):
         self.assertTrue(self.model.busy)
         self.model.busy=False
         with self.assertRaises(ValueError):self.model.require_idle()
-
-    def test_http_rejects_missing_token_wrong_origin_and_host(self):
-        server,token=app.server_for(self.model)
-        threading.Thread(target=server.serve_forever,daemon=True).start()
-        base='http://'+server.authority
-        def request(path,headers=None,data=None):
-            return urllib.request.urlopen(urllib.request.Request(base+path,data=data,headers=headers or {}))
-        try:
-            for headers in ({},{'X-Writer-Token':token,'Host':'evil.test'}):
-                with self.assertRaises(urllib.error.HTTPError):request('/state',headers)
-            headers={'X-Writer-Token':token}
-            self.assertEqual(json.load(request('/state',headers))['mode'],'confirm')
-            with self.assertRaises(urllib.error.HTTPError):request('/action',{**headers,'Origin':'https://evil.test'},b'{"action":"mode","mode":"automatic"}')
-            self.assertEqual(self.model.mode,'confirm')
-            self.assertEqual(json.load(request('/action',{**headers,'Origin':base},b'{"action":"mode","mode":"manual"}')),{'ok':True})
-            page=request('/').read().decode();self.assertIn(token,page)
-            self.assertNotIn('A'*43,page)
-        finally:server.shutdown();server.server_close()
 
 
 if __name__=='__main__':unittest.main()

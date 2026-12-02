@@ -1,4 +1,4 @@
-"""Writer application model. Hardware operations stay outside the interface server."""
+"""Writer application model. Hardware operations stay independent of the desktop interface."""
 import hashlib
 import importlib.util
 import io
@@ -13,7 +13,7 @@ import threading
 import time
 import zipfile
 
-VERSION = '1.0.5'
+VERSION = '1.0.6'
 PLAYER = Path(__file__).resolve().parent.parent / 'player'
 if not PLAYER.exists():
     PLAYER = Path(__file__).resolve().parent / 'runtime'
@@ -220,6 +220,13 @@ class Writer:
             self.notice = 'Prepared content selected.'
             self.paused = self.mode == 'automatic'
 
+    def import_export(self, load, location):
+        raw = load()
+        with self.mutex:
+            if self.location != location:
+                raise ValueError('The selected property changed. Choose local content again.')
+            self.stage(raw, {'label': 'Local export', 'location': location})
+
     def require_idle(self):
         if self.closed.is_set():
             raise ValueError('The Writer is closing.')
@@ -294,6 +301,7 @@ class Writer:
             batch = self.connection.metadata(self.location)
             if self.content_meta and batch['id'] == self.content_meta.get('batch'):
                 with self.mutex:
+                    self.available = None
                     self.notice = 'The selected export is current.'
                     self.connection_error = ''
                 return
@@ -310,6 +318,8 @@ class Writer:
             raise ValueError('Refresh exports first.')
         def job():
             import tempfile
+            devices = self.connection.json(f'/{self.location}/devices').get('devices', [])
+            mapping = {str(device['id']): device['folder'] for device in devices if device.get('folder')}
             with tempfile.TemporaryDirectory(dir=self.root) as name:
                 path = Path(name) / 'export.zip'
                 self.connection.download(self.location, batch, path)
@@ -319,7 +329,7 @@ class Writer:
                 self.network_busy = False
                 try:
                     self.stage(raw, {'batch': batch['id'], 'label': batch.get('created_at', 'Prepared export'),
-                                     'location': self.location, 'site': self.credentials['site'], 'writer': self.credentials['writer'], 'devices': batch.get('devices', {})})
+                                     'location': self.location, 'site': self.credentials['site'], 'writer': self.credentials['writer'], 'devices': mapping})
                 finally:
                     self.network_busy = True
                 self.available = None

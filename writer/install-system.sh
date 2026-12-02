@@ -4,12 +4,12 @@ set -eu
 SOURCE=$1
 command -v apt-get >/dev/null || { echo 'This installer supports the current Hivertise Writer desktop system.'; exit 1; }
 apt-get update
-apt-get install -y python3 udisks2 dosfstools fdisk polkitd pkexec zenity chromium
+apt-get install -y python3 udisks2 dosfstools fdisk polkitd pkexec zenity python3-gi gir1.2-gtk-3.0
 DEST=/opt/hivertise-writer
 install -d -m 755 "$DEST" /usr/local/libexec /usr/share/polkit-1/actions
 # Copy only application resources, never local settings or credentials.
-install -m 644 "$SOURCE/app.py" "$SOURCE/backend.py" "$DEST/"
-cp -R "$SOURCE/assets" "$SOURCE/runtime" "$DEST/"
+install -m 644 "$SOURCE/app.py" "$SOURCE/backend.py" "$SOURCE/local_content.py" "$DEST/"
+cp -R "$SOURCE/runtime" "$DEST/"
 chown -R root:root "$DEST"
 chmod -R go-w "$DEST"
 install -m 755 "$SOURCE/format-helper.py" /usr/local/libexec/hivertise-writer-format

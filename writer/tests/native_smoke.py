@@ -43,6 +43,8 @@ def main():
         model.location = 1
         model.devices = {'1': [{'id': 8, 'name': 'Main TV', 'folder': 'TV-01'}]}
         model.stage(exported(), {'label': 'Test batch', 'location': 1})
+        model.catalogs=[{'device':8,'history':[{'id':'a'*32,'created_at':'2026-12-02T12:00:00Z'}],'needs_generation':False}]
+
         app = Gtk.Application(application_id='com.hivertise.UsbWriterTest', flags=Gio.ApplicationFlags.NON_UNIQUE)
         assert app.register()
         window = build_window(Gtk, GLib, model)(app)
@@ -52,6 +54,10 @@ def main():
         model.poll()
         until(lambda: window.write.get_sensitive())
         assert window.tv.get_active_id() == 'TV-01'
+        window.device_export.set_active_id('8')
+        until(lambda:len(getattr(window.saved_export,'writer_rows',[]))==2)
+        assert 'Latest—recommended' in window.saved_export.writer_rows[1][1]
+
 
         def dialog_response(response, title, delay=75):
             def send():

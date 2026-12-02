@@ -41,6 +41,31 @@ class SyncTests(unittest.TestCase):
             with self.assertRaises(ValueError):self.client.sync()
         self.assertEqual(before,self.client.active_path.read_bytes())
 
+    def test_device_version_activation_and_failed_download_retains_complete_version(self):
+        self.payload['content_version']='a'*64
+        self.complete()
+        self.assertEqual(self.client.state['content_version'],'a'*64)
+        row=player.items(self.root)[0]
+        self.assertEqual(row['content_version'],'a'*64)
+        before=self.client.active_path.read_bytes()
+        self.payload['content_version']='b'*64
+        self.item['sha256']='c'*64
+        with patch.object(sync,'request',return_value=(self.payload,'"next"')),patch.object(sync.OPENER,'open',return_value=Response(b'bad')):
+            with self.assertRaises(ValueError):self.client.sync()
+        self.assertEqual(self.client.active_path.read_bytes(),before)
+        self.assertEqual(self.client.state['content_version'],'a'*64)
+
+    def test_heartbeat_distinguishes_downloaded_from_installed_and_discovers_update(self):
+        self.client.state['content_version']='a'*64
+        sync.atomic_json(self.root/'config/player-state.json',{'state':'playing','updated_at':sync.time.time(),'version_id':4,'content_version':'b'*64})
+        with patch.object(sync,'request',return_value=({'delivery':{'desired_version':'c'*64}},None)) as api,patch.object(self.client,'sync') as check:
+            self.client.heartbeat()
+            body=json.loads(api.call_args.args[2])['delivery']
+            self.assertEqual(body['state'],'downloaded')
+            self.assertEqual(body['installed_version'],'b'*64)
+            self.assertEqual(body['downloaded_version'],'a'*64)
+            check.assert_called_once()
+
     def test_complete_activation_duration_and_credential_separation(self):
         with patch.object(sync,'request',return_value=(self.payload,'"one"')) as api,patch.object(sync.OPENER,'open',return_value=Response(self.data)) as media:
             self.client.sync()

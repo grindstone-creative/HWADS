@@ -8,6 +8,8 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+import urllib.request
+import urllib.error
 import zipfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import backend
@@ -115,31 +117,42 @@ class WriterTest(unittest.TestCase):
     def test_refresh_does_not_activate_content(self):
         self.stage()
         class Connection:
-            def metadata(_,location):return{'id':'new','created_at':'today'}
-            def json(_,path):return{'devices':[]}
+            def json(_,path):return{'devices':[{'id':9,'name':'TV One'}]}
+            def request(_,path,data):return io.BytesIO(json.dumps({'device':9,'history':[{'id':'new'}]}).encode())
         self.model.connection=Connection();self.model.location=1
         self.model.refresh();wait_idle(self.model)
         self.assertEqual(self.model.content_meta['label'],'test export')
-        self.assertEqual(self.model.available['id'],'new')
-    def test_download_uses_device_mapping_from_writer_device_endpoint(self):
+        self.assertEqual(self.model.catalogs[0]['history'][0]['id'],'new')
+    def delivery_connection(self, corrupt=False):
+        import hashlib
+        raw=exported();row={'id':'a'*32,'folder':'TV-01','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'content_version':'b'*64}
         class Connection:
-            def json(self, path):
-                if path != '/1/devices':
-                    raise AssertionError(path)
-                return {'devices': [{'id': 8, 'folder': 'TV-01'}, {'id': 9, 'folder': None}]}
-
-            def download(self, location, batch, path):
-                path.write_bytes(exported())
-
-        self.model.connection = Connection()
-        self.model.credentials = {'site': 'https://writer.example', 'writer': 22}
-        self.model.location = 1
-        self.model.available = {'id': 'prepared', 'created_at': 'Example batch'}
-        self.model.download()
-        wait_idle(self.model)
-        self.assertEqual(self.model.content_meta['devices'], {'8': 'TV-01'})
-        self.assertIsNone(self.model.available)
-        self.assertEqual(self.model.state()['folders'], {'TV-01': 1})
+            def request(_,path,data):return io.BytesIO(b'corrupt' if corrupt else raw)
+        self.model.connection=Connection();self.model.credentials={'site':'https://example.test','writer':22}
+        self.model.location=1;self.model.catalogs=[{'device':9,'history':[row]}]
+        return row
+    def test_download_reports_downloaded_only_and_write_reports_installed(self):
+        self.delivery_connection();self.model.download(9);wait_idle(self.model)
+        self.assertEqual([x['state'] for x in self.model.receipts],['downloaded'])
+        self.drives['/dev/sda1']=drive();self.model.poll()
+        self.model.action('write',{'node':'/dev/sda1','tv':'TV-01','identity':'123:1','confirmed':True});wait_idle(self.model)
+        self.assertEqual([x['state'] for x in self.model.receipts],['downloaded','installed'])
+    def test_corrupt_download_keeps_previous_selection_and_reports_no_install(self):
+        self.stage();before=self.model.content_meta.copy();self.delivery_connection(corrupt=True)
+        self.model.download(9);wait_idle(self.model)
+        self.assertEqual(self.model.content_meta,before);self.assertFalse(self.model.receipts)
+    def test_failed_physical_write_is_never_reported_installed(self):
+        self.delivery_connection();self.model.download(9);wait_idle(self.model)
+        self.model.write=lambda *args: (_ for _ in ()).throw(ValueError('simulated readback failure'))
+        self.drives['/dev/sda1']=drive();self.model.poll()
+        self.model.action('write',{'node':'/dev/sda1','tv':'TV-01','identity':'123:1','confirmed':True});wait_idle(self.model)
+        self.assertEqual([x['state'] for x in self.model.receipts],['downloaded','failed'])
+    def test_generation_denies_unlisted_device_before_network_request(self):
+        self.model.location=1;self.model.devices={'1':[{'id':9}]}
+        with self.assertRaises(ValueError):self.model.delivery({'device':999,'operation':'plan'})
+    def test_two_digit_device_labels_are_supported(self):
+        self.model.stage(exported('TV-10/001.jpg'),{'label':'ten devices','location':1})
+        self.assertIn('TV-10',self.model.content)
 
     def test_new_location_clears_cached_selection_and_pauses(self):
         self.stage();self.model.locations=[{'id':2}]

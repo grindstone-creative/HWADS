@@ -59,7 +59,7 @@ final class HPADS_Venue_Editor_Dashboard {
             $GLOBALS['wp']=new WP();$GLOBALS['wp_the_query']=new WP_Query();$GLOBALS['wp_query']=$GLOBALS['wp_the_query'];
             set_current_screen('edit-'.$types[$tab]);
             parse_str(wp_parse_url(self::url($v['id'],$tab,$l['id'] ?? 0),PHP_URL_QUERY),$identity);$_SERVER['REQUEST_URI']=wp_parse_url(self::url($v['id'],$tab,$l['id'] ?? 0),PHP_URL_PATH).'?'.http_build_query(array_merge(array_intersect_key($_GET,array_flip(['s','m','paged','orderby','order','post_status','author','adpoc_ads','copy_template'])),$identity));
-            $table=new WP_Posts_List_Table(['screen'=>get_current_screen()]);$table->prepare_items();
+            if($tab==='playlists'){require_once __DIR__.'/location-playlist-table.php';$table=new HIVE_Location_Playlist_Table($v,$l);}else{$table=new WP_Posts_List_Table(['screen'=>get_current_screen()]);}$table->prepare_items();
             ob_start();
             echo '<section id="hwads-venue-dashboard" class="wrap hwads-location-context" data-location="'.(int)($l['id'] ?? 0).'" data-venue="'.(int)$v['id'].'" aria-label="Venue dashboard"><h1>Venue Dashboard</h1><h2>'.esc_html($v['title']).'</h2>';
             echo '<form method="get" action="'.esc_url(strtok(self::url($v['id'],$tab,$l['id'] ?? 0),'?')).'" class="hwads-dashboard-filters">';
@@ -69,6 +69,7 @@ final class HPADS_Venue_Editor_Dashboard {
             echo self::tabs($v,$tab,$l);
             echo '</nav><h2>'.esc_html(ucfirst($tab)).'</h2>';
             if (current_user_can('create_'.$types[$tab])) { $kind=$tab==='templates'?'templates':$kinds[$tab];$url=HPADS_Admin::url($kind,0);if ($l && in_array($tab,['playlists','devices'],true)) { $url=HIVE_URLs::query('location_id',$l['id'],$url); }if ($tab==='locations') { $url=HIVE_URLs::query('venue_id',$v['id'],$url); }if ($tab!=='templates') { echo '<p><a class="button" href="'.esc_url($url).'">Add New '.esc_html(['playlists'=>'Playlist','devices'=>'Device','locations'=>'Location'][$tab]).'</a></p>'; } }
+            if ($tab==='playlists' && $l && HPADS_Website_Playlists::manage($l['id'])) {echo '<p><a class="button" href="'.esc_url(HPADS_Website_Playlists::page_url(['location'=>$l['id']])).'">Add Website Playlist</a></p>';}
             if ($tab==='devices') { $records=array_values(array_filter(HPADS_Core::all('device'),['HPADS_Venue_Workspace','matches_context']));HPADS_Dashboards::cards(HPADS_Dashboards::device_totals($records,HPADS_Dashboards::health_rows($records)),'Device status overview'); }
             if ($tab==='templates') { HPADS_Venue_Workspace::template_copy_panel(); }
             $table->views();

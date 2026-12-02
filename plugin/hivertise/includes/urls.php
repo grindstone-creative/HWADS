@@ -36,7 +36,7 @@ final class HIVE_URLs {
             $value=$_GET[$key];
             foreach (['hpads','hwads'] as $prefix) {
                 $candidate=preg_replace('/^adpoc/',$prefix,$value);
-                $known=$key==='page' ? (in_array($candidate,['hwads-native','hwads-engagement','hwads-pending-playback','hpads-usb-export','hpads-metrics-sandbox','hpads-snapshot-report'],true) || (strpos($candidate,'hpads-')===0 && class_exists('HPADS_Admin') && isset(HPADS_Admin::PAGES[substr($candidate,6)]))) :
+                $known=$key==='page' ? (in_array($candidate,['hwads-native','hwads-engagement','hwads-pending-playback','hpads-usb-export','hpads-device-exports','hpads-metrics-sandbox','hpads-snapshot-report'],true) || (strpos($candidate,'hpads-')===0 && class_exists('HPADS_Admin') && isset(HPADS_Admin::PAGES[substr($candidate,6)]))) :
                     (in_array($key,['post_type','type'],true) ? post_type_exists($candidate) : isset($wp_filter['admin_post_'.$candidate]));
                 if ($known) { $_GET[$key]=$candidate;$_REQUEST[$key]=$candidate;break; }
             }

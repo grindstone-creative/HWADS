@@ -30,7 +30,7 @@ final class HPADS_Website_Playlists {
 
     static function menu() {
         if (current_user_can('hpads_access') && self::locations()) {
-            add_submenu_page('hpads-dashboard','Website Playlists','Website Playlists','hpads_access',self::PAGE,[self::class,'page']);
+            add_submenu_page(null,'Website Playlists','Website Playlists','hpads_access',self::PAGE,[self::class,'page']);
         }
     }
 
@@ -79,7 +79,7 @@ final class HPADS_Website_Playlists {
         echo '<section class="hive-website-workspace"><h2>Website playlist preview</h2><div class="hive-website-sizes">';
         foreach (['Desktop'=>1100,'Tablet'=>820,'Mobile'=>390] as $label=>$width) { echo '<button type="button" class="button" data-preview-width="'.$width.'" aria-pressed="'.($width===1100?'true':'false').'">'.$label.'</button> '; }
         echo '</div><div class="hive-website-preview-viewport"><iframe id="hive-website-editor-frame" title="Website playlist preview" src="'.esc_url($preview_url).'"></iframe></div><p id="hive-website-preview-status" role="status">Select source playlists to preview their published ads.</p><div id="hive-website-thumbnails" aria-label="Website playback order"></div></section>';
-        echo '<p><a href="'.esc_url(self::page_url()).'">All Website Playlists</a></p>';
+        echo '<p><a href="'.esc_url(HPADS_Venue_Workspace::url($location)).'">Location playlists</a></p>';
         if (!empty($_GET['saved'])) { echo '<div class="notice notice-success"><p>Website playlist saved.</p></div>'; }
         echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'" class="hpads-form">';
         wp_nonce_field('hive_website_playlist_'.$id);

@@ -120,9 +120,9 @@ def usb_exports(archive):
     folders = {}
     size = 0
     for info in archive.infolist():
-        if info.is_dir() and re.fullmatch(r'TV-0[1-9]/', info.filename):
+        if info.is_dir() and re.fullmatch(r'TV-(?:0[1-9]|[1-9][0-9])/', info.filename):
             continue
-        match = re.fullmatch(r'(TV-0[1-9])/(\d{3}\.jpg)', info.filename)
+        match = re.fullmatch(r'(TV-(?:0[1-9]|[1-9][0-9]))/(\d{3}\.jpg)', info.filename)
         if not match or info.flag_bits & 1 or not 0 < info.file_size <= 20 * 1024 * 1024:
             raise ValueError(f'Unexpected export entry: {info.filename}')
         tv, name = match.groups()
@@ -264,6 +264,15 @@ class USBWriterConnection:
             with error:
                 if error.code in (401, 403):
                     raise USBWriterResponseError(error.code, 'The writer key or location authorization was rejected.') from None
+                if path.endswith('/delivery'):
+                    if error.code == 404:
+                        raise USBWriterResponseError(error.code, 'Device exports are not available on this site yet. Update Hivertise before updating the Writer.') from None
+                    try:
+                        detail = json.loads(error.read(8192)).get('message', '')
+                    except (ValueError, AttributeError):
+                        detail = ''
+                    message = ''.join(c for c in str(detail) if c.isprintable())[:300]
+                    raise USBWriterResponseError(error.code, message or f'Device export request failed (HTTP {error.code}).') from None
                 if error.code == 404 and path == '/heartbeat':
                     raise USBWriterResponseError(error.code, 'This WordPress site does not expose the USB Writer heartbeat. Update Hivertise and check the site URL.') from None
                 if error.code == 404:
@@ -413,6 +422,7 @@ def usb_main(argv):
     parser.add_argument('--site', help='Final HTTPS WordPress site URL')
     parser.add_argument('--writer', type=int, help='USB Writer Devices record ID')
     parser.add_argument('--key-file', type=Path, help='Read the writer key from a private file instead of prompting')
+    parser.add_argument('--device', type=int, help='Download one playback device instead of all devices at the location')
     parser.add_argument('--check', action='store_true', help='Download or inspect the ZIP without writing a drive')
     parser.add_argument('--mode', choices=['label', 'manual'], default='manual')
     parser.add_argument('--format', action='store_true', help='Confirm and reformat the selected partition as FAT32')
@@ -458,16 +468,42 @@ def usb_main(argv):
             return 0
         location_id = location['id']
         location_label = ' / '.join(''.join(c for c in str(location[k]) if c.isprintable())[:180] for k in ('venue_name','name'))
-        batch = connection.metadata(location_id)
-        print(f"Downloading current batch ({batch['bytes'] / 1048576:.1f} MB)…")
+        devices = connection.json('/' + str(location_id) + '/devices').get('devices', [])
+        devices = [d for d in devices if not args.device or d['id'] == args.device]
+        if not devices:
+            raise ValueError('No authorized playback devices match this selection.')
+        def catalog(device):
+            with connection.request('/locations/' + str(location_id) + '/delivery', data={'device':device,'operation':'catalog'}) as response:
+                return json.loads(response.read(2 * 1024 * 1024 + 1))
+        selected = []
+        for device in devices:
+            current = catalog(device['id'])
+            if not current.get('history') or current.get('needs_generation'):
+                raise ValueError(device['name'] + ': generate updated device exports in USB Writer first.')
+            selected.append((device['id'], current['history'][0]))
         with tempfile.TemporaryDirectory(prefix='hivertise-usb-') as workspace:
             path = Path(workspace) / 'hivertise-usb.zip'
-            connection.download(location_id, batch, path)
-
+            names, total = set(), 0
+            with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as combined:
+                for device, row in selected:
+                    print(f"Downloading {row['folder']} ({row['bytes'] / 1048576:.1f} MB)…")
+                    with connection.request('/locations/' + str(location_id) + '/delivery', data={'device':device,'operation':'download','export':row['id']}) as response:
+                        raw = response.read(row['bytes'] + 1)
+                    import io, hashlib
+                    if len(raw) != row['bytes'] or hashlib.sha256(raw).hexdigest() != row['sha256']:
+                        raise ValueError('Downloaded export failed checksum verification.')
+                    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                        usb_exports(archive)
+                        for name in archive.namelist():
+                            if name in names: raise ValueError('Devices have conflicting TV drive labels.')
+                            data = archive.read(name); total += len(data)
+                            if total > 250 * 1024 * 1024: raise ValueError('Select one device; combined exports exceed 250 MB.')
+                            names.add(name); combined.writestr(name, data)
             def authorize():
-                if connection.metadata(location_id) != batch:
-                    raise ValueError('The current batch changed. Run the writer again to download it.')
-
+                for device, row in selected:
+                    current = catalog(device)
+                    if current.get('needs_generation') or not current.get('history') or current['history'][0]['id'] != row['id']:
+                        raise ValueError('Device content changed. Check exports again before writing.')
             with zipfile.ZipFile(path) as archive:
                 if args.check:
                     return usb_check(archive)

@@ -173,7 +173,9 @@ final class HPADS_Core {
         }
         $values['kind']=$kind;
         if (!$wpdb->insert(self::table(),$values)) { return self::error('Database insert failed.'); }
-        return (int)$wpdb->insert_id;
+        $created=(int)$wpdb->insert_id;
+        if($kind==='location' && class_exists('HIVE_Location_Defaults'))HIVE_Location_Defaults::create($created);
+        return $created;
     }
     // Display only: storage and native date inputs retain their machine formats.
     static function display_datetime($value,$zone=false) {

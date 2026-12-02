@@ -240,7 +240,7 @@ def main():
                             current_play.add(now-observed_at)
                         observed_at = now
                         if now - last_status >= 10:
-                            atomic_json(state, {'state': 'playing' if loaded_at else 'idle', 'updated_at': time.time(), 'version_id': item.get('version_id', 0) if loaded_at else 0, 'placement_id': item.get('placement_id'), 'engine': 'mpv', 'media_files': [item['file']]})
+                            atomic_json(state, {'state': 'playing' if loaded_at else 'idle', 'updated_at': time.time(), 'version_id': item.get('version_id', 0) if loaded_at else 0, 'placement_id': item.get('placement_id'), 'content_version':item.get('content_version','') if loaded_at else '', 'engine': 'mpv', 'media_files': [item['file']]})
                             last_status = now
                         if loaded_at and item.get('type') != 'video' and now - loaded_at >= max(1, duration):
                             outcome = 'completed'

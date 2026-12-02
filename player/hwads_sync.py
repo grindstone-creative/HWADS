@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '0.6.15'
+VERSION = '0.6.16'
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -517,8 +517,13 @@ class Sync:
                 versions[slot] = int(manifest['version_id'])
                 rows = self.cache_items(manifest, orientation)
             slots[slot] = rows
+        content_version = payload.get('content_version', '')
+        if content_version and (not isinstance(content_version,str) or len(content_version)!=64 or any(c not in '0123456789abcdef' for c in content_version)):
+            raise ValueError('Invalid device content version')
+        for rows in slots.values():
+            for row in rows: row['content_version'] = content_version
         # Single atomic activation: all media already verified. Existing files retained for offline playback.
-        active = {'schema': 1, 'device_id': payload['device_id'], 'orientation': orientation, 'house_in_rotation': bool(payload.get('house_in_rotation')),
+        active = {'content_version':content_version, 'schema': 1, 'device_id': payload['device_id'], 'orientation': orientation, 'house_in_rotation': bool(payload.get('house_in_rotation')),
                   'secondary_mode': 'interleave' if payload.get('secondary_mode') == 'interleave' else 'fallback', 'versions': versions, **slots}
         if mix.get('enabled'):
             active['playback_mix'] = {'enabled': True, 'signature': str(mix.get('signature', ''))[:128],
@@ -536,7 +541,7 @@ class Sync:
         except (OSError,ValueError,KeyError,TypeError):branding_ok=False;logging.warning('Box logo sync failed; keeping cached branding')
         self.interval = max(60, min(3600, int(payload.get('heartbeat_seconds', 300))))
         self.etag = etag if branding_ok else ''
-        self.state = {**self.state, 'client_version': VERSION, 'etag': self.etag, 'versions': versions, 'interval': self.interval, 'synced_at': time.time()}
+        self.state = {**self.state, 'client_version': VERSION, 'etag': self.etag, 'versions': versions, 'content_version':content_version, 'delivery_error':'', 'interval': self.interval, 'synced_at': time.time()}
         atomic_json(self.state_path, self.state)
         logging.info('Activated complete playlist version(s): %s', versions)
         return True
@@ -554,7 +559,16 @@ class Sync:
                 'state': state, 'error': 'Sync failed; keeping last complete playlist' if error else str(player.get('error') or '')[:160],
                 'placement_id': player.get('placement_id', 0) if playing else 0, 'engine': player.get('engine', 'unknown'),
                 'system_health':self.system_health.sample(), 'last_sync_utc': int(self.state.get('synced_at', 0)), 'disk_free_bytes': shutil.disk_usage(self.root).free, 'sync_version': VERSION, 'purge_command_id':self.state.get('purge_command_id',''), 'purge_files':self.state.get('purge_files',0), 'purge_bytes':self.state.get('purge_bytes',0)}
+        downloaded = self.state.get('content_version', '')
+        installed = player.get('content_version', '') if fresh else ''
+        body['delivery'] = {'downloaded_version':downloaded, 'installed_version':installed,
+                            'state':'failed' if error else 'current' if downloaded and installed == downloaded else 'downloaded' if downloaded else 'pending',
+                            'error':'Sync failed; keeping last complete playlist' if error else ''}
         response, _ = request(self.api + '/heartbeat', {**self.headers(), 'Content-Type': 'application/json'}, json.dumps(body).encode())
+        desired = response.get('delivery', {}).get('desired_version', '')
+        if desired and desired != self.state.get('content_version', ''):
+            # Check-ins can discover a publication made after the preceding sync.
+            self.sync()
         for command in response.get('commands', []):
             if command.get('type') == 'purge_unused_media' and command.get('id') != self.state.get('purge_command_id'):
                 files, size = self.purge()

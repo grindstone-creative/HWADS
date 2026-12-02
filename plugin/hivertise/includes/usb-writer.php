@@ -100,9 +100,10 @@ final class HPADS_USB_Writer {
             if (!$device) { continue; }
             if ((int)$device['parent_id']!==$location || self::is_writer($device) || empty($device['data']['enabled'])) { continue; }
             if (HPADS_Storage::active() && get_post_status(HPADS_Storage::post_id($device['id']))==='trash') { continue; }
-            $folder=$mapping[$device['id']]??null;
+            $assigned=get_option('hive_export_folder_'.$device['id'],[]);
+            $folder=(($assigned['location']??0)===$location?$assigned['folder']:null)??($mapping[$device['id']]??null);
             $devices[]=['id'=>(int)$device['id'],'name'=>$device['title'],
-                'folder'=>is_string($folder)&&preg_match('/^TV-0[1-9]$/D',$folder)?$folder:null];
+                'folder'=>is_string($folder)&&preg_match('/^TV-(?:0[1-9]|[1-9][0-9])$/D',$folder)?$folder:null];
         }
         usort($devices,function($a,$b){return strnatcasecmp($a['name'],$b['name']);});
         $response=new WP_REST_Response(['devices'=>$devices]);

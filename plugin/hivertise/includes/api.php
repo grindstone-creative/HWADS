@@ -49,6 +49,7 @@ final class HPADS_API {
             $payload[$slot]=self::player_manifest($manifest,HPADS_Box_Attribution::context($d));
         }
         $payload['playback_mix']=HPADS_Playback_Mix::payload($d,$l);
+        $payload['content_version']=HIVE_Device_Delivery::version($d);
         $tag='"'.hash('sha256',wp_json_encode($payload)).'"';
         $r=new WP_REST_Response($request->get_header('if-none-match')===$tag ? null : $payload,$request->get_header('if-none-match')===$tag ? 304 : 200);
         $r->header('ETag',$tag); return $r;
@@ -60,7 +61,7 @@ final class HPADS_API {
         $out['items']=array_map(function($item) use($fields,$manifest,$qr_context) {
             if($qr_context&&!empty($item['placement_id']))$item['qr_url']=HPADS_Visit_Metrics::qr_url($item,(int)$manifest['version_id'],(int)($manifest['playlist_id']??0),$qr_context);
             $item=array_intersect_key($item,array_flip($fields));
-            $item['overlays']=array_map(function($o){return array_intersect_key($o,array_flip(['type','x','y','width','text','size','color','background','align','font','url','sha256','bytes','mime']));},$item['overlays'] ?? []);
+            $item['overlays']=array_map(function($o){return array_intersect_key($o,array_flip(['type','x','y','width','text','size','color','background','align','font','font_asset','url','sha256','bytes','mime']));},$item['overlays'] ?? []);
             return $item;
         },$manifest['items'] ?? []);
         return $out;
@@ -86,8 +87,9 @@ final class HPADS_API {
         HPADS_Device_Health::acknowledge($d['id'],$body);
         $ok=$wpdb->replace($table,['device_id'=>$d['id'],'last_seen'=>$now,'payload'=>wp_json_encode($payload)]);
         if ($ok===false) { return HPADS_Core::error('Cannot record heartbeat.',500); }
+        $delivery=HIVE_Device_Delivery::heartbeat($d,$body);
         $command=HPADS_Device_Health::command($d['id']);
-        return new WP_REST_Response(['commands'=>($command['status'] ?? '')==='pending'?[['type'=>'purge_unused_media','id'=>$command['id']]]:[],'ok'=>true]);
+        return new WP_REST_Response(['commands'=>($command['status'] ?? '')==='pending'?[['type'=>'purge_unused_media','id'=>$command['id']]]:[],'ok'=>true,'delivery'=>$delivery]);
     }
     static function no_cache($response,$server,$request) {
         if (preg_match('#^/(adpoc|hpads)/v1/#',$request->get_route())) {

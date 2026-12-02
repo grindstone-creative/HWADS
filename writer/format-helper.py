@@ -10,7 +10,7 @@ import sys
 
 
 def format_partition(node, identity, label, operation='format'):
-    if os.geteuid() != 0 or not re.fullmatch(r'/dev/[a-zA-Z0-9]+', node) or not re.fullmatch(r'TV-0[1-9]', label):
+    if os.geteuid() != 0 or not re.fullmatch(r'/dev/[a-zA-Z0-9]+', node) or not re.fullmatch(r'TV-(?:0[1-9]|[1-9][0-9])', label):
         raise ValueError('Invalid format request.')
     if not re.fullmatch(r'\d+:\d+', identity) or operation not in ('format', 'initialize'):
         raise ValueError('Invalid drive identity.')

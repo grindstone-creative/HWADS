@@ -284,7 +284,7 @@ final class HPADS_Admin {
                 $location = HPADS_Core::get($r['parent_id'], 'location');
                 $locations = $writer ? HPADS_USB_Writer::authorized_locations($r) :
                     ($location ? [['id'=>$location['id'], 'name'=>$location['title']]] : []);
-                HPADS_USB_Batches::admin_links($locations, $writer ? 0 : (int)$r['id']);
+                echo '<p><a class="button" href="'.esc_url(HIVE_Device_Delivery::url($r['id'])).'">USB exports</a></p>';
             }
             if ($r) { self::check('Rotate device key (old key stops working immediately)','rotate_key',false); }
             if (HPADS_Device_Duplicate::allowed($r)) { echo '<p><a class="button" href="'.esc_url(HPADS_Device_Duplicate::url($r)).'">Duplicate device</a></p><p class="description">Copies saved playback settings into a new device at this location for USB setup. Connection details and history are not copied. Rotate the new device key before connecting a Hive device.</p>'; }

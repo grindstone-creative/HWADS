@@ -1,4 +1,4 @@
-"""Writer application model. Hardware operations stay independent of the desktop interface."""
+"""Writer application model. Hardware operations stay outside the interface server."""
 import hashlib
 import importlib.util
 import io
@@ -13,7 +13,7 @@ import threading
 import time
 import zipfile
 
-VERSION = '1.0.6'
+VERSION = '1.0.7'
 PLAYER = Path(__file__).resolve().parent.parent / 'player'
 if not PLAYER.exists():
     PLAYER = Path(__file__).resolve().parent / 'runtime'
@@ -173,6 +173,7 @@ class Writer:
         self.error = ''
         self.notice = ''
         self.result = None
+        self.receipts = private_json(self.root / 'delivery-receipts.json', [])
         self.history = private_json(self.root / 'activity.json', [])[-30:]
         self.enrolled = self.config.get('enrolled', {})
         self.network_busy = False
@@ -185,6 +186,13 @@ class Writer:
             except (ValueError, KeyError, TypeError):
                 self.credentials = {}
                 self.connection_error = 'Open Settings to repair the saved connection.'
+
+    def is_enrolled(self, drive):
+        token=enrollment(drive)
+        if not token or self.enrolled.get(token)!=drive.get('label'):return False
+        mapping=(self.content_meta or {}).get('devices',{})
+        assigned=self.config.get('drive_assignments',{}).get(token,{})
+        return not mapping or str(assigned.get('device')) in [str(k) for k,v in mapping.items() if v==drive.get('label')]
 
     def save(self):
         self.config.update(mode=self.mode, location=self.location, enrolled=self.enrolled)
@@ -225,7 +233,7 @@ class Writer:
         with self.mutex:
             if self.location != location:
                 raise ValueError('The selected property changed. Choose local content again.')
-            self.stage(raw, {'label': 'Local export', 'location': location})
+            self.stage(raw, {'label':'Local export','location':location})
 
     def require_idle(self):
         if self.closed.is_set():
@@ -290,48 +298,137 @@ class Writer:
                 self.notice = 'Connected. Refresh exports to check prepared content.'
         self.launch_network(job)
 
-    def refresh(self):
+    def delivery(self, data):
+        """Only devices returned by this Writer's authorized location can be requested."""
+        device = int(data.get('device', 0))
+        if device not in [x['id'] for x in self.devices.get(str(self.location), [])]:
+            raise ValueError('Choose an authorized device at this location.')
+        with self.connection.request('/locations/' + str(self.location) + '/delivery', data=data) as response:
+            if data.get('operation') == 'download':
+                raw = response.read(250 * 1024 * 1024 + 1)
+                if len(raw) > 250 * 1024 * 1024:
+                    raise ValueError('Export exceeds 250 MB.')
+                return raw
+            result = json.loads(response.read(2 * 1024 * 1024 + 1))
+        if data.get('operation') == 'plan':
+            self.delivery_assets = {}
+            def collect(value):
+                if isinstance(value,dict):
+                    for key,item in value.items():
+                        if key=='url' and isinstance(item,str):self.delivery_assets[hashlib.sha256(item.encode()).hexdigest()]=item
+                        else:collect(item)
+                elif isinstance(value,list):
+                    for item in value:collect(item)
+            collect(result['plan']['slides'])
+        return result
+
+    def delivery_asset(self, url):
+        from urllib.parse import urlsplit
+        from urllib.request import Request
+        digest=hashlib.sha256(url.encode()).hexdigest()
+        if getattr(self, 'delivery_assets', {}).get(digest)!=url:
+            raise ValueError('Generate a device plan before loading its artwork.')
+        parsed, site = urlsplit(url), urlsplit(self.credentials['site'])
+        # Fetch only plan-issued assets on the configured HTTPS origin; redirects are disabled.
+        if parsed.scheme != 'https' or (parsed.hostname, parsed.port) != (site.hostname, site.port) or parsed.username or parsed.password:
+            raise ValueError('Artwork must be hosted on the configured Hivertise site for Writer generation.')
+        with self.connection.opener.open(Request(url), timeout=45) as response:
+            raw = response.read(20 * 1024 * 1024 + 1)
+            kind = response.headers.get_content_type()
+        if len(raw) > 20 * 1024 * 1024 or kind not in ('image/jpeg', 'image/png', 'image/webp', 'font/woff2', 'font/woff', 'application/font-woff'):
+            raise ValueError('Unsupported or oversized artwork asset.')
+        return raw
+
+    def generate(self, device=0):
+        with self.mutex:
+            self.require_idle()
+            if not self.connection or not self.location:raise ValueError('Connect the Writer and choose a property first.')
+            self.paused=True
         def job():
-            if not self.connection or not self.location:
-                raise ValueError('Connect this Writer and choose a location first.')
-            devices = self.connection.json('/' + str(self.location) + '/devices').get('devices', [])
+            import base64
+            from native_render import render
+            devices=self.connection.json('/'+str(self.location)+'/devices').get('devices',[])
             with self.mutex:
-                self.devices[str(self.location)] = devices
-                atomic_json(self.root / 'devices.json', self.devices)
-            batch = self.connection.metadata(self.location)
-            if self.content_meta and batch['id'] == self.content_meta.get('batch'):
-                with self.mutex:
-                    self.available = None
-                    self.notice = 'The selected export is current.'
-                    self.connection_error = ''
-                return
-            # Checking never silently activates a newer export.
-            with self.mutex:
-                self.available = batch
-                self.notice = 'A prepared export is available. Select Use this export to download it.'
-                self.connection_error = ''
+                self.devices[str(self.location)]=devices
+                atomic_json(self.root/'devices.json',self.devices)
+            choices=[x for x in self.devices.get(str(self.location),[]) if not device or x['id']==device]
+            if not choices:raise ValueError('Choose an authorized TV at this property.')
+            for selected in choices:
+                identifier=selected['id']
+                catalog=self.delivery({'device':identifier,'operation':'catalog'})
+                if not catalog['needs_generation']:continue
+                data=self.delivery({'device':identifier,'operation':'plan'});plan=data['plan']
+                prepared=getattr(self,'_generated',None)
+                if prepared and prepared[0]==plan['export_version']:
+                    raw=prepared[1]
+                else:
+                    output=io.BytesIO();cache={}
+                    with zipfile.ZipFile(output,'w',zipfile.ZIP_STORED) as archive:
+                        for index,item in enumerate(plan['slides']):
+                            self.notice=f"Generating {selected['name']} · {index+1} / {len(plan['slides'])}"
+                            key=json.dumps(item,sort_keys=True)
+                            if key not in cache:cache[key]=render(item,self.delivery_asset)
+                            archive.writestr(plan['folder']+f'/{index+1:03}.jpg',cache[key])
+                            if output.tell()>250*1024*1024:raise ValueError('Device export exceeds 250 MB.')
+                    raw=output.getvalue();self._generated=(plan['export_version'],raw)
+                for offset in range(0,len(raw),data['chunk_bytes']):
+                    self.notice=f"Saving {selected['name']} · {offset*100//len(raw)}%"
+                    self.delivery({'device':identifier,'operation':'chunk','ticket':data['ticket'],'offset':offset,'data':base64.b64encode(raw[offset:offset+data['chunk_bytes']]).decode()})
+                self.notice='Verifying saved export…'
+                self.delivery({'device':identifier,'operation':'finish','ticket':data['ticket'],'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()})
+            self.check_catalogs()
+            self.notice='Exports saved. Choose an export and download it before preparing a drive.'
         self.launch_network(job)
 
-    def download(self):
-        batch = getattr(self, 'available', None)
-        if not batch:
-            raise ValueError('Refresh exports first.')
+    def refresh(self):
+        self.launch_network(self.check_catalogs)
+
+    def check_catalogs(self):
+        if not self.connection or not self.location:
+            raise ValueError('Connect this Writer and choose a location first.')
+        devices = self.connection.json('/' + str(self.location) + '/devices').get('devices', [])
+        catalogs = []
+        for device in devices:
+            with self.connection.request('/locations/' + str(self.location) + '/delivery', data={'device':device['id'], 'operation':'catalog'}) as response:
+                catalogs.append(json.loads(response.read(2 * 1024 * 1024 + 1)))
+        with self.mutex:
+            self.devices[str(self.location)] = devices
+            atomic_json(self.root / 'devices.json', self.devices)
+            self.catalogs = catalogs
+            self.available = {'created_at':'Latest saved exports', 'devices':len(catalogs)} if any(x['history'] for x in catalogs) else None
+            self.notice = 'Exports checked. Generate changed devices or choose a saved export.'
+            self.connection_error = ''
+
+    def download(self, device=0, export=''):
+        catalogs = getattr(self, 'catalogs', [])
+        selected = [x for x in catalogs if not device or x['device'] == device]
+        if not selected or any(not x['history'] for x in selected):
+            raise ValueError('Generate an export for each selected device first.')
         def job():
-            import tempfile
-            devices = self.connection.json(f'/{self.location}/devices').get('devices', [])
-            mapping = {str(device['id']): device['folder'] for device in devices if device.get('folder')}
-            with tempfile.TemporaryDirectory(dir=self.root) as name:
-                path = Path(name) / 'export.zip'
-                self.connection.download(self.location, batch, path)
-                raw = path.read_bytes()
-            # stage is guarded by the same network task, other mutations remain blocked.
+            mappings, versions, names = {}, {}, set()
+            output = io.BytesIO()
+            with zipfile.ZipFile(output, 'w', zipfile.ZIP_STORED) as combined:
+                for entry in selected:
+                    row = next((x for x in entry['history'] if x['id'] == export), None) if export else entry['history'][0]
+                    if not row: raise ValueError('Choose a retained export for this device.')
+                    with self.connection.request('/locations/' + str(self.location) + '/delivery', data={'device':entry['device'], 'operation':'download', 'export':row['id']}) as response:
+                        raw = response.read(row['bytes'] + 1)
+                    if len(raw) != row['bytes'] or hashlib.sha256(raw).hexdigest() != row['sha256']:
+                        raise ValueError('Downloaded export failed checksum verification.')
+                    archive_data(raw)
+                    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                        for name in archive.namelist():
+                            if name in names: raise ValueError('Devices have conflicting drive labels. Assign unique TV labels before loading all devices.')
+                            names.add(name); combined.writestr(name, archive.read(name))
+                    if output.tell() > 250 * 1024 * 1024: raise ValueError('Combined export exceeds 250 MB. Select a single device.')
+                    mappings[str(entry['device'])] = row['folder']
+                    versions[str(entry['device'])] = {'export':row['id'], 'sha256':row['sha256'], 'content_version':row['content_version']}
+                    self.queue_receipt(entry['device'], row, 'downloaded')
             with self.mutex:
                 self.network_busy = False
                 try:
-                    self.stage(raw, {'batch': batch['id'], 'label': batch.get('created_at', 'Prepared export'),
-                                     'location': self.location, 'site': self.credentials['site'], 'writer': self.credentials['writer'], 'devices': mapping})
-                finally:
-                    self.network_busy = True
+                    self.stage(output.getvalue(), {'label':'Verified device exports', 'location':self.location, 'site':self.credentials['site'], 'writer':self.credentials['writer'], 'devices':mappings, 'versions':versions})
+                finally: self.network_busy = True
                 self.available = None
         self.launch_network(job)
 
@@ -375,7 +472,7 @@ class Writer:
                 raise ValueError('No prepared content is selected for this TV.')
             if identity in self.handled and automatic:
                 return
-            if automatic and (not enrollment(drive) or self.enrolled.get(enrollment(drive)) != tv or drive.get('label') != tv):
+            if automatic and (not self.is_enrolled(drive) or drive.get('label') != tv):
                 raise ValueError('This drive is not authorized for automatic writing.')
             self.handled.add(identity)
             self.busy = True
@@ -402,6 +499,9 @@ class Writer:
                        'at': time.time(), 'export': meta.get('sha256'), 'batch': meta.get('batch')}
                 self.history = ([row] + self.history)[:30]
                 atomic_json(self.root / 'activity.json', self.history)
+                for device, folder in meta.get('devices', {}).items():
+                    version = meta.get('versions', {}).get(str(device))
+                    if folder == tv and version: self.queue_receipt(int(device), version, 'installed' if success else 'failed')
         threading.Thread(target=run, daemon=True).start()
 
     def start_format(self, data):
@@ -415,7 +515,7 @@ class Writer:
         if not device:
             raise ValueError('Choose an available device at this location.')
         tv = str(data.get('tv', ''))
-        if not re.fullmatch(r'TV-0[1-9]', tv):
+        if not re.fullmatch(r'TV-(?:0[1-9]|[1-9][0-9])', tv):
             raise ValueError('Choose a TV drive label.')
         if device.get('folder') and device['folder'] != tv:
             raise ValueError('Use the TV label assigned to this device in the prepared export.')
@@ -477,10 +577,12 @@ class Writer:
                 values['key'] = self.credentials.get('key', '')
             self.connect(values)
             return
+        if name == 'generate':
+            self.generate(int(data.get('device',0))); return
         if name == 'refresh':
             self.refresh(); return
         if name == 'download':
-            self.download(); return
+            self.download(int(data.get('device', 0)), str(data.get('export', ''))); return
         with self.mutex:
             self.require_idle()
             if name == 'mode':
@@ -496,6 +598,7 @@ class Writer:
                 if not any(x['id'] == location for x in self.locations):
                     raise ValueError('Choose an available location.')
                 self.location = location
+                self.catalogs=[];self.available=None
                 self.content, self.content_meta = {}, None
                 self.available = None
                 self.paused = True
@@ -510,6 +613,8 @@ class Writer:
                 if not token:
                     raise ValueError('This drive has no stable serial number. Use Detect and confirm for this drive.')
                 self.enrolled[token] = drive['label']
+                matches=[key for key,value in (self.content_meta or {}).get('devices',{}).items() if value==drive['label']]
+                if len(matches)==1:self.config.setdefault('drive_assignments',{})[token]={'device':int(matches[0]),'tv':drive['label']}
                 self.save()
                 self.notice = drive['label'] + ' is authorized for automatic writing.'
             elif name == 'revoke':
@@ -531,7 +636,7 @@ class Writer:
     def state(self):
         with self.mutex:
             drives = [{'node': node, 'label': value.get('label') or 'Unnamed drive', 'bytes': value['size'],
-                       'identity': stamp(value), 'enrolled': bool(enrollment(value) and self.enrolled.get(enrollment(value)) == value.get('label')),
+                       'identity': stamp(value), 'enrolled': self.is_enrolled(value),
                        'can_enroll': bool(enrollment(value)), 'blank': bool(value.get('blank'))} for node, value in self.drives.items()]
             location = next((x for x in self.locations if x['id'] == self.location), None)
             return {'version': VERSION, 'mode': self.mode, 'paused': self.paused, 'drives': drives,
@@ -540,8 +645,29 @@ class Writer:
                     'connected': self.connected, 'connection_error': self.connection_error, 'locations': self.locations,
                     'devices': self.devices.get(str(self.location), []), 'location': self.location, 'location_label': (' / '.join((location['venue_name'], location['name'])) if location else 'Choose a location'),
                     'content': self.content_meta, 'folders': {tv: len(files) for tv, files in self.content.items()},
-                    'available': getattr(self, 'available', None), 'site': self.credentials.get('site', ''), 'writer': self.credentials.get('writer', ''),
+                    'catalogs': getattr(self, 'catalogs', []), 'available': getattr(self, 'available', None), 'site': self.credentials.get('site', ''), 'writer': self.credentials.get('writer', ''),
                     'setup': not bool(self.credentials)}
+
+    def queue_receipt(self, device, row, state):
+        with self.mutex:
+            receipt={'site':self.credentials.get('site'), 'writer':self.credentials.get('writer'), 'location':self.location,
+                     'device':device, 'operation':'receipt', 'export':row.get('id') or row.get('export'), 'sha256':row['sha256'], 'state':state}
+            if receipt not in self.receipts: self.receipts.append(receipt)
+            self.receipts=self.receipts[-100:]
+            atomic_json(self.root / 'delivery-receipts.json', self.receipts)
+
+    def flush_receipts(self):
+        with self.mutex:
+            pending=list(self.receipts)
+        for row in pending:
+            if (row['site'], row['writer']) != (self.credentials.get('site'), self.credentials.get('writer')): continue
+            payload={k:v for k,v in row.items() if k not in ('site','writer','location')}
+            with self.connection.request('/locations/'+str(row['location'])+'/delivery', data=payload) as response:
+                result=json.loads(response.read(1024))
+            if result.get('ok') is not True: raise ValueError('The USB write report was not confirmed.')
+            with self.mutex:
+                if row in self.receipts:self.receipts.remove(row)
+                atomic_json(self.root / 'delivery-receipts.json', self.receipts)
 
     def loop(self):
         while not self.closed.wait(1):
@@ -550,6 +676,7 @@ class Writer:
                 self.last_heartbeat = time.monotonic()
                 try:
                     self.connection.heartbeat()
+                    self.flush_receipts()
                     with self.mutex:
                         self.connected = True
                 except Exception:

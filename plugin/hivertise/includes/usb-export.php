@@ -7,11 +7,6 @@ final class HPADS_USB_Export {
     const MAX_SLIDES = 60;
 
     static function init() {
-        add_action('admin_menu', function () {
-            if (self::devices()) {
-                add_submenu_page('hpads-dashboard', 'Export for USB', 'Export for USB', 'hpads_access', self::PAGE, [self::class, 'page']);
-            }
-        }, 30);
         add_action('wp_ajax_hpads_usb_plan', [self::class, 'request']);
         add_action('admin_enqueue_scripts', function () {
             if (($_GET['page'] ?? '') !== self::PAGE || !self::devices()) { return; }
@@ -113,10 +108,10 @@ final class HPADS_USB_Export {
         wp_send_json_success(['tvs'=>$result,'ticket'=>$ticket]);
     }
 
-    static function group($version, $device, $location, $now, $context) {
+    static function group($version, $device, $location, $now, $context, $authorized=false) {
         $manifest = HPADS_Core::version($version);
         $playlist = $manifest ? HPADS_Core::get($manifest['playlist_id'], 'playlist') : null;
-        if (!$playlist || !HPADS_Core::can($playlist) || (int)$playlist['parent_id'] !== (int)$location['id'] ||
+        if (!$playlist || (!$authorized && !HPADS_Core::can($playlist)) || (int)$playlist['parent_id'] !== (int)$location['id'] ||
             (int)$manifest['location_id'] !== (int)$location['id']) { return []; }
         $items = [];
         foreach ($manifest['items'] as $item) {
@@ -132,7 +127,7 @@ final class HPADS_USB_Export {
         return ['title'=>$playlist['title'], 'items'=>HPADS_API::player_manifest($manifest, $context)['items']];
     }
 
-    static function plan($device, $once, $limit, $now) {
+    static function plan($device, $once, $limit, $now, $authorized=false) {
         $location = HPADS_Core::get($device['parent_id'], 'location');
         $mix = $location['data']['playback_mix'] ?? [];
         $mixed = !empty($mix['enabled']) && HPADS_Playback_Mix::mode($device['data']) === 'inherit';
@@ -157,11 +152,11 @@ final class HPADS_USB_Export {
         if (empty($context['box_ref'])) { return new WP_Error('usb_tv', 'Could not create this TV’s attribution reference.'); }
         $groups = [];
         foreach ($candidates as $version=>$weight) {
-            $group = self::group($version, $device, $location, $now, $context);
+            $group = self::group($version, $device, $location, $now, $context, $authorized);
             if (!empty($group['items'])) { $groups[] = $group + ['weight'=>$weight]; }
         }
         if (!$groups && $fallback) {
-            $group = self::group($fallback, $device, $location, $now, $context);
+            $group = self::group($fallback, $device, $location, $now, $context, $authorized);
             if (!empty($group['items'])) { $groups[] = $group + ['weight'=>1]; }
         }
         $counts = array_map(function ($group) { return count($group['items']); }, $groups);

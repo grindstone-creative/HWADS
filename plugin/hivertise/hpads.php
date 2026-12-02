@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hivertise
  * Description: Central venue, device, media and playlist management.
- * Version: 0.0.44
+ * Version: 0.0.45
  * Requires at least: 6.4
  * Requires PHP: 8.0
  * Author: Hivertise
@@ -10,7 +10,7 @@
  * Text Domain: hpads
  */
 if (!defined('ABSPATH')) { exit; }
-define('HPADS_VERSION', '0.0.44');
+define('HPADS_VERSION', '0.0.45');
 define('HPADS_FILE', __FILE__);
 require_once __DIR__.'/includes/urls.php';
 HIVE_URLs::init();
@@ -148,3 +148,8 @@ HPADS_Website_Playlists::init();
 
 require_once __DIR__.'/includes/community-sections.php';
 HPADS_Community_Sections::init();
+
+require_once __DIR__.'/includes/device-delivery.php';
+HIVE_Device_Delivery::init();
+
+require_once __DIR__.'/includes/location-defaults.php';

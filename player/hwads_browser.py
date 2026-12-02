@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.serve_file(self.server.assets / name)
     def row_output(self, row):
-        value={k:row.get(k) for k in ('file','type','duration','start_utc','end_utc','placement_id','version_id','analytics_grant','transition_in','transition_out','qr_enabled','qr_url','qr_layout','overlays','width','height','mix_group','mix_weight','mix_signature','mix_fallback')}
+        value={k:row.get(k) for k in ('file','type','duration','start_utc','end_utc','placement_id','version_id','content_version','analytics_grant','transition_in','transition_out','qr_enabled','qr_url','qr_layout','overlays','width','height','mix_group','mix_weight','mix_signature','mix_fallback')}
         if self.server.screensaver:
             value.pop('analytics_grant', None)
         value['url']='media/'+urllib.parse.quote(row['file'],safe='')
@@ -165,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             status={'state':data.get('state') if data.get('state') in ('playing','idle','error') else 'idle',
                     'updated_at':time.time(),'version_id':max(0,int(data.get('version_id') or 0)),
-                    'placement_id':max(0,int(data.get('placement_id') or 0)), 'engine':'browser',
+                    'placement_id':max(0,int(data.get('placement_id') or 0)), 'content_version':str(data.get('content_version') or '')[:64], 'engine':'browser',
                     'error':str(data.get('error') or '')[:160], 'media_files':[str(x)[:256] for x in data.get('media_files',[])[:4]]}
             atomic_json(self.server.root/'config/player-state.json',status)
             self.server.last_ping=time.monotonic()

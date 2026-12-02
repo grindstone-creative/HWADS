@@ -62,12 +62,19 @@ def build_window(Gtk, GLib, model):
             self.add_to(row, self.location, expand=True)
             self.refresh = self.button('Check for export', lambda: self.submit('refresh'))
             self.add_to(row, self.refresh)
+            self.device_export = Gtk.ComboBoxText()
+            self.device_export.connect('changed',lambda *_:self.render() if not self.rendering else None)
+            self.add_to(location,self.device_export)
+            self.saved_export = Gtk.ComboBoxText()
+            self.add_to(location,self.saved_export)
+            self.generate = self.button('Generate updated exports',lambda:self.submit('generate',device=int(self.device_export.get_active_id() or 0)))
+            self.add_to(location,self.generate)
             self.export = self.label()
             self.add_to(location, self.export)
             self.offer = self.label()
             self.add_to(location, self.offer)
             row = self.row(location)
-            self.download = self.button('Use this export', lambda: self.submit('download'))
+            self.download = self.button('Download selected export', lambda: self.submit('download',device=int(self.device_export.get_active_id() or 0),export=self.saved_export.get_active_id() or ''))
             self.import_button = self.button('Open local content…', self.import_content)
             for widget in (self.download, self.import_button):
                 self.add_to(row, widget)
@@ -186,13 +193,23 @@ def build_window(Gtk, GLib, model):
             self.pause.set_visible(s['mode'] == 'automatic')
             self.pause.set_label('Resume automatic writing' if s['paused'] else 'Pause automatic writing')
             self.pause.set_sensitive(not blocked and (bool(s['folders']) or not s['paused']))
+            options(self.device_export,[('0','All TVs at this property')]+[(str(x['id']),x['name']) for x in s['devices']])
+            chosen=self.device_export.get_active_id() or '0'
+            catalog=next((x for x in s.get('catalogs',[]) if str(x['device'])==chosen),None)
+            versions=(catalog or {}).get('history',[])
+            from datetime import datetime
+            choices=[('','Latest—recommended')]+[(x['id'],datetime.fromisoformat(x['created_at'].replace('Z','+00:00')).astimezone().strftime('%b %d, %Y %I:%M %p')+(' · Latest—recommended' if n==0 else '')) for n,x in enumerate(versions)]
+            options(self.saved_export,choices)
+            self.device_export.set_sensitive(not blocked and bool(s['devices']))
+            self.saved_export.set_sensitive(not blocked and bool(versions))
+            self.generate.set_sensitive(not blocked and s['connected'] and bool(s['devices']))
             content = s['content']
             self.export.set_text(('Selected: ' + str(content['label']) + ' · ' + ', '.join(s['folders']) + ' · Available offline')
                                  if content else 'No export selected. Check Hivertise or open local content.')
             self.offer.set_visible(bool(s['available']))
-            self.offer.set_text('Available export: ' + str((s['available'] or {}).get('created_at') or 'Prepared content'))
+            self.offer.set_text((catalog or {}).get('error') or ('Changes available. Generate an updated export.' if (catalog or {}).get('needs_generation') else 'Saved exports are ready to download.'))
             self.download.set_visible(bool(s['available']))
-            self.download.set_sensitive(s['connected'] and not blocked)
+            self.download.set_sensitive(s['connected'] and not blocked and (bool(versions) if chosen!='0' else all(x.get('history') for x in s.get('catalogs',[]))))
             self.refresh.set_sensitive(bool(s['location']) and not blocked)
             self.import_button.set_sensitive(not blocked and (s['mode'] != 'automatic' or s['paused']))
             self.settings_button.set_sensitive(not blocked)
@@ -352,7 +369,7 @@ def build_window(Gtk, GLib, model):
             def assign(*_):
                 device_id = int(device.get_active_id())
                 fixed = labels[device_id]
-                free = [f'TV-{slot:02}' for slot in range(1, 10) if f'TV-{slot:02}' not in labels.values()]
+                free = [f'TV-{slot:02}' for slot in range(1, 100) if f'TV-{slot:02}' not in labels.values()]
                 options(choice, [(key, key) for key in ([fixed] if fixed else free)])
                 choice.set_sensitive(not fixed)
                 box.set_response_sensitive(Gtk.ResponseType.OK, bool(choice.get_active_id()))
@@ -374,7 +391,7 @@ def build_window(Gtk, GLib, model):
             kind = Gtk.ComboBoxText()
             tv = Gtk.ComboBoxText()
             options(kind, [('zip', 'Hivertise export ZIP'), ('folder', 'Prepared TV folder'), ('images', 'JPEGs for one TV')])
-            options(tv, [(f'TV-{n:02}', f'TV-{n:02}') for n in range(1, 10)])
+            options(tv, [(f'TV-{n:02}', f'TV-{n:02}') for n in range(1, 100)])
             self.add_to(content, kind)
             self.add_to(content, tv)
             kind.connect('changed', lambda widget: tv.set_sensitive(widget.get_active_id() == 'images'))

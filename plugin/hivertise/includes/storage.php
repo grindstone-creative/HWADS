@@ -34,6 +34,7 @@ final class HPADS_Storage {
     }
     static function put($kind,$title,$parent,$data,$id=0,$revision=0,$adopt=0) {
         global $wpdb;
+        $new=!$id;
         $pid=$id?self::post_id($id):0;
         if ($id && !$pid) { return HPADS_Core::error('Record unavailable.'); }
         if ($pid) {
@@ -61,6 +62,7 @@ final class HPADS_Storage {
             else { self::discard($pid); }
             return $result;
         }
+        if($kind==='location' && class_exists('HIVE_Location_Defaults') && ($new || get_option('hive_location_defaults_'.$id.'_error')))HIVE_Location_Defaults::create((int)$id);
         return (int)$id;
     }
     /** Cleanup a newly allocated record after a failed save, never a user delete. */

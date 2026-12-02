@@ -3,7 +3,7 @@ import {chromium} from '/Users/grindstone/.cache/codex-runtimes/codex-primary-ru
 const base=process.env.HIVERTISE_TEST_URL||'http://127.0.0.1:9494';
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
 try{
- const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base+'/wp-admin/');const f=await(await page.request.get(base+'/website-community-state.php')).json();
  const before=f.impressions.length;
  await page.goto(base+'/wp-admin/admin.php?page=hive-website-playlists&location='+f.location);
@@ -30,6 +30,12 @@ try{
  await page.screenshot({path:'/private/tmp/adpoc-website-editor.png',fullPage:true});
  await page.locator('input[name=dots]').check();
  await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save Website Playlist',exact:true}).click()]);
+ const locationLists=await page.getByRole('link',{name:'Location playlists',exact:true}).getAttribute('href');const listing=await page.context().newPage();await listing.goto(locationLists);
+ const table=listing.locator('#hwads-venue-dashboard .wp-list-table');await table.getByRole('link',{name:'Preview before save',exact:true}).first().waitFor();
+ assert.match(await table.locator('tbody').innerText(),/Website/);assert.match(await table.locator('tbody').innerText(),/Vendor Ads/);
+ assert.equal(await listing.locator('#adminmenu').getByRole('link',{name:'Website Playlists',exact:true}).count(),0);
+ await listing.screenshot({path:'/private/tmp/location-playlists-website.png',fullPage:true});await listing.close();
+
  const embed=await page.locator('textarea').inputValue();assert.ok(!/hwads|hpads/.test(embed));
  const previewCounts=await(await page.request.get(base+'/website-community-state.php')).json();assert.equal(previewCounts.impressions.length,before);
  const src=embed.match(/src="([^"]+)"/)[1].replaceAll('&amp;','&');

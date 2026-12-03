@@ -130,28 +130,27 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.add_to(self.columns, self.exports_column)
             self.add_to(body, self.columns)
 
-            location = self.section(self.exports_column, 'Device exports')
+            location = self.section(self.exports_column, 'Playlists')
             self.device_export = self.picker()
             self.device_export.connect('changed', lambda *_: self.render() if not self.rendering else None)
-            self.add_to(location, self.label('Device'))
+            self.add_to(location, self.label('TV'))
             self.add_to(location, self.device_export)
             self.saved_export = self.picker()
-            self.add_to(location, self.label('Saved export'))
+            self.saved_export.connect('changed', lambda *_: self.render() if not self.rendering else None)
+            self.add_to(location, self.label('Playlist version'))
             self.add_to(location, self.saved_export)
-            self.generate = self.button('Generate updated exports', lambda: self.submit('generate', device=int(self.device_export.get_active_id() or 0)))
-            self.generate.get_style_context().add_class('writer-primary')
-            self.add_to(location, self.generate)
+            self.download = self.button('Download updated playlists', lambda: self.submit(
+                'download', device=int(self.device_export.get_active_id() or 0),
+                export=self.saved_export.get_active_id() or '',
+            ))
+            self.download.get_style_context().add_class('writer-primary')
+            self.add_to(location, self.download)
             self.offer = self.label()
             self.offer.get_style_context().add_class('writer-muted')
             self.add_to(location, self.offer)
             self.export = self.label()
             self.add_to(location, self.export)
-            self.download = self.button('Download selected export', lambda: self.submit('download', device=int(self.device_export.get_active_id() or 0), export=self.saved_export.get_active_id() or ''))
-            self.download.get_style_context().add_class('writer-primary')
-            self.add_to(location, self.download)
-            self.refresh = self.button('Check for export', lambda: self.submit('refresh'))
-            self.import_button = self.button('Open local content…', self.import_content)
-            self.add_to(location, self.refresh)
+            self.import_button = self.button('Choose local files…', self.import_content)
             self.add_to(location, self.import_button)
 
             banner = self.section(self.drive_column)
@@ -184,10 +183,10 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.tv = self.picker()
             self.tv.set_tooltip_text('TV content to load')
             self.add_to(row, self.tv, expand=True)
-            self.write = self.button('Check and load', self.confirm_write)
+            self.write = self.button('Load USB drive…', self.confirm_write)
             self.write.get_style_context().add_class('writer-primary')
             self.add_to(row, self.write)
-            self.format = self.button('Format new drive…', self.confirm_format)
+            self.format = self.button('Format USB drive…', self.confirm_format)
             self.add_to(row, self.format)
             self.authorization_row = row = self.row(drive)
             self.enroll = self.button('Authorize this drive…', self.confirm_enrollment)
@@ -331,19 +330,21 @@ def build_window(Gtk, GLib, model, workarea=None):
             chosen=self.device_export.get_active_id() or '0'
             catalog=next((x for x in s.get('catalogs',[]) if str(x['device'])==chosen),None)
             versions=(catalog or {}).get('history',[])
-            choices=[('','Latest—recommended')]+[(x['id'],datetime.fromisoformat(x['created_at'].replace('Z','+00:00')).astimezone().strftime('%b %d, %Y %I:%M %p')+(' · Latest—recommended' if n==0 else '')) for n,x in enumerate(versions)]
-            options(self.saved_export,choices)
+            choices = [('', 'Latest published')]
+            choices.extend((row['id'], datetime.fromisoformat(row['created_at'].replace('Z', '+00:00'))
+                            .astimezone().strftime('Saved %b %d, %Y at %I:%M %p')) for row in versions)
+            options(self.saved_export, choices)
+            older = bool(self.saved_export.get_active_id())
             self.device_export.set_sensitive(not blocked and bool(s['devices']))
             self.saved_export.set_sensitive(not blocked and bool(versions))
-            self.generate.set_sensitive(not blocked and s['connected'] and bool(s['devices']))
+            self.download.set_label('Download saved playlist' if older else 'Download updated playlists')
+            self.download.set_sensitive(s['connected'] and not blocked and bool(s['devices']))
             content = s['content']
-            self.export.set_text(('Selected: ' + str(content['label']) + ' · ' + ', '.join(s['folders']) + ' · Available offline')
-                                 if content else 'No export selected. Check Hivertise or open local content.')
-            self.offer.set_visible(bool(s['available']))
-            self.offer.set_text((catalog or {}).get('error') or ('Changes available. Generate an updated export.' if (catalog or {}).get('needs_generation') else 'Saved exports are ready to download.'))
-            self.download.set_visible(bool(s['available']))
-            self.download.set_sensitive(s['connected'] and not blocked and (bool(versions) if chosen!='0' else all(x.get('history') for x in s.get('catalogs',[]))))
-            self.refresh.set_sensitive(bool(s['location']) and not blocked)
+            self.export.set_text(('On this Writer: ' + str(content['label']) + ' · ' + ', '.join(s['folders']))
+                                 if content else 'No playlists on this Writer. Download a playlist or choose local files.')
+            catalog_error = (catalog or {}).get('error') if not older else None
+            self.offer.set_visible(bool(catalog_error))
+            self.offer.set_text(catalog_error or '')
             self.import_button.set_sensitive(not blocked and (s['mode'] != 'automatic' or s['paused']))
             self.settings_button.set_sensitive(not blocked)
 
@@ -486,16 +487,16 @@ def build_window(Gtk, GLib, model, workarea=None):
 
         def confirm_write(self):
             d, tv = self.drive, self.tv.get_active_id()
-            if d and tv and self.confirm('Check and load ' + tv,
+            if d and tv and self.confirm('Load USB drive for ' + tv,
                                          'Check ' + self.drive_name(d) + ' against the selected export. If the files differ, erase this drive and load '
-                                         + str(self.state['folders'][tv]) + ' images.', 'Check and load'):
+                                         + str(self.state['folders'][tv]) + ' images.', 'Load USB drive'):
                 self.submit('write', tv=tv, confirmed=True, **self.drive_target(d))
 
         def confirm_format(self):
             d = self.drive
             devices = self.state['devices']
             if not devices:
-                self.error = 'No TVs listed for this property. Check for an export to refresh the device list.'
+                self.error = 'No TVs listed for this property. Check the Writer’s location assignment in Hivertise.'
                 self.render()
                 return
             if not self.confirm('Erase this drive?', 'Formatting will erase all contents of ' + self.drive_name(d) + '.', 'Continue'):
@@ -518,7 +519,7 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.add_to(content, self.label(self.drive_name(d) + ' · ' + self.state['location_label']))
             self.add_to(content, device)
             self.add_to(content, choice)
-            self.add_to(content, self.label('This prepares a FAT32 drive. Use Check and load when you are ready to copy ads.'))
+            self.add_to(content, self.label('This prepares a FAT32 drive. Choose Load USB drive when you are ready to copy ads.'))
             box.show_all()
             assign()
             if box.run() == Gtk.ResponseType.OK:
@@ -527,7 +528,7 @@ def build_window(Gtk, GLib, model, workarea=None):
             box.destroy()
 
         def import_content(self):
-            dialog, content = self.dialog('Open local content', 'Choose files')
+            dialog, content = self.dialog('Choose local files', 'Browse files')
             kind = Gtk.ComboBoxText()
             tv = Gtk.ComboBoxText()
             options(kind, [('zip', 'Hivertise export ZIP'), ('folder', 'Prepared TV folder'), ('images', 'JPEGs for one TV')])

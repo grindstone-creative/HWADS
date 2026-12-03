@@ -87,7 +87,12 @@ def main():
         assert window.tv.get_active_id() == 'TV-01'
         window.device_export.set_active_id('8')
         until(lambda:len(getattr(window.saved_export,'writer_rows',[]))==2)
-        assert 'Latest—recommended' in window.saved_export.writer_rows[1][1]
+        assert window.saved_export.writer_rows[0][1] == 'Latest published'
+        assert window.download.get_label() == 'Download updated playlists'
+        window.saved_export.set_active_id('a' * 32)
+        assert window.download.get_label() == 'Download saved playlist'
+        window.saved_export.set_active_id('')
+        assert window.download.get_label() == 'Download updated playlists'
 
 
         def dialog_response(response, title, delay=75):
@@ -99,10 +104,10 @@ def main():
                 return False
             GLib.timeout_add(delay, send)
 
-        dialog_response(Gtk.ResponseType.CANCEL, 'Check and load TV-01')
+        dialog_response(Gtk.ResponseType.CANCEL, 'Load USB drive for TV-01')
         window.write.clicked()
         assert not writes
-        dialog_response(Gtk.ResponseType.OK, 'Check and load TV-01')
+        dialog_response(Gtk.ResponseType.OK, 'Load USB drive for TV-01')
         window.write.clicked()
         until(lambda: '82%' in window.progress.get_text() and window.progress.get_visible())
         assert not window.format.get_sensitive()

@@ -1,5 +1,4 @@
 """Local WordPress/native-renderer integration; the HTTP adapter is test-only."""
-import io
 import json
 import os
 from pathlib import Path
@@ -14,14 +13,14 @@ COOKIE={'Cookie':'playground_auto_login_already_happened=1'}
 def read(url):return urllib.request.urlopen(urllib.request.Request(url,headers=COOKIE))
 ids=json.load(read(BASE+'/wp-content/delivery-fixture-ids.json'))
 class LocalConnection:
+    def __init__(self):
+        self.downloads = 0
     def request(self,path,data=None):
+        if data and data.get('operation') == 'download':
+            self.downloads += 1
         url=BASE+'/?rest_route=/adpoc/v1/usb-writers/'+str(ids['writer'])+path
         raw=json.dumps(data).encode() if data is not None else None
-        response=urllib.request.urlopen(urllib.request.Request(url,data=raw,headers={**COOKIE,'Authorization':'Bearer '+'A'*43,'Content-Type':'application/json'}))
-        if data and data.get('operation')=='catalog':
-            value=json.load(response);value['needs_generation']=True
-            return io.BytesIO(json.dumps(value).encode())
-        return response
+        return urllib.request.urlopen(urllib.request.Request(url,data=raw,headers={**COOKIE,'Authorization':'Bearer '+'A'*43,'Content-Type':'application/json'}))
     def json(self,path):
         with self.request('/locations'+path) as response:return json.load(response)
 def wait(model):
@@ -40,11 +39,13 @@ with tempfile.TemporaryDirectory() as name:
         if not url.startswith(BASE+'/'):raise AssertionError('Unexpected artwork origin')
         with read(url) as response:return response.read()
     model.delivery_asset=asset
-    model.generate(ids['device']);wait(model)
-    assert not model.content, 'Saving must not silently select content'
+    model.action('download', {'device': ids['device']});wait(model)
+    assert not writes, 'Downloading must leave the USB drive untouched'
     catalog=next(x for x in model.catalogs if x['device']==ids['device'])
     assert catalog['history'] and len(catalog['history'])<=5
-    chosen=catalog['history'][0];model.download(ids['device'],chosen['id']);wait(model)
+    chosen=catalog['history'][0]
+    model.action('download', {'device': ids['device']});wait(model)
+    assert model.connection.downloads == 1, 'An identical cached export was downloaded again'
     assert model.content_meta['versions'][str(ids['device'])]['export']==chosen['id']
     assert [x['state'] for x in model.receipts]==['downloaded']
     folder=chosen['folder'];drives['/dev/test']={'identity':(123,'1'),'serial':'test-only','label':folder,'size':16_000_000_000,'mount':None}
@@ -52,4 +53,4 @@ with tempfile.TemporaryDirectory() as name:
     assert writes and writes[0][0]==folder
     assert model.receipts[-1]['state']=='installed'
     model.flush_receipts();assert not model.receipts
-    print('PASS native generation → saved per-device history → selected verified download → matching simulated TV drive → server installed receipt; no Chromium')
+    print('PASS one-action latest preparation and verified download → cached reuse → matching simulated TV drive → server installed receipt; no Chromium')

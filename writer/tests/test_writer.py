@@ -123,14 +123,72 @@ class WriterTest(unittest.TestCase):
         self.model.refresh();wait_idle(self.model)
         self.assertEqual(self.model.content_meta['label'],'test export')
         self.assertEqual(self.model.catalogs[0]['history'][0]['id'],'new')
-    def delivery_connection(self, corrupt=False):
+    def delivery_connection(self, corrupt=False, stale=False):
         import hashlib
-        raw=exported();row={'id':'a'*32,'folder':'TV-01','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'content_version':'b'*64}
+        raw = exported()
+        row = {'id': 'a' * 32, 'folder': 'TV-01', 'bytes': len(raw),
+               'sha256': hashlib.sha256(raw).hexdigest(), 'content_version': 'b' * 64}
+
         class Connection:
-            def request(_,path,data):return io.BytesIO(b'corrupt' if corrupt else raw)
-        self.model.connection=Connection();self.model.credentials={'site':'https://example.test','writer':22}
-        self.model.location=1;self.model.catalogs=[{'device':9,'history':[row]}]
+            def __init__(self):
+                self.stale = stale
+                self.downloads = []
+                self.history = [row]
+
+            def json(self, path):
+                return {'devices': [{'id': 9, 'name': 'TV One'}]}
+
+            def request(self, path, data):
+                if data['operation'] == 'catalog':
+                    catalog = {'device': 9, 'title': 'TV One', 'history': self.history, 'needs_generation': self.stale}
+                    return io.BytesIO(json.dumps(catalog).encode())
+                self.downloads.append(data['export'])
+                return io.BytesIO(b'corrupt' if corrupt else raw)
+
+        self.model.connection = Connection()
+        self.model.credentials = {'site': 'https://example.test', 'writer': 22}
+        self.model.location = 1
         return row
+
+    def test_download_latest_prepares_stale_export_and_does_not_touch_usb(self):
+        row = self.delivery_connection(stale=True)
+        connection = self.model.connection
+        connection.history = []
+        self.model.mode = 'automatic'
+        self.model.paused = False
+
+        def generate(entries):
+            self.assertEqual([entry['device'] for entry in entries], [9])
+            connection.stale = False
+            connection.history = [row]
+
+        with patch.object(self.model, 'generate_exports', side_effect=generate) as prepare:
+            self.model.action('download', {'device': 9})
+            wait_idle(self.model)
+            self.assertFalse(self.model.connection_error)
+            prepare.assert_called_once()
+            self.assertTrue(self.model.paused)
+            self.assertEqual(self.model.content_meta['versions']['9']['export'], row['id'])
+            self.assertEqual(connection.downloads, [row['id']])
+            self.assertFalse(self.writes)
+            self.model.action('download', {'device': 9})
+            wait_idle(self.model)
+            prepare.assert_called_once()
+            self.assertEqual(connection.downloads, [row['id']])
+            self.assertIn('already on this Writer', self.model.notice)
+
+    def test_explicit_saved_playlist_download_skips_generation(self):
+        latest = self.delivery_connection(stale=True)
+        old = {**latest, 'id': 'c' * 32}
+        self.model.connection.history.append(old)
+        with patch.object(self.model, 'generate_exports') as prepare:
+            self.model.action('download', {'device': 9, 'export': old['id']})
+            wait_idle(self.model)
+            prepare.assert_not_called()
+        self.assertFalse(self.model.connection_error)
+        self.assertEqual(self.model.connection.downloads, [old['id']])
+        self.assertEqual(self.model.content_meta['versions']['9']['export'], old['id'])
+
     def test_download_reports_downloaded_only_and_write_reports_installed(self):
         self.delivery_connection();self.model.download(9);wait_idle(self.model)
         self.assertEqual([x['state'] for x in self.model.receipts],['downloaded'])

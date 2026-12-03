@@ -63,6 +63,15 @@ def main():
         assert window.get_size().width <= 800
         assert window.get_size().height <= 480
         assert window.columns.get_orientation() == Gtk.Orientation.VERTICAL
+        assert window.header.get_subtitle() == 'Writer ' + backend.VERSION
+        assert not window.scroll.get_overlay_scrolling()
+        assert window.scroll.get_vscrollbar().get_visible()
+        vertical = window.scroll.get_vadjustment()
+        until(lambda: vertical.get_upper() > vertical.get_page_size())
+        for key, target in ((Gdk.KEY_End, vertical.get_upper() - vertical.get_page_size()), (Gdk.KEY_Home, 0)):
+            assert window.scroll_key(window, SimpleNamespace(state=Gdk.ModifierType.CONTROL_MASK, keyval=key))
+            assert abs(vertical.get_value() - target) < 1
+        assert window.activity.get_parent() == window.body
         scrollbar = window.scroll.get_hadjustment()
         assert scrollbar.get_upper() <= scrollbar.get_page_size() + 1, 'Long location caused sideways overflow'
         window.resize_columns(window, SimpleNamespace(width=620, height=420))

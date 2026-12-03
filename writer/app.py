@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import traceback
 
-from backend import Writer, control
+from backend import VERSION, Writer, control
 from local_content import read_export
 
 
@@ -54,6 +54,9 @@ def apply_theme(Gtk, Gdk):
         .writer-status { font-size: 1.6em; font-weight: bold; }
         .writer-compact .writer-card { padding: 8px; }
         .writer-compact .writer-status { font-size: 1.3em; }
+        .writer-window scrollbar.vertical trough { background-color: #252c39; }
+        .writer-window scrollbar.vertical slider { background-color: #697589; min-width: 10px; }
+        .writer-window scrollbar.vertical slider:hover { background-color: #8b98ac; }
         .writer-muted { color: #b3bed1; }
         .writer-success { color: #82dda9; }
         .writer-error { color: #ff9c97; }
@@ -74,7 +77,7 @@ def window_size(workarea):
 
 def build_window(Gtk, GLib, model, workarea=None):
     from concurrent.futures import ThreadPoolExecutor
-    from gi.repository import Pango
+    from gi.repository import Gdk, Pango
 
     class Window(Gtk.ApplicationWindow):
         def __init__(self, application):
@@ -91,7 +94,8 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.refresh_scope = None
             self.setup_shown = False
 
-            header = Gtk.HeaderBar(title='USB Writer', show_close_button=True)
+            self.header = header = Gtk.HeaderBar(title='USB Writer', subtitle='Writer ' + VERSION,
+                                                show_close_button=True)
             header.get_style_context().add_class('writer-header')
             self.settings_button = self.button('Settings', self.settings)
             header.pack_end(self.settings_button)
@@ -99,8 +103,11 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.set_titlebar(header)
 
             self.scroll = scroll = Gtk.ScrolledWindow()
-            scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+            scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.ALWAYS)
+            scroll.set_overlay_scrolling(False)
+            scroll.set_propagate_natural_height(False)
             self.add(scroll)
+            self.connect('key-press-event', self.scroll_key)
             self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=14)
             body = self.body
             scroll.add(body)
@@ -187,15 +194,11 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.revoke = self.button('Clear authorizations…', self.confirm_revoke)
             self.add_to(row, self.enroll)
             self.add_to(row, self.revoke)
-            activity = Gtk.Expander(label='Recent activity')
+            self.activity = activity = Gtk.Expander(label='Recent activity')
             activity.get_style_context().add_class('writer-card')
             self.add_to(body, activity)
             self.history = self.label()
             activity.add(self.history)
-            self.version = self.label()
-            self.version.set_xalign(1)
-            self.version.get_style_context().add_class('writer-muted')
-            self.add_to(body, self.version)
 
             self.layout_width = None
             scroll.connect('size-allocate', self.resize_columns)
@@ -240,6 +243,16 @@ def build_window(Gtk, GLib, model, workarea=None):
                 label.get_style_context().add_class('writer-title')
                 self.add_to(box, label)
             return box
+
+        def scroll_key(self, _widget, event):
+            if not event.state & Gdk.ModifierType.CONTROL_MASK:
+                return False
+            if event.keyval not in (Gdk.KEY_Home, Gdk.KEY_End):
+                return False
+            adjustment = self.scroll.get_vadjustment()
+            edge = adjustment.get_lower() if event.keyval == Gdk.KEY_Home else adjustment.get_upper() - adjustment.get_page_size()
+            adjustment.set_value(edge)
+            return True
 
         def resize_columns(self, _widget, size):
             # The viewport can temporarily contain its children's old minimum
@@ -306,7 +319,6 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.connection.set_text('● Connected' if s['connected'] else 'Offline')
             context = self.connection.get_style_context()
             (context.add_class if s['connected'] else context.remove_class)('writer-success')
-            self.version.set_text('Writer ' + s['version'])
             locations = [(x['id'], x['venue_name'] + ' / ' + x['name']) for x in s['locations']]
             options(self.location, locations, s['location'])
             self.location.set_sensitive(bool(locations) and not blocked)
@@ -580,7 +592,10 @@ def main():
         apply_theme(Gtk, Gdk)
         display = Gdk.Display.get_default()
         monitor = display.get_primary_monitor() or display.get_monitor(0)
-        build_window(Gtk, GLib, model, monitor.get_workarea() if monitor else None)(application)
+        window = build_window(Gtk, GLib, model, monitor.get_workarea() if monitor else None)(application)
+        # The compositor knows the usable screen, including remote-session
+        # scaling and desktop panels. Keep the scroller inside that area.
+        window.maximize()
         from threading import Thread
         Thread(target=model.loop, daemon=True).start()
         if model.connection:

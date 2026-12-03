@@ -1,3 +1,7 @@
+## 0.0.46 — December 3, 2026
+
+- Use the main editor column for Ad Details, give the destination selector a full-width row, and stack fields when the panel is narrow.
+
 ## 0.0.43 — November 30, 2026
 
 - Add reusable Website Playlists with per-width ad counts, mobile timing, and live source playlist references.

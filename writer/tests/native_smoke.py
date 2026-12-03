@@ -47,8 +47,11 @@ def main():
         model.locations = [{'id': 1, 'venue_name': 'High Pockets', 'name': 'Memphis'}]
         model.location = 1
         model.devices = {'1': [{'id': 8, 'name': 'Main TV', 'folder': 'TV-01'}]}
-        model.stage(exported(), {'label': 'Test batch', 'location': 1})
-        model.catalogs=[{'device':8,'history':[{'id':'a'*32,'created_at':'2026-12-02T12:00:00Z'}],'needs_generation':False}]
+        model.stage(exported(), {'label': 'Test batch', 'location': 1, 'devices': {'8': 'TV-01'},
+                                 'versions': {'8': {'content_version': '2' * 64, 'export': 'a' * 32, 'sha256': '3' * 64}}})
+        model.catalogs = [{'device':8,'content_version':'1'*64,'history':[
+            {'id':'a'*32,'content_version':'2'*64,'created_at':'2026-12-02T12:00:00Z'}
+        ],'needs_generation':False}]
 
         app = Gtk.Application(application_id='com.hivertise.UsbWriterTest', flags=Gio.ApplicationFlags.NON_UNIQUE)
         assert app.register()
@@ -88,6 +91,9 @@ def main():
         window.device_export.set_active_id('8')
         until(lambda:len(getattr(window.saved_export,'writer_rows',[]))==2)
         assert window.saved_export.writer_rows[0][1] == 'Latest published'
+        assert '111111111111' in window.device_export.writer_rows[1][1]
+        assert '222222222222' in window.saved_export.writer_rows[1][1]
+        assert '222222222222' in window.export.get_text()
         assert window.download.get_label() == 'Download updated playlists'
         window.saved_export.set_active_id('a' * 32)
         assert window.download.get_label() == 'Download saved playlist'

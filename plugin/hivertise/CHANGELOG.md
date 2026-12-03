@@ -1,3 +1,8 @@
+## 0.0.47 — December 3, 2026
+
+- Add a WooCommerce Ad Credits product with automatic fulfillment to the authorized advertiser wallet after payment.
+- Show the latest published USB playlist ID in Devices, matching USB Writer 1.0.12.
+
 ## 0.0.46 — December 3, 2026
 
 - Use the main editor column for Ad Details, give the destination selector a full-width row, and stack fields when the panel is narrow.

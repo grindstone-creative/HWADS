@@ -75,9 +75,31 @@ final class HPADS_Dashboards {
         HPADS_Venue_Workspace::selectors(true,'devices',$v,$l);
         echo '</div>';
     }
-    static function device_columns($columns) { $columns['hpads_parent']='Venue / Location';$date=$columns['date'] ?? 'Date';unset($columns['date'],$columns['hwads_player_software']);$columns['hwads_device_uptime']='Device uptime';$columns['date']=$date;return $columns; }
+    static function device_columns($columns) {
+        $columns['hpads_parent']='Venue / Location';
+        $date=$columns['date'] ?? 'Date';
+        unset($columns['date'],$columns['hwads_player_software']);
+        $columns['hive_latest_playlist_id']='Latest playlist ID';
+        $columns['hwads_device_uptime']='Device uptime';
+        $columns['date']=$date;
+        return $columns;
+    }
     static function device_column($column,$pid) {
-        if ($column!=='hwads_device_uptime') { return; }$r=HPADS_Post_Types::record($pid);if (!$r || !HPADS_Core::can($r)) { return; }
+        if (!in_array($column,['hive_latest_playlist_id','hwads_device_uptime'],true)) { return; }
+        $r=HPADS_Post_Types::record($pid);
+        if (!$r || !HPADS_Core::can($r)) { return; }
+        if ($column==='hive_latest_playlist_id') {
+            if (HPADS_USB_Writer::is_writer($r)) { echo '—'; return; }
+            if (!HPADS_Core::selected($r,true)) { echo 'Unpublished'; return; }
+            $version=substr(HIVE_Device_Delivery::version($r),0,12);
+            $id='<code title="Latest published playlist for this device">'.esc_html($version).'</code>';
+            if (HPADS_Core::can($r,true)) {
+                echo '<a href="'.esc_url(HIVE_Device_Delivery::url($r['id'])).'">'.$id.'</a>';
+            } else {
+                echo $id;
+            }
+            return;
+        }
         $rows=self::health_rows([$r]);$p=json_decode($rows[$r['id']]['payload'] ?? '{}',true);$health=HPADS_Device_Health::telemetry($p['system_health'] ?? []);echo '<span title="Time since the last device restart, as of the latest check-in">'.esc_html(HPADS_Device_Health::uptime($health['uptime_seconds'] ?? null)).'</span>';
     }
 }

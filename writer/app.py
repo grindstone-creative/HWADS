@@ -11,6 +11,16 @@ from local_content import read_export
 
 
 
+def short_playlist_id(record):
+    value = (record or {}).get('content_version')
+    return value[:12] if isinstance(value, str) else ''
+
+
+def playlist_label(label, record):
+    identifier = short_playlist_id(record)
+    return f'{label} · {identifier}' if identifier else label
+
+
 def receipt_details(receipt):
     if not receipt:
         return ''
@@ -61,6 +71,10 @@ def apply_theme(Gtk, Gdk):
         .writer-success { color: #82dda9; }
         .writer-error { color: #ff9c97; }
         .writer-message { background-color: #28243b; border: 1px solid #4a4362; border-radius: 7px; padding: 8px 10px; }
+        .writer-window button { background-image: none; background-color: #252c39; color: #f0f2f8;
+            border-color: #475269; box-shadow: none; text-shadow: none; }
+        .writer-window button:hover { background-color: #343e50; }
+        .writer-window button:disabled { background-color: #202631; color: #9aa5b8; }
         .writer-window button.writer-primary { background-image: none; background-color: #715be5;
             color: #fff; border-color: #8c78ff; box-shadow: none; text-shadow: none; }
         .writer-window button.writer-primary:hover { background-color: #806bec; }
@@ -326,13 +340,18 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.pause.set_visible(s['mode'] == 'automatic')
             self.pause.set_label('Resume automatic writing' if s['paused'] else 'Pause automatic writing')
             self.pause.set_sensitive(not blocked and (bool(s['folders']) or not s['paused']))
-            options(self.device_export,[('0','All TVs at this property')]+[(str(x['id']),x['name']) for x in s['devices']])
-            chosen=self.device_export.get_active_id() or '0'
-            catalog=next((x for x in s.get('catalogs',[]) if str(x['device'])==chosen),None)
-            versions=(catalog or {}).get('history',[])
+            catalogs = {str(row['device']): row for row in s['catalogs']}
+            options(self.device_export, [('0', 'All TVs at this property')] + [
+                (str(x['id']), playlist_label(x['name'], catalogs.get(str(x['id'])))) for x in s['devices']
+            ])
+            chosen = self.device_export.get_active_id() or '0'
+            catalog = catalogs.get(chosen)
+            versions = (catalog or {}).get('history', [])
             choices = [('', 'Latest published')]
-            choices.extend((row['id'], datetime.fromisoformat(row['created_at'].replace('Z', '+00:00'))
-                            .astimezone().strftime('Saved %b %d, %Y at %I:%M %p')) for row in versions)
+            choices.extend((row['id'], playlist_label(
+                datetime.fromisoformat(row['created_at'].replace('Z', '+00:00'))
+                .astimezone().strftime('Saved %b %d, %Y at %I:%M %p'), row
+            )) for row in versions)
             options(self.saved_export, choices)
             older = bool(self.saved_export.get_active_id())
             self.device_export.set_sensitive(not blocked and bool(s['devices']))
@@ -340,8 +359,13 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.download.set_label('Download saved playlist' if older else 'Download updated playlists')
             self.download.set_sensitive(s['connected'] and not blocked and bool(s['devices']))
             content = s['content']
-            self.export.set_text(('On this Writer: ' + str(content['label']) + ' · ' + ', '.join(s['folders']))
-                                 if content else 'No playlists on this Writer. Download a playlist or choose local files.')
+            if content:
+                folders = ', '.join(s['folders'])
+                cached_id = short_playlist_id(content.get('versions', {}).get(chosen))
+                cached = f"{content.get('devices', {}).get(chosen, folders)} · {cached_id}" if cached_id else folders
+                self.export.set_text(f"On this Writer: {content['label']} · {cached}")
+            else:
+                self.export.set_text('No playlists on this Writer. Download a playlist or choose local files.')
             catalog_error = (catalog or {}).get('error') if not older else None
             self.offer.set_visible(bool(catalog_error))
             self.offer.set_text(catalog_error or '')
@@ -487,9 +511,14 @@ def build_window(Gtk, GLib, model, workarea=None):
 
         def confirm_write(self):
             d, tv = self.drive, self.tv.get_active_id()
-            if d and tv and self.confirm('Load USB drive for ' + tv,
-                                         'Check ' + self.drive_name(d) + ' against the selected export. If the files differ, erase this drive and load '
-                                         + str(self.state['folders'][tv]) + ' images.', 'Load USB drive'):
+            if not d or not tv:
+                return
+            content = self.state['content'] or {}
+            device = next((key for key, folder in content.get('devices', {}).items() if folder == tv), None)
+            selected = playlist_label(tv, content.get('versions', {}).get(str(device)))
+            detail = ('Check ' + self.drive_name(d) + ' against the files on this Writer for ' + selected
+                      + '. If the files differ, erase this drive and load ' + str(self.state['folders'][tv]) + ' images.')
+            if self.confirm('Load USB drive for ' + tv, detail, 'Load USB drive'):
                 self.submit('write', tv=tv, confirmed=True, **self.drive_target(d))
 
         def confirm_format(self):

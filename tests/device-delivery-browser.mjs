@@ -3,7 +3,7 @@ import {chromium} from '/Users/grindstone/.cache/codex-runtimes/codex-primary-ru
 const base=process.env.HIVERTISE_TEST_URL||'http://127.0.0.1:9498';
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
 try{
- const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const context=await browser.newContext();const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base+'/wp-admin/');const f=await(await page.request.get(base+'/device-delivery-fixture.php')).json();
  await page.goto(f.url);await page.waitForFunction(()=>document.querySelector('#hive-delivery-status')?.textContent.includes('Saved exports'));
  if(await page.locator('#hive-generate').isEnabled()){await page.locator('#hive-generate').click();await page.waitForFunction(()=>document.querySelector('#hive-delivery-status').textContent.includes('Saved exports'),{},{timeout:120000});}
@@ -21,6 +21,12 @@ try{
  r=await anon.request.post(endpoint,{headers,data:{operation:'download',device:f.device,export:catalog.history[0].id}});assert.equal(r.status(),200);assert.deepEqual(await r.body(),await before.body());
  r=await anon.request.post(endpoint,{headers,data:{operation:'plan',device:999999}});assert.equal(r.status(),400);
  r=await anon.request.post(endpoint,{headers,data:{operation:'chunk',device:f.device,ticket:'forged',offset:0,data:'eA=='}});assert.equal(r.status(),400);
+ const devices=await page.context().newPage();
+ await devices.goto(base+'/wp-admin/edit.php?post_type=hpads_device',{waitUntil:'domcontentloaded'});
+ await devices.getByRole('columnheader',{name:'Latest playlist ID'}).first().waitFor();
+ assert.match(catalog.content_version,/^[a-f0-9]{12,}$/);
+ await devices.getByRole('row').filter({has:devices.locator('[data-colname="Latest playlist ID"]').getByText(catalog.content_version.slice(0,12),{exact:true})}).first().waitFor();
+ await devices.close();
  await page.screenshot({path:'/private/tmp/device-delivery-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('#hive-generate').isVisible());
- assert.deepEqual(errors,[]);await anon.close();console.log('PASS device tab, generate-save-download, unchanged reuse, Writer retrieval byte parity, scoped authorization, forged ticket rejection, mobile controls');
+ assert.deepEqual(errors,[]);await anon.close();console.log('PASS device tab, generate-save-download, unchanged reuse, Writer retrieval byte parity, matching Devices list ID, scoped authorization, forged ticket rejection, mobile controls');
 }finally{await browser.close();}

@@ -52,6 +52,8 @@ def apply_theme(Gtk, Gdk):
         .writer-card { background-color: #1a202b; border: 1px solid #384458; border-radius: 9px; padding: 12px; }
         .writer-title { font-size: 1.15em; font-weight: bold; }
         .writer-status { font-size: 1.6em; font-weight: bold; }
+        .writer-compact .writer-card { padding: 8px; }
+        .writer-compact .writer-status { font-size: 1.3em; }
         .writer-muted { color: #b3bed1; }
         .writer-success { color: #82dda9; }
         .writer-error { color: #ff9c97; }
@@ -64,13 +66,20 @@ def apply_theme(Gtk, Gdk):
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
 
-def build_window(Gtk, GLib, model):
+def window_size(workarea):
+    if workarea is None:
+        return 800, 450
+    return min(1000, max(240, workarea.width - 24)), min(640, max(180, workarea.height - 48))
+
+
+def build_window(Gtk, GLib, model, workarea=None):
     from concurrent.futures import ThreadPoolExecutor
+    from gi.repository import Pango
 
     class Window(Gtk.ApplicationWindow):
         def __init__(self, application):
             super().__init__(application=application, title='USB Writer')
-            self.set_default_size(1000, 640)
+            self.set_default_size(*window_size(workarea))
             self.get_style_context().add_class('writer-window')
             self.set_position(Gtk.WindowPosition.CENTER)
             self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='writer-action')
@@ -89,14 +98,15 @@ def build_window(Gtk, GLib, model):
             self.connection = Gtk.Label()
             self.set_titlebar(header)
 
-            scroll = Gtk.ScrolledWindow()
-            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            self.scroll = scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
             self.add(scroll)
-            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=14)
+            self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=14)
+            body = self.body
             scroll.add(body)
 
             property_row = self.row(body)
-            self.location = Gtk.ComboBoxText()
+            self.location = self.picker()
             self.location.set_tooltip_text('Select a property')
             self.location.connect('changed', self.select_location)
             self.add_to(property_row, self.location, expand=True)
@@ -112,14 +122,13 @@ def build_window(Gtk, GLib, model):
             self.add_to(self.columns, self.drive_column, expand=True)
             self.add_to(self.columns, self.exports_column)
             self.add_to(body, self.columns)
-            scroll.connect('size-allocate', self.resize_columns)
 
             location = self.section(self.exports_column, 'Device exports')
-            self.device_export = Gtk.ComboBoxText()
+            self.device_export = self.picker()
             self.device_export.connect('changed', lambda *_: self.render() if not self.rendering else None)
             self.add_to(location, self.label('Device'))
             self.add_to(location, self.device_export)
-            self.saved_export = Gtk.ComboBoxText()
+            self.saved_export = self.picker()
             self.add_to(location, self.label('Saved export'))
             self.add_to(location, self.saved_export)
             self.generate = self.button('Generate updated exports', lambda: self.submit('generate', device=int(self.device_export.get_active_id() or 0)))
@@ -139,9 +148,9 @@ def build_window(Gtk, GLib, model):
             self.add_to(location, self.import_button)
 
             banner = self.section(self.drive_column)
-            icon = Gtk.Image.new_from_icon_name('drive-removable-media-symbolic', Gtk.IconSize.DIALOG)
-            icon.get_style_context().add_class('writer-muted')
-            self.add_to(banner, icon)
+            self.drive_icon = Gtk.Image.new_from_icon_name('drive-removable-media-symbolic', Gtk.IconSize.DIALOG)
+            self.drive_icon.get_style_context().add_class('writer-muted')
+            self.add_to(banner, self.drive_icon)
             self.status = self.label()
             self.status.set_xalign(.5)
             self.status.set_justify(Gtk.Justification.CENTER)
@@ -156,16 +165,16 @@ def build_window(Gtk, GLib, model):
             self.add_to(banner, self.progress)
 
             drive = self.section(self.drive_column, 'Operating mode')
-            row = self.row(drive)
-            self.mode = Gtk.ComboBoxText()
+            self.mode_row = row = self.row(drive)
+            self.mode = self.picker()
             self.mode.set_tooltip_text('Operating mode')
             options(self.mode, [('confirm', 'Detect and confirm'), ('manual', 'Manual'), ('automatic', 'Automatic')])
             self.mode.connect('changed', self.select_mode)
             self.add_to(row, self.mode)
             self.pause = self.button('Resume automatic writing', self.toggle_pause)
             self.add_to(row, self.pause)
-            row = self.row(drive)
-            self.tv = Gtk.ComboBoxText()
+            self.write_row = row = self.row(drive)
+            self.tv = self.picker()
             self.tv.set_tooltip_text('TV content to load')
             self.add_to(row, self.tv, expand=True)
             self.write = self.button('Check and load', self.confirm_write)
@@ -173,7 +182,7 @@ def build_window(Gtk, GLib, model):
             self.add_to(row, self.write)
             self.format = self.button('Format new drive…', self.confirm_format)
             self.add_to(row, self.format)
-            row = self.row(drive)
+            self.authorization_row = row = self.row(drive)
             self.enroll = self.button('Authorize this drive…', self.confirm_enrollment)
             self.revoke = self.button('Clear authorizations…', self.confirm_revoke)
             self.add_to(row, self.enroll)
@@ -188,6 +197,8 @@ def build_window(Gtk, GLib, model):
             self.version.get_style_context().add_class('writer-muted')
             self.add_to(body, self.version)
 
+            self.layout_width = None
+            scroll.connect('size-allocate', self.resize_columns)
             self.rendering = False
             self.state = model.state()
             self.connect('delete-event', self.close_requested)
@@ -195,6 +206,15 @@ def build_window(Gtk, GLib, model):
             self.show_all()
             self.render()
             GLib.timeout_add(300, self.render)
+
+        @staticmethod
+        def picker():
+            combo = Gtk.ComboBoxText()
+            for renderer in combo.get_cells():
+                renderer.set_property('ellipsize', Pango.EllipsizeMode.END)
+                renderer.set_property('width-chars', 10)
+                renderer.set_property('max-width-chars', 34)
+            return combo
 
         @staticmethod
         def label(value=''):
@@ -222,12 +242,27 @@ def build_window(Gtk, GLib, model):
             return box
 
         def resize_columns(self, _widget, size):
-            wide = size.width >= 840
-            orientation = Gtk.Orientation.HORIZONTAL if wide else Gtk.Orientation.VERTICAL
-            if self.columns.get_orientation() != orientation:
-                self.columns.set_orientation(orientation)
-                self.exports_column.set_size_request(320 if wide else -1, -1)
-                self.columns.set_child_packing(self.drive_column, wide, True, 0, Gtk.PackType.START)
+            # The viewport can temporarily contain its children's old minimum
+            # width. Use the scroller allocation so a narrow window can recover.
+            wide = size.width >= 960
+            narrow = size.width < 700
+            compact = narrow or size.height < 500
+            if self.layout_width == (wide, narrow, compact):
+                return
+            self.layout_width = (wide, narrow, compact)
+            self.columns.set_orientation(Gtk.Orientation.HORIZONTAL if wide else Gtk.Orientation.VERTICAL)
+            self.exports_column.set_size_request(320 if wide else -1, -1)
+            self.columns.set_child_packing(self.drive_column, wide, True, 0, Gtk.PackType.START)
+            self.body.set_spacing(8 if compact else 12)
+            self.body.set_margin_start(8 if compact else 14)
+            self.body.set_margin_end(8 if compact else 14)
+            self.body.set_margin_top(8 if compact else 14)
+            self.body.set_margin_bottom(8 if compact else 14)
+            self.drive_icon.set_pixel_size(24 if compact else 40)
+            context = self.get_style_context()
+            (context.add_class if compact else context.remove_class)('writer-compact')
+            for row in (self.mode_row, self.write_row, self.authorization_row):
+                row.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)
 
         @staticmethod
         def button(label, callback):
@@ -543,7 +578,9 @@ def main():
             application.get_active_window().present()
             return
         apply_theme(Gtk, Gdk)
-        build_window(Gtk, GLib, model)(application)
+        display = Gdk.Display.get_default()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        build_window(Gtk, GLib, model, monitor.get_workarea() if monitor else None)(application)
         from threading import Thread
         Thread(target=model.loop, daemon=True).start()
         if model.connection:

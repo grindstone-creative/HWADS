@@ -2,6 +2,7 @@
 from pathlib import Path
 import tempfile
 import threading
+from types import SimpleNamespace
 import time
 from unittest.mock import patch
 
@@ -11,7 +12,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from test_writer import backend, drive, exported
-from app import apply_theme, build_window, receipt_details
+from app import apply_theme, build_window, receipt_details, window_size
 
 
 def until(predicate, seconds=5):
@@ -52,13 +53,24 @@ def main():
         app = Gtk.Application(application_id='com.hivertise.UsbWriterTest', flags=Gio.ApplicationFlags.NON_UNIQUE)
         assert app.register()
         apply_theme(Gtk, Gdk)
-        window = build_window(Gtk, GLib, model)(app)
-        window.resize_columns(window, type('Allocation', (), {'width': 1000})())
-        assert window.columns.get_orientation() == Gtk.Orientation.HORIZONTAL
-        window.resize_columns(window, type('Allocation', (), {'width': 700})())
-        assert window.columns.get_orientation() == Gtk.Orientation.VERTICAL
+        small_screen = SimpleNamespace(width=800, height=480)
+        assert window_size(small_screen) == (776, 432)
+        assert window_size(SimpleNamespace(width=1920, height=1080)) == (1000, 640)
+        model.locations[0]['venue_name'] = 'High Pockets with a deliberately long property name for the viewport test' * 3
+        window = build_window(Gtk, GLib, model, workarea=small_screen)(app)
         assert 'Verified' in receipt_details({'verified_at': '2026-12-02T12:00:00+00:00'})
-        window.resize(700, 480)
+        until(lambda: window.scroll.get_allocated_width() > 1 and window.layout_width is not None)
+        assert window.get_size().width <= 800
+        assert window.get_size().height <= 480
+        assert window.columns.get_orientation() == Gtk.Orientation.VERTICAL
+        scrollbar = window.scroll.get_hadjustment()
+        assert scrollbar.get_upper() <= scrollbar.get_page_size() + 1, 'Long location caused sideways overflow'
+        window.resize_columns(window, SimpleNamespace(width=620, height=420))
+        assert window.write_row.get_orientation() == Gtk.Orientation.VERTICAL
+        window.resize_columns(window, SimpleNamespace(width=1000, height=600))
+        assert window.columns.get_orientation() == Gtk.Orientation.HORIZONTAL
+        window.resize_columns(window, SimpleNamespace(width=776, height=420))
+        assert window.columns.get_orientation() == Gtk.Orientation.VERTICAL
         assert window.status.get_text() == 'No drive connected'
         assert 'Test batch' in window.export.get_text()
         model.poll()

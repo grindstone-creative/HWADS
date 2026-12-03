@@ -2,7 +2,7 @@
 /**
  * Plugin Name: High Pockets Menu Manager
  * Description: Visual menu editing, fixed print and TV layouts, and published revisions.
- * Version: 0.9.0
+ * Version: 0.10.0
  * Requires at least: 6.4
  * Requires PHP: 8.1
  */
@@ -11,6 +11,7 @@ defined('ABSPATH') || exit;
 
 const HPM_STATE = 'hpm_menu_state_v1';
 
+require_once __DIR__ . '/pages.php';
 require_once __DIR__ . '/transfer.php';
 require_once __DIR__ . '/typography.php';
 
@@ -147,9 +148,11 @@ add_action('admin_menu', function () {
     }, 'dashicons-food');
     add_action('load-' . $hook, function () {
         wp_enqueue_media();
-        wp_enqueue_style('hpm', plugins_url('assets/admin.css', __FILE__), [], '0.9.0');
-        wp_enqueue_script('hpm-render', plugins_url('assets/render.js', __FILE__), [], '0.9.0', true);
-        wp_enqueue_script('hpm-admin', plugins_url('assets/admin.js', __FILE__), ['hpm-render'], '0.9.0', true);
+        wp_enqueue_style('hpm', plugins_url('assets/admin.css', __FILE__), [], '0.10.0');
+        wp_enqueue_script('hpm-render', plugins_url('assets/render.js', __FILE__), [], '0.10.0', true);
+        wp_enqueue_script('hpm-pages',plugins_url('assets/pages.js',__FILE__),['hpm-render'],'0.10.0',true);
+        wp_enqueue_style('hpm-pages',plugins_url('assets/pages.css',__FILE__),[],'0.10.0');
+        wp_enqueue_script('hpm-admin', plugins_url('assets/admin.js', __FILE__), ['hpm-render','hpm-pages'], '0.10.0', true);
         wp_localize_script('hpm-admin', 'hpmConfig', [
             'menu' => sanitize_key(is_string($_GET['menu'] ?? null) ? wp_unslash($_GET['menu']) : ''),
             'mode' => sanitize_key(is_string($_GET['mode'] ?? null) ? wp_unslash($_GET['mode']) : ''),
@@ -465,6 +468,7 @@ function hpm_draft($draft, $current) {
         }
         $menus[$id] = ['id' => $id, 'name' => hpm_text($menu['name'] ?? null, 100, true),
             'categories' => array_values($categories), 'items' => array_values($items), 'sections' => $sections,
+            'pages'=>hpm_pages_draft($menu['pages']??(array_column($current['menus'],null,'id')[$id]['pages']??[]),$categories),
             'templates' => $templates,
             'venue' => ['contact' => hpm_text($menu['venue']['contact'] ?? null),
                 'website' => hpm_text($menu['venue']['website'] ?? null), 'logo' => !empty($menu['venue']['logo'])],
@@ -502,13 +506,13 @@ function hpm_image($encoded, $width, $height, $type) {
     return $bytes;
 }
 
-function hpm_pdf($jpeg) {
-    $drawing = "q\n792 0 0 612 0 0 cm\n/Menu Do\nQ\n";
+function hpm_pdf($jpeg,$width=3300,$height=2550,$point_width=792,$point_height=612) {
+    $drawing = "q\n$point_width 0 0 $point_height 0 0 cm\n/Menu Do\nQ\n";
     $objects = [
         '<< /Type /Catalog /Pages 2 0 R >>',
         '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /XObject << /Menu 4 0 R >> >> /Contents 5 0 R >>',
-        '<< /Type /XObject /Subtype /Image /Width 3300 /Height 2550 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '. $point_width.' '.$point_height .'] /Resources << /XObject << /Menu 4 0 R >> >> /Contents 5 0 R >>',
+        '<< /Type /XObject /Subtype /Image /Width '.$width.' /Height '.$height.' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '
             . strlen($jpeg) . " >>\nstream\n" . $jpeg . "\nendstream",
         '<< /Length ' . strlen($drawing) . " >>\nstream\n" . $drawing . 'endstream',
     ];
@@ -584,6 +588,7 @@ function hpm_save(WP_REST_Request $request) {
                 throw new InvalidArgumentException('Select a valid menu.');
             }
             $snapshot = hpm_snapshot($menu);
+            $page_exports=hpm_pages_exports($menu,$body['pages']??[]);
             $png = hpm_image($body['png'] ?? null, 1920, 1080, IMAGETYPE_PNG);
             $portrait = isset($body['portrait']) ? hpm_image($body['portrait'],1080,1920,IMAGETYPE_PNG) : null;
             $jpeg = hpm_image($body['jpeg'] ?? null, 3300, 2550, IMAGETYPE_JPEG);
@@ -600,7 +605,7 @@ function hpm_save(WP_REST_Request $request) {
                 throw new RuntimeException('WordPress cannot write to the menu output directory.');
             }
             $key = $id . '-' . $revisionId . '-' . bin2hex(random_bytes(16));
-            foreach (array_filter(['pdf' => hpm_pdf($jpeg), 'png' => $png, 'portrait.png'=>$portrait],fn($v)=>$v!==null) as $ext => $bytes) {
+            foreach (array_merge(array_filter(['pdf' => hpm_pdf($jpeg), 'png' => $png, 'portrait.png'=>$portrait],fn($v)=>$v!==null),$page_exports['files']) as $ext => $bytes) {
                 $path = "$folder/$key.$ext";
                 $files[] = $path;
                 if (file_put_contents($path, $bytes, LOCK_EX) !== strlen($bytes)) {
@@ -608,6 +613,7 @@ function hpm_save(WP_REST_Request $request) {
                 }
             }
             $state['history'][$id][] = [
+                'pages'=>$page_exports['metadata'],
                 'outputs'=>$portrait?['landscape','portrait']:['landscape'],
                 'id' => $revisionId, 'key' => $key, 'at' => wp_date(DATE_ATOM),
                 'author' => wp_get_current_user()->display_name,

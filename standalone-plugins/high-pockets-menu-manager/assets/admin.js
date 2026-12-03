@@ -7,6 +7,7 @@
     const formatNames = { print: 'Print PDF', tv: 'Landscape TV PNG', portrait: 'Portrait TV PNG' };
     let publicationNote = '';
     let state, logo, menuId, tab = 'editor', format = 'print', filter = '';
+    let revisionPage = '';
     let compareTo = '', busy = false, dirty = false;
     const paneWidths = {};
     let refreshEditor = null;
@@ -855,7 +856,7 @@
                     }, { maxLength:120 }))],
                 canRemove(block.category) ? el('div', {class:'hpm-controls hpm-section-actions'},
                     button('Duplicate section', () => duplicateSection(category)),
-                    button(spacer ? 'Remove spacer from ' + formatNames[format] : 'Delete from both outputs',
+                    button(spacer ? 'Remove spacer from ' + formatNames[format] : 'Delete master section',
                         () => removeSections([block.category]))) : '');
         }
 
@@ -871,7 +872,7 @@
             if (shared.size) {
                 const namesToDelete = [...shared].map(id => names.get(id)).join(', ');
                 const spacerNote = chosen.size > shared.size ? ' Selected spacers will be removed only from this output.' : '';
-                if (!window.confirm(`Delete ${namesToDelete} and their items from both Print and TV?${spacerNote}`)) return;
+                if (!window.confirm(`Delete ${namesToDelete} and their items from all outputs and linked pages?${spacerNote}`)) return;
             }
             template.blocks = template.blocks.filter(block => !chosen.has(block.category));
             for (const design of Object.values(current.templates)) {
@@ -881,6 +882,7 @@
                 .some(design => design.blocks.some(block => block.category === id)));
             current.categories = current.categories.filter(category => !deleted.includes(category.id));
             current.items = current.items.filter(item => !deleted.includes(item.category));
+            for(const page of current.pages||[])page.blocks=page.blocks.filter(block=>!deleted.includes(block.section));
             deleted.forEach(id => { delete current.sections[id]; });
             markDirty();
             draw();
@@ -1087,9 +1089,10 @@
         return Object.entries(formatNames).map(([key, label]) => [key, label, renderer.render(draft, key, logo, undefined, state.nextRevision || '', backgroundFor(draft.templates[key]))]);
     }
 
+    function pagePreview(){return hpmPages.renderAll(menu()).map(result=>el('figure',{class:'hpm-added-preview'},el('figcaption',{},result.page.name),result.canvas,el('ul',{class:'hpm-page-errors'},result.errors.map(error=>el('li',{},button(error.message,()=>{hpmPages.focus(error.pageId,error.blockId);tab='pages';draw();}))))));}
     function preview() {
         return el('section', { class: 'hpm-panel' }, el('h2', {}, 'Draft previews'),
-            el('div', { class: 'hpm-preview' }, renderOutputs().map(([key, label, result]) => {
+            el('div', { class: 'hpm-preview' }, ...pagePreview(),renderOutputs().map(([key, label, result]) => {
                 result.canvas.setAttribute('aria-label', label + ' draft preview');
                 return el('figure', {}, el('figcaption', {}, label), result.canvas,
                     result.errors.length ? el('ul', { class: 'hpm-error' }, result.errors.map(error => {
@@ -1109,11 +1112,14 @@
         const ext = format === 'print' ? 'pdf' : format==='portrait'?'portrait':'png';
         const revisionLabel = revision => (format === 'print' ? 'PRINT ' : 'TV ') + revision.id;
         const figure = (revision, label) => {
-            const url = output(ext, revision);
-            return el('figure', {}, el('figcaption', {}, label + ' · ' + revisionLabel(revision)),
-                format === 'print' ? el('iframe', { src: url, title: revision.id + ' PDF' })
+            const page=revisionPage?revision.pages?.[revisionPage]:null;
+            if(revisionPage&&!page)return el('figure',{},el('figcaption',{},label+' · '+revision.id),el('p',{},'This page did not exist in this revision.'));
+            let url=output(ext,revision);if(page){const u=new URL(config.output);u.searchParams.set('hpm_menu',menuId);u.searchParams.set('hpm_page',page.id);u.searchParams.set('hpm_revision',revision.id);url=u.href;}
+            const pdf=page?page.extension==='pdf':format==='print';
+            return el('figure', {}, el('figcaption', {}, label + ' · ' + (page?page.name+' · '+revision.id:revisionLabel(revision))),
+                pdf ? el('iframe', { src: url, title: revision.id + ' PDF' })
                     : el('img', { src: url, alt: revision.id + ' TV menu' }),
-                el('a', { href: url, target: '_blank', rel: 'noopener' }, 'Open ' + formatNames[format]),
+                el('a', { href: url, target: '_blank', rel: 'noopener' }, 'Open ' + (page?page.name:formatNames[format])),
                 el('p', { class: 'hpm-revision-meta' }, `${new Date(revision.at).toLocaleString()} · ${revision.author}${revision.note ? ' · ' + revision.note : ''}`));
         };
         return el('section', { class: 'hpm-panel' }, el('h2', {}, 'Published revisions'),
@@ -1122,14 +1128,16 @@
                 el('a', { class: 'button', href: output('png'), target: '_blank', rel: 'noopener' }, 'Current TV URL'),
                 el('a', { class: 'button', href: output('portrait'), target: '_blank', rel: 'noopener' }, 'Current portrait TV URL'),
                 field('Output', select('Revision output', Object.entries(formatNames), format, value => {
-                    format = value;
+                    revisionPage='';format = value;
                     draw();
                 })),
+                field('Added page',select('Published page',[['','Original print / TV output'],...new Map(history.flatMap(r=>Object.values(r.pages||{}).map(p=>[p.id,p.name]))).entries()],revisionPage,value=>{revisionPage=value;draw();})),
                 previous ? field('Compare with', select('Previous revision', history.slice(0, -1).reverse().map(entry => [entry.id, revisionLabel(entry)]), previous.id, value => {
                     compareTo = value;
                     draw();
                 })) : ''),
             el('div', { class: 'hpm-compare' }, previous ? figure(previous, 'Previous') : '', figure(current, 'Current')),
+            el('div',{class:'hpm-page-downloads'},Object.values(current.pages||{}).map(page=>{const url=new URL(config.output);url.searchParams.set('hpm_menu',menuId);url.searchParams.set('hpm_page',page.id);return el('span',{},el('a',{href:url.href,target:'_blank',rel:'noopener'},page.name+' · current '+page.extension.toUpperCase()),' · ',el('a',{href:url.href+'&hpm_revision='+encodeURIComponent(current.id),target:'_blank',rel:'noopener'},current.id));})),
             el('h3', {}, 'Changes'), el('ul', {}, renderer.changes(previous?.snapshot, current.snapshot).map(change => el('li', {}, change))));
     }
 
@@ -1162,8 +1170,9 @@
             }
             await renderer.prepareFonts(menu());
             if (busy) return;
+            await hpmPages.ready(menu());
             const outputs = renderOutputs();
-            const errors = outputs.flatMap(([, label, result]) => result.errors.map(error => label + ' — ' + error));
+            const errors = [...outputs.flatMap(([, label, result]) => result.errors.map(error => label + ' — ' + error)),...hpmPages.renderAll(menu()).flatMap(r=>r.errors.map(e=>e.message))];
             if (errors.length) {
                 tab = 'preview';
                 draw();
@@ -1179,6 +1188,7 @@
                 status('Shorten the publication note to 240 bytes or fewer.', true);
                 return;
             }
+            body.pages=await hpmPages.exportsFor(menu());
             body.publish = menuId;
             body.revision = state.nextRevision;
             body.note = note;
@@ -1192,6 +1202,7 @@
         status(publish ? 'Publishing menu outputs…' : 'Saving draft…');
         try {
             state = await request(body);
+            await hpmPages.ready(menu());
             await Promise.all(Object.values(menu().templates).map(template => loadBackground(template.image.url)));
             dirty = false;
             history.replaceState(null, '', config.editor + '&menu=' + encodeURIComponent(menuId));
@@ -1215,6 +1226,7 @@
         draft.id = newId('menu');
         draft.name = duplicate ? source.name.slice(0, 43) + ' copy' : 'New menu';
         if (!duplicate) {
+            draft.pages = [];
             draft.items = [];
             draft.categories = draft.categories.filter(category => ['venue-info','notice'].includes(category.id));
             draft.sections = {};
@@ -1229,7 +1241,7 @@
 
     function draw() {
         refreshEditor = null;
-        const tabs = { editor: ['Edit menu', visualEditor], preview: ['Preview', preview], revisions: ['Revisions', revisions] };
+        const tabs = { editor: ['Edit menu', visualEditor], pages:['Pages',()=>hpmPages.editor(menu(),markDirty)], preview: ['Preview', preview], revisions: ['Revisions', revisions] };
         app.replaceChildren(
             el('div', { class: 'hpm-actions' },
                 el('a', { href: config.list, class:'button' }, 'All menus'),
@@ -1239,6 +1251,7 @@
                     markDirty();
                     refreshEditor?.();
                 }, {maxLength:50})),
+                tab==='pages'?'':button('Add Page',()=>{hpmPages.beginAdd();tab='pages';draw();}),
                 button('Save draft', () => save(false)),
                 field('Revision note (optional)', el('input', {type:'text', value:publicationNote, maxLength:240,
                     oninput:event => { publicationNote = event.target.value; }})),
@@ -1271,6 +1284,7 @@
             menuId = source.id;
             if (config.mode === 'new' || config.mode === 'duplicate') addMenu(source, config.mode === 'duplicate');
             await renderer.prepareFonts(menu());
+            await hpmPages.ready(menu());
             draw();
         } catch (error) {
             app.textContent = 'Menu Manager could not load. ' + error.message;

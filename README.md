@@ -13,7 +13,7 @@ The current plugin source is `plugin/hivertise/`. It replaces the retired `plugi
 
 
 - [Hivertise 0.0.45](dist/hivertise-0.0.45.zip) — upload through Plugins. Adds device-owned export histories, shared delivery versions and standard location playlists.
-- [Menu Manager 0.9.0](dist/high-pockets-menu-manager-0.9.0.zip) — standalone menu editor, portrait/landscape TV PNGs and print PDF; optional same-site Hivertise integration.
+- [Menu Manager 0.10.0](dist/high-pockets-menu-manager-0.10.0.zip) — adds independent pages, master-section splits, per-page exports and publication validation; existing Hivertise links are preserved. [Verification](docs/MENU-MANAGER-0.10.0.md).
 - [Hivertise Box 0.6.16](dist/hivertise-box-0.6.16.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
 - [Hivertise theme 1.0.5](dist/hivertise-theme-1.0.5.zip) — upload through Appearance → Themes.
 - [Site Identity 1.0.0](dist/site-identity-1.0.0.zip) — optional admin-footer/login-logo plugin.

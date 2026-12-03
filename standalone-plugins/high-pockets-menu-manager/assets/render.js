@@ -9,7 +9,7 @@
 
     function snapshot(menu) {
         return { name: menu.name, items: menu.items, categories: menu.categories,
-            templates: menu.templates, venue: menu.venue, notice: menu.notice, sections: menu.sections };
+            pages:menu.pages||[],templates: menu.templates, venue: menu.venue, notice: menu.notice, sections: menu.sections };
     }
 
     function geometry(format, template) {
@@ -121,9 +121,10 @@
             else if (fonts[role].letterSpacing) fontErrors.add('Use a browser with canvas letter spacing support to publish this menu.');
         };
         const color = (value = fonts.text.color || template.ink) => { ctx.fillStyle = value; };
+        let currentCategory='';
         function text(value, x, y, width, label) {
             if (ctx.measureText(value).width + outline * 2 > width) {
-                errors.push(`${label} is too wide for its space.`);
+                errors.push(`${label} is too wide for its space.`);overflow.push({category:currentCategory,message:`${label} is too wide for its space.`});
                 return false;
             }
             const padding = ctx.textAlign === 'right' ? -outline : ctx.textAlign === 'center' ? 0 : outline;
@@ -168,6 +169,7 @@
         }
 
         for (const block of template.blocks) {
+            currentCategory=block.category;
             const column = block.column - 1;
             const position = freeform ? block.position : null;
             const width = position ? position.width / spec.scale : columnWidth;
@@ -332,6 +334,7 @@
     function changes(before, after) {
         if (!before) return ['Initial publication.'];
         const list = [];
+        if(JSON.stringify(before.pages||[])!==JSON.stringify(after.pages||[]))list.push('Changed added menu pages, layouts or section splits.');
         if (before.name !== after.name) list.push(`Menu name: ${before.name} → ${after.name}`);
         for (const field of ['contact', 'website', 'logo']) {
             if ((before.venue?.[field] ?? before.templates.print[field]) !== after.venue?.[field]) list.push('Changed Venue Info ' + field + '.');

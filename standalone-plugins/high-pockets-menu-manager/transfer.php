@@ -41,12 +41,17 @@ function hpm_transfer_check_image($bytes) {
     return [$allowed[$info[2]][0], $allowed[$info[2]][1], $info[0], $info[1]];
 }
 
+function hpm_transfer_designs(&$menu) {
+    $designs=[];foreach($menu['templates'] as $key=>&$template)$designs['template:'.$key]=&$template;unset($template);
+    if(isset($menu['pages']))foreach($menu['pages'] as $key=>&$page)$designs['page:'.$key]=&$page;unset($page);return $designs;
+}
 function hpm_make_package($menu) {
     $assets = [];
     $references = [];
     $bytesLeft = HPM_TRANSFER_IMAGE_BYTES;
     $uploads = realpath(wp_get_upload_dir()['basedir']);
-    foreach ($menu['templates'] as &$template) {
+    $designs=hpm_transfer_designs($menu);
+    foreach ($designs as &$template) {
         $id = $template['image']['id'] ?? 0;
         if ($id && !isset($references[$id])) {
             $file = realpath(get_attached_file($id, true) ?: '');
@@ -100,7 +105,7 @@ add_action('admin_post_hpm_export_menu', function () {
 
 function hpm_import_package($package) {
     if (!is_array($package) || ($package['format'] ?? null) !== 'high-pockets-menu' || ($package['version'] ?? null) !== 1
-        || !is_array($package['menu'] ?? null) || !is_array($package['images'] ?? null) || count($package['images']) > 3) {
+        || !is_array($package['menu'] ?? null) || !is_array($package['images'] ?? null) || count($package['images']) > 27) {
         throw new InvalidArgumentException('Choose a compatible Menu Manager export file.');
     }
     $raw = hpm_raw_state();
@@ -111,21 +116,13 @@ function hpm_import_package($package) {
     $id = 'menu-' . bin2hex(random_bytes(12));
     $menu['id'] = $id;
     $references = [];
-    foreach (['print', 'tv', 'portrait'] as $format) {
-        if (!is_array($menu['templates'][$format]['image'] ?? null)) {
-            throw new InvalidArgumentException('The export is missing output image settings.');
-        }
-        $image = &$menu['templates'][$format]['image'];
-        $key = $image['asset'] ?? '';
-        if (!is_string($key) || ($key !== '' && (!in_array($key, ['image-1','image-2','image-3'], true)
-            || !isset($package['images'][$key])))) {
-            throw new InvalidArgumentException('The export references a missing background image.');
-        }
-        $references[$format] = $key;
-        $image['id'] = 0;
-        $image['url'] = '';
-        unset($image['asset'], $image);
-    }
+    $designs=hpm_transfer_designs($menu);
+    foreach($designs as $format=>&$design){
+        if(!is_array($design['image']??null))throw new InvalidArgumentException('The export is missing page image settings.');
+        $image=&$design['image'];$key=$image['asset']??'';
+        if(!is_string($key)||($key!==''&&(!preg_match('/^image-([1-9]|1[0-9]|2[0-7])$/D',$key)||!isset($package['images'][$key]))))throw new InvalidArgumentException('The export references a missing background image.');
+        $references[$format]=$key;$image['id']=0;$image['url']='';unset($image['asset'],$image);
+    }unset($design);
     // Validate the complete draft using the same rules as the editor before creating any media.
     $state = hpm_draft(['menus' => [...$current['menus'], $menu]], $current);
     $assets = [];
@@ -164,13 +161,14 @@ function hpm_import_package($package) {
                 'width' => $width, 'height' => $height, 'sizes' => []]);
         }
         $index = count($state['menus']) - 1;
+        $designs=hpm_transfer_designs($state['menus'][$index]);
         foreach ($references as $format => $key) {
             if ($key === '') continue;
             $attachment = $media[$key];
             $url = wp_get_attachment_image_url($attachment, 'full');
             if (!$url) throw new RuntimeException('WordPress could not resolve an imported image.');
-            $state['menus'][$index]['templates'][$format]['image']['id'] = $attachment;
-            $state['menus'][$index]['templates'][$format]['image']['url'] = $url;
+            $designs[$format]['image']['id'] = $attachment;
+            $designs[$format]['image']['url'] = $url;
         }
         if (!hpm_commit_state($state, $raw)) throw new RuntimeException('The menu list changed during import. Try importing again.');
         $committed = true;

@@ -7,10 +7,11 @@ from unittest.mock import patch
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gio, GLib, Gtk
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 from test_writer import backend, drive, exported
-from app import build_window
+from app import apply_theme, build_window, receipt_details
 
 
 def until(predicate, seconds=5):
@@ -30,7 +31,10 @@ def main():
         writes = []
         finished = threading.Event()
 
-        def write(node, _drive, tv, files, progress):
+        def write(node, selected, tv, files, progress, **kwargs):
+            if selected['identity'][1] == '3':
+                progress('Already up to date', 100)
+                return {'unchanged': True, 'receipt': {'content_version': 'abc123', 'written_at': '2026-12-02T12:00:00+00:00'}}
             writes.append((node, tv, list(files)))
             progress('Verifying', 82)
             if not finished.wait(6):
@@ -47,7 +51,13 @@ def main():
 
         app = Gtk.Application(application_id='com.hivertise.UsbWriterTest', flags=Gio.ApplicationFlags.NON_UNIQUE)
         assert app.register()
+        apply_theme(Gtk, Gdk)
         window = build_window(Gtk, GLib, model)(app)
+        window.resize_columns(window, type('Allocation', (), {'width': 1000})())
+        assert window.columns.get_orientation() == Gtk.Orientation.HORIZONTAL
+        window.resize_columns(window, type('Allocation', (), {'width': 700})())
+        assert window.columns.get_orientation() == Gtk.Orientation.VERTICAL
+        assert 'Verified' in receipt_details({'verified_at': '2026-12-02T12:00:00+00:00'})
         window.resize(700, 480)
         assert window.status.get_text() == 'No drive connected'
         assert 'Test batch' in window.export.get_text()
@@ -68,10 +78,10 @@ def main():
                 return False
             GLib.timeout_add(delay, send)
 
-        dialog_response(Gtk.ResponseType.CANCEL, 'Erase and load TV-01')
+        dialog_response(Gtk.ResponseType.CANCEL, 'Check and load TV-01')
         window.write.clicked()
         assert not writes
-        dialog_response(Gtk.ResponseType.OK, 'Erase and load TV-01')
+        dialog_response(Gtk.ResponseType.OK, 'Check and load TV-01')
         window.write.clicked()
         until(lambda: '82%' in window.progress.get_text() and window.progress.get_visible())
         assert not window.format.get_sensitive()
@@ -108,11 +118,16 @@ def main():
         until(lambda: len(writes) == 2 and window.status.get_text() == 'Safe to remove · TV-01')
         model.poll()
         assert len(writes) == 2
+        devices['/dev/test'] = drive(label='TV-01', generation='3')
+        model.poll()
+        until(lambda: window.status.get_text() == 'Already up to date · TV-01')
+        assert 'Export version abc123' in window.detail.get_text()
+        assert len(writes) == 2
         window.close_requested()
         until(model.closed.is_set)
         until(lambda: not app.get_windows())
 
-    print('Native GTK smoke passed: selected export, low-height window, confirmation, formatting and TV assignment, progress, safe removal, automatic authorization and close.')
+    print('Native GTK smoke passed: two-column and compact layouts, export picker, confirmation, TV assignment, progress, up-to-date receipt, automatic authorization and close.')
 
 
 if __name__ == '__main__':

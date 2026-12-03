@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Native GTK interface for a USB Writer station."""
+from datetime import datetime
 import os
 from pathlib import Path
 import sys
@@ -8,6 +9,22 @@ import traceback
 from backend import Writer, control
 from local_content import read_export
 
+
+
+def receipt_details(receipt):
+    if not receipt:
+        return ''
+    version = receipt.get('content_version')
+    label = 'Export version ' + version[:12] if isinstance(version, str) and version else receipt.get('label')
+    details = [''.join(c for c in label[:160] if c.isprintable())] if isinstance(label, str) and label else []
+    try:
+        recorded = bool(receipt.get('written_at'))
+        timestamp = receipt.get('written_at') or receipt.get('verified_at') or ''
+        moment = datetime.fromisoformat(timestamp).astimezone()
+        details.append(moment.strftime(('Written' if recorded else 'Verified') + ' %b %d, %Y at %I:%M %p'))
+    except (ValueError, TypeError, OverflowError, OSError):
+        pass
+    return ' · '.join(details)
 
 def options(combo, rows, preferred=None):
     rows = tuple((str(key), label) for key, label in rows)
@@ -26,13 +43,35 @@ def options(combo, rows, preferred=None):
         combo.set_active(0)
 
 
+def apply_theme(Gtk, Gdk):
+    Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme', True)
+    provider = Gtk.CssProvider()
+    provider.load_from_data(b"""
+        .writer-window { background-color: #12161d; color: #f0f2f8; }
+        .writer-header { background-image: none; background-color: #181d27; color: #f0f2f8; }
+        .writer-card { background-color: #1a202b; border: 1px solid #384458; border-radius: 9px; padding: 12px; }
+        .writer-title { font-size: 1.15em; font-weight: bold; }
+        .writer-status { font-size: 1.6em; font-weight: bold; }
+        .writer-muted { color: #b3bed1; }
+        .writer-success { color: #82dda9; }
+        .writer-error { color: #ff9c97; }
+        .writer-message { background-color: #28243b; border: 1px solid #4a4362; border-radius: 7px; padding: 8px 10px; }
+        .writer-window button.writer-primary { background-image: none; background-color: #715be5;
+            color: #fff; border-color: #8c78ff; box-shadow: none; text-shadow: none; }
+        .writer-window button.writer-primary:hover { background-color: #806bec; }
+        .writer-window button.writer-primary:disabled { background-color: #343049; border-color: #48405d; color: #b4abd0; }
+    """)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
 def build_window(Gtk, GLib, model):
     from concurrent.futures import ThreadPoolExecutor
 
     class Window(Gtk.ApplicationWindow):
         def __init__(self, application):
             super().__init__(application=application, title='USB Writer')
-            self.set_default_size(740, 530)
+            self.set_default_size(1000, 640)
+            self.get_style_context().add_class('writer-window')
             self.set_position(Gtk.WindowPosition.CENTER)
             self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='writer-action')
             self.pending = None
@@ -44,10 +83,10 @@ def build_window(Gtk, GLib, model):
             self.setup_shown = False
 
             header = Gtk.HeaderBar(title='USB Writer', show_close_button=True)
+            header.get_style_context().add_class('writer-header')
             self.settings_button = self.button('Settings', self.settings)
             header.pack_end(self.settings_button)
             self.connection = Gtk.Label()
-            header.pack_start(self.connection)
             self.set_titlebar(header)
 
             scroll = Gtk.ScrolledWindow()
@@ -56,30 +95,68 @@ def build_window(Gtk, GLib, model):
             body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=14)
             scroll.add(body)
 
-            location, row = self.section(body, 'Property and content')
+            property_row = self.row(body)
             self.location = Gtk.ComboBoxText()
+            self.location.set_tooltip_text('Select a property')
             self.location.connect('changed', self.select_location)
-            self.add_to(row, self.location, expand=True)
-            self.refresh = self.button('Check for export', lambda: self.submit('refresh'))
-            self.add_to(row, self.refresh)
+            self.add_to(property_row, self.location, expand=True)
+            self.add_to(property_row, self.connection)
+
+            self.message = self.label()
+            self.message.get_style_context().add_class('writer-message')
+            self.add_to(body, self.message)
+
+            self.columns = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            self.drive_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.exports_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.add_to(self.columns, self.drive_column, expand=True)
+            self.add_to(self.columns, self.exports_column)
+            self.add_to(body, self.columns)
+            scroll.connect('size-allocate', self.resize_columns)
+
+            location = self.section(self.exports_column, 'Device exports')
             self.device_export = Gtk.ComboBoxText()
-            self.device_export.connect('changed',lambda *_:self.render() if not self.rendering else None)
-            self.add_to(location,self.device_export)
+            self.device_export.connect('changed', lambda *_: self.render() if not self.rendering else None)
+            self.add_to(location, self.label('Device'))
+            self.add_to(location, self.device_export)
             self.saved_export = Gtk.ComboBoxText()
-            self.add_to(location,self.saved_export)
-            self.generate = self.button('Generate updated exports',lambda:self.submit('generate',device=int(self.device_export.get_active_id() or 0)))
-            self.add_to(location,self.generate)
+            self.add_to(location, self.label('Saved export'))
+            self.add_to(location, self.saved_export)
+            self.generate = self.button('Generate updated exports', lambda: self.submit('generate', device=int(self.device_export.get_active_id() or 0)))
+            self.generate.get_style_context().add_class('writer-primary')
+            self.add_to(location, self.generate)
+            self.offer = self.label()
+            self.offer.get_style_context().add_class('writer-muted')
+            self.add_to(location, self.offer)
             self.export = self.label()
             self.add_to(location, self.export)
-            self.offer = self.label()
-            self.add_to(location, self.offer)
-            row = self.row(location)
-            self.download = self.button('Download selected export', lambda: self.submit('download',device=int(self.device_export.get_active_id() or 0),export=self.saved_export.get_active_id() or ''))
+            self.download = self.button('Download selected export', lambda: self.submit('download', device=int(self.device_export.get_active_id() or 0), export=self.saved_export.get_active_id() or ''))
+            self.download.get_style_context().add_class('writer-primary')
+            self.add_to(location, self.download)
+            self.refresh = self.button('Check for export', lambda: self.submit('refresh'))
             self.import_button = self.button('Open local content…', self.import_content)
-            for widget in (self.download, self.import_button):
-                self.add_to(row, widget)
+            self.add_to(location, self.refresh)
+            self.add_to(location, self.import_button)
 
-            drive, row = self.section(body, 'Drive preparation')
+            banner = self.section(self.drive_column)
+            icon = Gtk.Image.new_from_icon_name('drive-removable-media-symbolic', Gtk.IconSize.DIALOG)
+            icon.get_style_context().add_class('writer-muted')
+            self.add_to(banner, icon)
+            self.status = self.label()
+            self.status.set_xalign(.5)
+            self.status.set_justify(Gtk.Justification.CENTER)
+            self.status.get_style_context().add_class('writer-status')
+            self.add_to(banner, self.status)
+            self.detail = self.label()
+            self.detail.set_xalign(.5)
+            self.detail.set_justify(Gtk.Justification.CENTER)
+            self.detail.get_style_context().add_class('writer-muted')
+            self.add_to(banner, self.detail)
+            self.progress = Gtk.ProgressBar(show_text=True)
+            self.add_to(banner, self.progress)
+
+            drive = self.section(self.drive_column, 'Operating mode')
+            row = self.row(drive)
             self.mode = Gtk.ComboBoxText()
             self.mode.set_tooltip_text('Operating mode')
             options(self.mode, [('confirm', 'Detect and confirm'), ('manual', 'Manual'), ('automatic', 'Automatic')])
@@ -87,19 +164,12 @@ def build_window(Gtk, GLib, model):
             self.add_to(row, self.mode)
             self.pause = self.button('Resume automatic writing', self.toggle_pause)
             self.add_to(row, self.pause)
-            self.status = self.label()
-            self.status.get_style_context().add_class('writer-status')
-            self.add_to(drive, self.status)
-            self.detail = self.label()
-            self.add_to(drive, self.detail)
-            self.progress = Gtk.ProgressBar(show_text=True)
-            self.add_to(drive, self.progress)
             row = self.row(drive)
             self.tv = Gtk.ComboBoxText()
             self.tv.set_tooltip_text('TV content to load')
             self.add_to(row, self.tv, expand=True)
-            self.write = self.button('Format and load', self.confirm_write)
-            self.write.get_style_context().add_class('suggested-action')
+            self.write = self.button('Check and load', self.confirm_write)
+            self.write.get_style_context().add_class('writer-primary')
             self.add_to(row, self.write)
             self.format = self.button('Format new drive…', self.confirm_format)
             self.add_to(row, self.format)
@@ -108,12 +178,15 @@ def build_window(Gtk, GLib, model):
             self.revoke = self.button('Clear authorizations…', self.confirm_revoke)
             self.add_to(row, self.enroll)
             self.add_to(row, self.revoke)
-            self.message = self.label()
-            self.add_to(body, self.message)
             activity = Gtk.Expander(label='Recent activity')
+            activity.get_style_context().add_class('writer-card')
             self.add_to(body, activity)
             self.history = self.label()
             activity.add(self.history)
+            self.version = self.label()
+            self.version.set_xalign(1)
+            self.version.get_style_context().add_class('writer-muted')
+            self.add_to(body, self.version)
 
             self.rendering = False
             self.state = model.state()
@@ -138,12 +211,23 @@ def build_window(Gtk, GLib, model):
             self.add_to(box, row)
             return row
 
-        def section(self, body, title):
-            frame = Gtk.Frame(label=title)
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
-            frame.add(box)
-            self.add_to(body, frame)
-            return box, self.row(box)
+        def section(self, body, title=None):
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.get_style_context().add_class('writer-card')
+            self.add_to(body, box)
+            if title:
+                label = Gtk.Label(label=title, xalign=0)
+                label.get_style_context().add_class('writer-title')
+                self.add_to(box, label)
+            return box
+
+        def resize_columns(self, _widget, size):
+            wide = size.width >= 840
+            orientation = Gtk.Orientation.HORIZONTAL if wide else Gtk.Orientation.VERTICAL
+            if self.columns.get_orientation() != orientation:
+                self.columns.set_orientation(orientation)
+                self.exports_column.set_size_request(320 if wide else -1, -1)
+                self.columns.set_child_packing(self.drive_column, wide, True, 0, Gtk.PackType.START)
 
         @staticmethod
         def button(label, callback):
@@ -184,7 +268,10 @@ def build_window(Gtk, GLib, model):
             s = self.state
             self.rendering = True
             blocked = self.pending is not None or s['busy'] or s['network_busy'] or self.closing
-            self.connection.set_text('Connected' if s['connected'] else 'Offline')
+            self.connection.set_text('● Connected' if s['connected'] else 'Offline')
+            context = self.connection.get_style_context()
+            (context.add_class if s['connected'] else context.remove_class)('writer-success')
+            self.version.set_text('Writer ' + s['version'])
             locations = [(x['id'], x['venue_name'] + ' / ' + x['name']) for x in s['locations']]
             options(self.location, locations, s['location'])
             self.location.set_sensitive(bool(locations) and not blocked)
@@ -197,7 +284,6 @@ def build_window(Gtk, GLib, model):
             chosen=self.device_export.get_active_id() or '0'
             catalog=next((x for x in s.get('catalogs',[]) if str(x['device'])==chosen),None)
             versions=(catalog or {}).get('history',[])
-            from datetime import datetime
             choices=[('','Latest—recommended')]+[(x['id'],datetime.fromisoformat(x['created_at'].replace('Z','+00:00')).astimezone().strftime('%b %d, %Y %I:%M %p')+(' · Latest—recommended' if n==0 else '')) for n,x in enumerate(versions)]
             options(self.saved_export,choices)
             self.device_export.set_sensitive(not blocked and bool(s['devices']))
@@ -223,8 +309,15 @@ def build_window(Gtk, GLib, model):
             if s['busy']:
                 title, detail = 'Preparing drive', 'Keep it connected until the operation finishes.'
             elif result and d:
-                title = 'Safe to remove · ' + result['tv'] if result['success'] else 'Drive preparation failed'
+                title = 'Drive preparation failed'
                 detail = result['message']
+                if result['success']:
+                    title = ('Already up to date' if result.get('unchanged') else 'Safe to remove') + ' · ' + result['tv']
+                    receipt = receipt_details(result.get('receipt'))
+                    if receipt:
+                        detail += '\n' + receipt
+                    elif result.get('unchanged'):
+                        detail += '\nOriginal export version unknown.'
             elif d:
                 title = 'New drive detected' if d['blank'] else d['label'] + ' detected'
                 detail = self.drive_name(d)
@@ -346,9 +439,9 @@ def build_window(Gtk, GLib, model):
 
         def confirm_write(self):
             d, tv = self.drive, self.tv.get_active_id()
-            if d and tv and self.confirm('Erase and load ' + tv,
-                                         'Erase all contents of ' + self.drive_name(d) + '? The Writer will load and verify '
-                                         + str(self.state['folders'][tv]) + ' images.', 'Erase and load'):
+            if d and tv and self.confirm('Check and load ' + tv,
+                                         'Check ' + self.drive_name(d) + ' against the selected export. If the files differ, erase this drive and load '
+                                         + str(self.state['folders'][tv]) + ' images.', 'Check and load'):
                 self.submit('write', tv=tv, confirmed=True, **self.drive_target(d))
 
         def confirm_format(self):
@@ -378,7 +471,7 @@ def build_window(Gtk, GLib, model):
             self.add_to(content, self.label(self.drive_name(d) + ' · ' + self.state['location_label']))
             self.add_to(content, device)
             self.add_to(content, choice)
-            self.add_to(content, self.label('This prepares a FAT32 drive. Use Format and load when you are ready to copy ads.'))
+            self.add_to(content, self.label('This prepares a FAT32 drive. Use Check and load when you are ready to copy ads.'))
             box.show_all()
             assign()
             if box.run() == Gtk.ResponseType.OK:
@@ -415,7 +508,9 @@ def build_window(Gtk, GLib, model):
             if picker.run() == Gtk.ResponseType.ACCEPT:
                 paths = picker.get_filenames()
                 location = self.state['location']
-                self.run_job(model.import_export, lambda: read_export(selection, paths, label), location)
+                if paths:
+                    name = Path(paths[0]).name if selection == 'zip' else 'Local export'
+                    self.run_job(model.import_export, lambda: read_export(selection, paths, label), location, name)
             picker.destroy()
 
         def close_requested(self, *_):
@@ -438,6 +533,7 @@ def main():
         raise SystemExit('Open USB Writer as your normal desktop account.')
     import gi
     gi.require_version('Gtk', '3.0')
+    gi.require_version('Gdk', '3.0')
     from gi.repository import Gdk, Gio, GLib, Gtk
 
     app = Gtk.Application(application_id='com.hivertise.UsbWriter', flags=Gio.ApplicationFlags.FLAGS_NONE)
@@ -446,11 +542,7 @@ def main():
         if application.get_active_window():
             application.get_active_window().present()
             return
-        Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme', True)
-        css = Gtk.CssProvider()
-        css.load_from_data(b'.writer-status { font-weight: bold; font-size: 1.4em; }'
-                           b'.writer-success { color: #65ca91; } .writer-error { color: #ef8a84; }')
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        apply_theme(Gtk, Gdk)
         build_window(Gtk, GLib, model)(application)
         from threading import Thread
         Thread(target=model.loop, daemon=True).start()

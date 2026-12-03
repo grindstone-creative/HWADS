@@ -1,4 +1,6 @@
 """Writer application model. Hardware operations stay outside the interface server."""
+from contextlib import contextmanager
+from datetime import datetime, timezone
 import hashlib
 import importlib.util
 import io
@@ -7,13 +9,14 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import threading
 import time
 import zipfile
 
-VERSION = '1.0.7'
+VERSION = '1.0.8'
 PLAYER = Path(__file__).resolve().parent.parent / 'player'
 if not PLAYER.exists():
     PLAYER = Path(__file__).resolve().parent / 'runtime'
@@ -53,7 +56,6 @@ def detect():
     for disk in raw['blockdevices']:
         if (disk.get('type') == 'disk' and disk.get('tran') == 'usb' and disk.get('rm')
                 and not disk.get('children') and not disk.get('fstype') and not any(disk.get('mountpoints') or [])):
-            import stat
             node = Path(disk['name'])
             info = node.stat()
             if stat.S_ISBLK(info.st_mode):
@@ -93,56 +95,190 @@ def format_drive(node, drive, tv):
         raise ValueError('Drive formatting was not completed. Check the drive and try again.')
 
 
-def write_drive(node, selected, tv, files, progress, detector=detect, formatter=format_drive):
-    """Format, copy, fsync, read back, and unmount, checking insertion identity throughout."""
+DRIVE_RECEIPT = 'adpoc-export.json'
+MEDIA_SUFFIXES = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.tif', '.tiff',
+                  '.mp4', '.mov', '.mkv', '.webm', '.avi', '.mpg', '.mpeg', '.m4v'}
+
+
+def export_fingerprint(files):
+    digest = hashlib.sha256()
+    for name, (size, checksum) in sorted(files.items()):
+        digest.update(f'{name}:{size}:{checksum}\n'.encode('ascii'))
+    return digest.hexdigest()
+
+
+@contextmanager
+def read_drive_file(directory, name, device):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_dev != device:
+            raise ValueError('The drive contains an unexpected file. Check it before preparing it.')
+        yield stream, info.st_size
+
+
+def saved_drive_receipt(directory, device):
+    try:
+        with read_drive_file(directory, DRIVE_RECEIPT, device) as (stream, size):
+            if size > 4096:
+                return {}
+            receipt = json.loads(stream.read(4097))
+    except (FileNotFoundError, UnicodeError, ValueError):
+        return {}
+    if not isinstance(receipt, dict) or receipt.get('schema') != 1:
+        return {}
+    if not re.fullmatch(r'TV-(?:0[1-9]|[1-9][0-9])', str(receipt.get('tv', ''))):
+        return {}
+    if not re.fullmatch(r'[0-9a-f]{64}', str(receipt.get('fingerprint', ''))):
+        return {}
+    return receipt
+
+
+def matches_export(directory, device, expected):
+    names = {name for name in os.listdir(directory) if not name.startswith('.') and
+             Path(name).suffix.lower() in MEDIA_SUFFIXES}
+    if names != expected.keys():
+        return False
+    for name, (size, checksum) in sorted(expected.items()):
+        with read_drive_file(directory, name, device) as (stream, actual_size):
+            if actual_size != size:
+                return False
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(chunk)
+            if digest.hexdigest() != checksum:
+                return False
+    return True
+
+
+@contextmanager
+def open_drive_directory(root, device):
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(directory).st_dev != device:
+            raise ValueError('The drive mount changed. Reinsert it before trying again.')
+        yield directory
+    finally:
+        os.close(directory)
+
+
+def write_drive_receipt(directory, source, tv, fingerprint, timestamp_field):
+    receipt = {'schema': 1, **source, 'tv': tv, 'fingerprint': fingerprint,
+               timestamp_field: datetime.now(timezone.utc).isoformat()}
+    fd = os.open(DRIVE_RECEIPT, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=directory)
+    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        json.dump(receipt, stream, ensure_ascii=True, separators=(',', ':'))
+        stream.write('\n')
+        stream.flush()
+        os.fsync(stream.fileno())
+    return receipt
+
+
+def write_drive(node, selected, tv, files, progress, detector=detect, formatter=format_drive,
+                *, source=None, automatic=False):
+    """Inspect before erasing, then write, verify and unmount if content changed."""
+    device = selected['identity'][0]
+    source = source or {}
+
     def current():
         value = detector().get(node)
         if not value or stamp(value) != stamp(selected):
             raise ValueError('The drive was removed or changed. Reinsert it before trying again.')
         return value
 
-    if sum(map(len, files.values())) + 4 * 1024 * 1024 >= int(selected['size']):
+    def check_mount(root):
+        if current().get('mount') != str(root) or not root.is_mount() or root.stat().st_dev != device:
+            raise ValueError('The drive mount changed. Reinsert it before trying again.')
+
+    @contextmanager
+    def mounted_drive(read_only=False):
+        if current().get('mount'):
+            subprocess.run(['udisksctl', 'unmount', '-b', node], check=True, capture_output=True)
+            if current().get('mount'):
+                raise ValueError('The drive could not be safely unmounted.')
+        mount_args = ['udisksctl', 'mount', '-b', node]
+        if read_only:
+            mount_args.extend(['--options', 'ro'])
+        subprocess.run(mount_args, check=True, capture_output=True)
+        try:
+            mounted = current().get('mount')
+            if not mounted:
+                raise ValueError('The drive could not be mounted.')
+            root = Path(mounted)
+            check_mount(root)
+            yield root
+            check_mount(root)
+        finally:
+            value = detector().get(node)
+            if value and stamp(value) == stamp(selected) and value.get('mount'):
+                subprocess.run(['udisksctl', 'unmount', '-b', node], check=True, capture_output=True)
+        if current().get('mount'):
+            raise ValueError('The drive could not be safely unmounted.')
+
+    if not files or any(not re.fullmatch(r'\d{3}\.jpg', name) for name in files):
+        raise ValueError('Unexpected or empty TV export.')
+    expected = {name: (len(data), hashlib.sha256(data).hexdigest()) for name, data in files.items()}
+    size = sum(size for size, _ in expected.values())
+    fingerprint = export_fingerprint(expected)
+
+    if current().get('fstype'):
+        progress('Checking existing files', 2)
+        with mounted_drive(read_only=True) as root, open_drive_directory(root, device) as directory:
+            missing_receipt = DRIVE_RECEIPT not in os.listdir(directory)
+            receipt = saved_drive_receipt(directory, device)
+            if automatic and receipt and (
+                receipt['tv'] != tv or any(receipt.get(key) and source.get(key) and receipt[key] != source[key]
+                                            for key in ('location', 'device'))
+            ):
+                raise ValueError('The drive receipt belongs to a different TV or property. Review it in Manual mode.')
+            unchanged = current().get('label') == tv and matches_export(directory, device, expected)
+        if unchanged:
+            if missing_receipt:
+                progress('Saving receipt for existing files', 95)
+                with mounted_drive() as root, open_drive_directory(root, device) as directory:
+                    if not matches_export(directory, device, expected):
+                        raise ValueError('The drive changed while checking it. Reinsert it before trying again.')
+                    check_mount(root)
+                    receipt = write_drive_receipt(directory, source, tv, fingerprint, 'verified_at')
+            progress('Already up to date', 100)
+            return {'unchanged': True, 'receipt': receipt if receipt.get('fingerprint') == fingerprint and receipt.get('tv') == tv else {}}
+
+    if size + 4 * 1024 * 1024 >= int(selected['size']):
         raise ValueError('This drive is too small for the selected content.')
     progress('Formatting', 5)
     current()
     formatter(node, selected, tv)
-    mounted = None
-    try:
-        current()
-        subprocess.run(['udisksctl', 'mount', '-b', node], check=True, capture_output=True)
-        mounted = current().get('mount')
-        if not mounted:
-            raise ValueError('The drive could not be mounted after formatting.')
-        root = Path(mounted)
-        def check_mount():
-            if current().get('mount') != mounted or not root.is_mount() or root.stat().st_dev != selected['identity'][0]:
-                raise ValueError('The drive mount changed. Reinsert it before trying again.')
-        check_mount()
-        if sum(map(len, files.values())) > shutil.disk_usage(root).free:
+    with mounted_drive() as root:
+        if size > shutil.disk_usage(root).free:
             raise ValueError('Not enough free space on the drive.')
         for index, (name, data) in enumerate(sorted(files.items())):
-            check_mount()
-            if not re.fullmatch(r'\d{3}\.jpg', name):
-                raise ValueError('Unexpected content filename.')
+            check_mount(root)
             progress('Copying ' + name, 10 + int(60 * index / len(files)))
             with (root / name).open('xb') as stream:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
-        for index, (name, data) in enumerate(sorted(files.items())):
-            check_mount()
+        for index, name in enumerate(sorted(expected)):
+            check_mount(root)
             progress('Verifying ' + name, 75 + int(20 * index / len(files)))
-            if hashlib.sha256((root / name).read_bytes()).digest() != hashlib.sha256(data).digest():
+            if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected[name][1]:
                 raise ValueError('Verification failed for ' + name + '. Try another drive.')
-        check_mount()
-    finally:
-        # Never unmount a replacement drive that appeared at the same node.
-        value = detector().get(node)
-        if value and stamp(value) == stamp(selected) and value.get('mount'):
-            subprocess.run(['udisksctl', 'unmount', '-b', node], check=True, capture_output=True)
-    if current().get('mount'):
-        raise ValueError('The drive could not be safely unmounted.')
+        check_mount(root)
+        with open_drive_directory(root, device) as directory:
+            receipt = write_drive_receipt(directory, source, tv, fingerprint, 'written_at')
     progress('Verified', 100)
+    return {'unchanged': False, 'receipt': receipt}
+
+
+def drive_receipt_source(meta, tv):
+    source = {'location': meta.get('location'), 'label': str(meta.get('label') or 'Local export')[:160]}
+    for device, folder in meta.get('devices', {}).items():
+        if folder == tv:
+            source['device'] = int(device)
+            version = meta.get('versions', {}).get(str(device), {})
+            source.update({key: version[key] for key in ('export', 'content_version', 'created_at') if key in version})
+            break
+    return source
 
 
 class Writer:
@@ -228,12 +364,12 @@ class Writer:
             self.notice = 'Prepared content selected.'
             self.paused = self.mode == 'automatic'
 
-    def import_export(self, load, location):
+    def import_export(self, load, location, label='Local export'):
         raw = load()
         with self.mutex:
             if self.location != location:
                 raise ValueError('The selected property changed. Choose local content again.')
-            self.stage(raw, {'label':'Local export','location':location})
+            self.stage(raw, {'label':label,'location':location})
 
     def require_idle(self):
         if self.closed.is_set():
@@ -422,7 +558,7 @@ class Writer:
                             names.add(name); combined.writestr(name, archive.read(name))
                     if output.tell() > 250 * 1024 * 1024: raise ValueError('Combined export exceeds 250 MB. Select a single device.')
                     mappings[str(entry['device'])] = row['folder']
-                    versions[str(entry['device'])] = {'export':row['id'], 'sha256':row['sha256'], 'content_version':row['content_version']}
+                    versions[str(entry['device'])] = {'export':row['id'], 'sha256':row['sha256'], 'content_version':row['content_version'], 'created_at':row.get('created_at')}
                     self.queue_receipt(entry['device'], row, 'downloaded')
             with self.mutex:
                 self.network_busy = False
@@ -484,24 +620,29 @@ class Writer:
             with self.mutex:
                 self.phase, self.percent = phase, percent
         def run():
+            outcome = {}
             try:
+                source = drive_receipt_source(meta, tv)
                 # Existing screensaver observes this shared inhibit lock.
                 with control.inhibit():
-                    self.write(node, drive, tv, files, progress)
-                success, message = True, 'Verified · Safe to remove'
+                    outcome = self.write(node, drive, tv, files, progress, source=source, automatic=automatic) or {}
+                unchanged = outcome.get('unchanged', False)
+                success = True
+                message = 'Selected export matches this drive. Safe to remove.' if unchanged else 'Verified · Safe to remove'
             except Exception as error:
                 success, message = False, 'Write failed. ' + str(error)
             with self.mutex:
                 self.busy = False
-                self.result = {'identity': identity, 'tv': tv, 'success': success, 'message': message}
+                self.result = {'identity': identity, 'tv': tv, 'success': success, 'message': message, **outcome}
                 self.error = '' if success else message
                 row = {'tv': tv, 'success': success, 'message': message, 'time': time.strftime('%H:%M'),
-                       'at': time.time(), 'export': meta.get('sha256'), 'batch': meta.get('batch')}
+                       'at': time.time(), 'export': meta.get('sha256'), 'batch': meta.get('batch'),
+                       'operation': 'unchanged' if outcome.get('unchanged') else 'write'}
                 self.history = ([row] + self.history)[:30]
                 atomic_json(self.root / 'activity.json', self.history)
                 for device, folder in meta.get('devices', {}).items():
                     version = meta.get('versions', {}).get(str(device))
-                    if folder == tv and version: self.queue_receipt(int(device), version, 'installed' if success else 'failed')
+                    if folder == tv and version and not outcome.get('unchanged'): self.queue_receipt(int(device), version, 'installed' if success else 'failed')
         threading.Thread(target=run, daemon=True).start()
 
     def start_format(self, data):

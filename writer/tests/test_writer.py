@@ -39,7 +39,7 @@ class WriterTest(unittest.TestCase):
         self.root=Path(self.temp.name)
         self.drives={}
         self.writes=[]
-        self.model=backend.Writer(self.root,detector=lambda:dict(self.drives),write=lambda *args:self.writes.append(args))
+        self.model=backend.Writer(self.root,detector=lambda:dict(self.drives),write=lambda *args, **kwargs:self.writes.append(args))
         self.inhibit=patch.object(backend.control,'ROOT',self.root)
         self.inhibit.start()
     def tearDown(self):
@@ -92,7 +92,7 @@ class WriterTest(unittest.TestCase):
     def test_failed_auto_never_claims_verified_or_retries_automatically(self):
         self.stage();self.drives['/dev/sda1']=drive();self.model.poll()
         self.model.enrolled[backend.enrollment(self.drives['/dev/sda1'])]='TV-01'
-        def fail(*args):self.writes.append(args);raise ValueError('removed')
+        def fail(*args, **kwargs):self.writes.append(args);raise ValueError('removed')
         self.model.write=fail;self.model.mode='automatic';self.model.paused=False
         self.model.poll();wait_idle(self.model);self.model.poll()
         self.assertEqual(len(self.writes),1);self.assertFalse(self.model.result['success'])
@@ -137,13 +137,24 @@ class WriterTest(unittest.TestCase):
         self.drives['/dev/sda1']=drive();self.model.poll()
         self.model.action('write',{'node':'/dev/sda1','tv':'TV-01','identity':'123:1','confirmed':True});wait_idle(self.model)
         self.assertEqual([x['state'] for x in self.model.receipts],['downloaded','installed'])
+    def test_verified_matching_drive_does_not_report_new_install(self):
+        self.delivery_connection();self.model.download(9);wait_idle(self.model)
+        self.model.write = lambda *args, **kwargs: {'unchanged': True, 'receipt': {}}
+        self.drives['/dev/sda1'] = drive()
+        self.model.poll()
+        self.model.action('write', {'node': '/dev/sda1', 'tv': 'TV-01', 'identity': '123:1', 'confirmed': True})
+        wait_idle(self.model)
+        self.assertTrue(self.model.result['unchanged'])
+        self.assertEqual(self.model.history[0]['operation'], 'unchanged')
+        self.assertEqual([x['state'] for x in self.model.receipts], ['downloaded'])
+
     def test_corrupt_download_keeps_previous_selection_and_reports_no_install(self):
         self.stage();before=self.model.content_meta.copy();self.delivery_connection(corrupt=True)
         self.model.download(9);wait_idle(self.model)
         self.assertEqual(self.model.content_meta,before);self.assertFalse(self.model.receipts)
     def test_failed_physical_write_is_never_reported_installed(self):
         self.delivery_connection();self.model.download(9);wait_idle(self.model)
-        self.model.write=lambda *args: (_ for _ in ()).throw(ValueError('simulated readback failure'))
+        self.model.write=lambda *args, **kwargs: (_ for _ in ()).throw(ValueError('simulated readback failure'))
         self.drives['/dev/sda1']=drive();self.model.poll()
         self.model.action('write',{'node':'/dev/sda1','tv':'TV-01','identity':'123:1','confirmed':True});wait_idle(self.model)
         self.assertEqual([x['state'] for x in self.model.receipts],['downloaded','failed'])

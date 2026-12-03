@@ -32,7 +32,7 @@ def wait(model):
     if model.connection_error or model.error:raise AssertionError(model.connection_error or model.error)
 with tempfile.TemporaryDirectory() as name:
     drives={};writes=[]
-    model=backend.Writer(name,detector=lambda:dict(drives),write=lambda node,drive,tv,files,progress:writes.append((tv,sorted(files))))
+    model=backend.Writer(name,detector=lambda:dict(drives),write=lambda node,drive,tv,files,progress,**kwargs:writes.append((tv,sorted(files))))
     model.credentials={'site':BASE.replace('http:','https:'),'writer':ids['writer']}
     model.connection=LocalConnection();model.location=ids['location'];model.connected=True
     model.devices={str(model.location):model.connection.json('/'+str(model.location)+'/devices')['devices']}

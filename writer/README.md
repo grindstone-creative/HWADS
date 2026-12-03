@@ -1,4 +1,4 @@
-# USB Writer 1.0.7
+# USB Writer 1.0.8
 
 A native GTK desktop application for preparing TV USB drives on a Raspberry Pi 4 running Raspberry Pi OS Desktop. It opens directly from the USB Writer icon. The installer adds the system GTK bindings. This update requires Hivertise 0.0.45 for device export generation and history.
 
@@ -10,11 +10,12 @@ The new desktop icon is **USB Writer**. Existing saved Writer connection details
 
 ## Daily use
 
-- **Detect and confirm** is the default. Insert a named TV drive, verify its TV/content in the confirmation, then erase and load.
+- **Detect and confirm** is the default. Insert a named TV drive, confirm its TV and choose **Check and load**. The Writer only formats when it needs to load the selected content.
 - **Manual** accepts an export ZIP, a prepared folder with TV-01 through TV-99 subfolders, or selected JPEGs for a chosen TV. Loose JPEGs are numbered in filename order; review the selected TV before writing.
 - **Automatic** uses explicitly authorized drives with stable serial identities. Authorize a named TV drive once in the app, then resume automatic writing. It starts paused on every app launch and whenever content is changed. Missing, empty or invalid content prevents writing. A matching label alone never authorizes automatic erasure. Drives without stable serials use confirmation mode.
 - **Check for export** checks the server. The Writer also checks after connecting to a property. **Download selected export** downloads and selects it; refresh does not silently replace selected content. One verified cached batch is reused across its TV drives and remains available offline.
-- Copying finishes with readback verification and unmounting. Only a successful write says **SAFE TO REMOVE**. A completed or failed automatic attempt is not repeated until the drive is removed and reinserted. A failed drive can also be retried explicitly.
+- The Writer checks the selected TV’s existing files on a read-only mount before formatting. If every numbered JPEG matches and the drive has the correct label, it shows **Already up to date** and leaves the JPEGs untouched. A matching older drive receives a receipt with the verification date if it had no receipt. A new write is verified before **Safe to remove**. A completed or failed automatic attempt is not repeated while the drive stays inserted. A failed drive can be retried explicitly.
+- After a verified write the Writer saves an `adpoc-export.json` receipt on the drive with its TV assignment, export version or local ZIP label, write or verification time and a fingerprint of the complete ordered export. The receipt identifies what was originally written. The JPEGs are compared even when the receipt is missing. Extra root-level playable files prevent an up-to-date result. A failed drive check stops the operation. If a receipt names another TV or property, Automatic stops for review.
 - Keep only the target removable drive attached. Supported drives have one existing data partition and use a recognized removable USB filesystem. Use **Format new drive** for an uninitialized drive: confirm erasure first, then select an existing enabled playback device at the selected location. The app uses that device’s prepared-export TV label when available. For a device with no export slot, choose an unused TV label and use that same slot when preparing its export. Formatting creates FAT32 storage and labels the drive; it does not copy ads or enroll it for automatic writing. Blank disks with no partitions are initialized with one data partition. Existing multi-partition disks and boot-image writing are excluded.
 - Use the window **×** to close. If a write is in progress, choose **Finish and close** to keep the window open until the current drive finishes. Closing pauses automatic writing.
 
@@ -31,3 +32,5 @@ Run the model tests with `python3 -m unittest discover -s writer/tests`. Run `py
 ## Device exports
 
 Choose a TV or all TVs at the selected property. Generate updated exports saves changed content on Hivertise; current versions are reused. Check for exports, choose Latest—recommended or a retained version, then Download selected export. Generation and downloading are separate from writing a drive. The website retains five completed exports per device. Native generation uses system image/font/QR libraries and does not need Chromium. The installer adds those dependencies. See [coordinated release notes](../docs/USB-WRITER-1.0.7.md).
+
+See [1.0.8 release notes](../docs/USB-WRITER-1.0.8.md) for the reinsertion acceptance test.

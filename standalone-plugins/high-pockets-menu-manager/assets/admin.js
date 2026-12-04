@@ -50,6 +50,25 @@
 
     const field = (label, control) => el('label', {}, label, control);
     const menu = () => state.menus.find(entry => entry.id === menuId);
+    function ensureDefaultPages(entry){
+        entry.pages ||= [];let changed=false;
+        for(const [id,name,key] of [['original-landscape','Landscape','tv'],['original-portrait','Portrait','portrait']]){
+            if(entry.pages.some(page=>page.id===id))continue;
+            const template=entry.templates[key],spec=renderer.formats[key],scale=spec.scale;
+            const rendered=renderer.render(renderer.snapshot(entry),key,logo,undefined,'',backgroundFor(template));
+            const blocks=rendered.regions.filter(region=>region.height>0).map(region=>{const source=template.blocks.find(block=>block.category===region.category)||{},text=source.fonts?.text||template.fonts.text,heading=source.fonts?.heading||template.fonts.heading,description=source.fonts?.description||template.fonts.description,styles={heading:{family:heading.family,size:heading.size*scale,color:heading.color||template.header,weight:700},name:{family:text.family,size:text.size*scale,color:text.color||template.ink,weight:600},description:{family:description.family,size:description.size*scale,color:description.color||template.ink,weight:400},price:{family:text.family,size:text.size*scale,color:text.color||template.ink,weight:600},detail:{family:text.family,size:text.size*scale,color:text.color||template.ink,weight:400}};return{id:'block-'+region.category,section:region.category,end:null,x:Math.max(0,Math.round(region.x*scale)),y:Math.max(0,Math.round(region.y*scale)),width:Math.max(1,Math.round(region.width*scale)),height:Math.max(1,Math.round(region.height*scale)),fontSize:Math.max(1,Math.round(text.size*scale)),heading:true,styles};});
+            const page={id,name,kind:key==='tv'?'tv-landscape':'tv-portrait',width:key==='tv'?1920:1080,height:key==='tv'?1080:1920,background:template.background,image:structuredClone(template.image),blocks};
+            const inset=Math.max(24,Math.round(page.width*.025)),gap=Math.max(20,Math.round(page.width*.018)),columnWidth=Math.floor((page.width-inset*2-gap*2)/3),columns=[[],[],[]];
+            const order=template.blocks.map((block,index)=>[block.category,index,Math.max(0,Math.min(2,(block.column||1)-1))]);
+            for(let pass=0;pass<5;pass++){
+                const report=new Map(hpmPages.render(entry,page).reports.map(item=>[item.id,item.requiredHeight]));
+                for(const block of page.blocks){const col=order.find(item=>item[0]===block.section)?.[2]||0;columns[col].push(block);block.x=inset+col*(columnWidth+gap);block.width=columnWidth;block.height=Math.max(40,Math.ceil((report.get(block.id)||60)+10));}
+                let fits=true;for(let col=0;col<3;col++){let y=inset;for(const block of columns[col]){block.y=y;y+=block.height+12;}if(y>page.height-inset)fits=false;columns[col]=[];}
+                if(fits&&pass>0)break;for(const block of page.blocks){for(const style of Object.values(block.styles))style.size=Math.max(8,Math.round(style.size*.84));block.fontSize=Math.max(8,Math.round(block.fontSize*.84));}
+            }
+            entry.pages.push(page);changed=true;
+        }if(changed){const order={'original-landscape':0,'original-portrait':1};entry.pages.sort((a,b)=>(order[a.id]??2)-(order[b.id]??2));}return changed;
+    }
     const categoryOptions = () => menu().categories.map(category => [category.id, category.name]);
     const revisionHistory = () => state.history[menuId] || [];
     const newId = prefix => prefix + '-' + crypto.getRandomValues(new Uint32Array(2)).join('-');
@@ -1073,7 +1092,7 @@
         refreshEditor = refresh;
         split.append(el('div', {class:'hpm-canvas-pane'}, viewport), divider, inspector);
         return el('section', { class: 'hpm-panel' }, el('div', { class: 'hpm-controls' },
-            field('Output', select('Editor output', Object.entries(formatNames), format, value => {
+            field('Output', select('Editor output', [['print',formatNames.print]], format='print', value => {
                 format = value;
                 draw();
             })),
@@ -1088,11 +1107,12 @@
         const draft = renderer.snapshot(menu());
         return Object.entries(formatNames).map(([key, label]) => [key, label, renderer.render(draft, key, logo, undefined, state.nextRevision || '', backgroundFor(draft.templates[key]))]);
     }
+    function originalPageThumbs(){return renderOutputs().filter(([key])=>key==='tv'||key==='portrait').map(([key,label,result])=>({id:key,name:label.replace(' PNG',''),canvas:result.canvas}));}
 
     function pagePreview(){return hpmPages.renderAll(menu()).map(result=>el('figure',{class:'hpm-added-preview'},el('figcaption',{},result.page.name),result.canvas,el('ul',{class:'hpm-page-errors'},result.errors.map(error=>el('li',{},button(error.message,()=>{hpmPages.focus(error.pageId,error.blockId);tab='pages';draw();}))))));}
     function preview() {
         return el('section', { class: 'hpm-panel' }, el('h2', {}, 'Draft previews'),
-            el('div', { class: 'hpm-preview' }, ...pagePreview(),renderOutputs().map(([key, label, result]) => {
+            el('div', { class: 'hpm-preview' }, ...pagePreview(),renderOutputs().filter(([key])=>key==='print').map(([key, label, result]) => {
                 result.canvas.setAttribute('aria-label', label + ' draft preview');
                 return el('figure', {}, el('figcaption', {}, label), result.canvas,
                     result.errors.length ? el('ul', { class: 'hpm-error' }, result.errors.map(error => {
@@ -1172,7 +1192,7 @@
             if (busy) return;
             await hpmPages.ready(menu());
             const outputs = renderOutputs();
-            const errors = [...outputs.flatMap(([, label, result]) => result.errors.map(error => label + ' — ' + error)),...hpmPages.renderAll(menu()).flatMap(r=>r.errors.map(e=>e.message))];
+            const errors = [...outputs.filter(([key])=>key==='print').flatMap(([, label, result]) => result.errors.map(error => label + ' — ' + error)),...hpmPages.renderAll(menu()).flatMap(r=>r.errors.map(e=>e.message))];
             if (errors.length) {
                 tab = 'preview';
                 draw();
@@ -1193,8 +1213,9 @@
             body.revision = state.nextRevision;
             body.note = note;
             body.jpeg = outputs[0][2].canvas.toDataURL('image/jpeg', 0.96).split(',')[1];
-            body.png = outputs.find(x=>x[0]==='tv')[2].canvas.toDataURL('image/png').split(',')[1];
-            body.portrait = outputs.find(x=>x[0]==='portrait')[2].canvas.toDataURL('image/png').split(',')[1];
+            const pageRenders=new Map(hpmPages.renderAll(menu()).map(result=>[result.page.id,result]));
+            body.png = pageRenders.get('original-landscape').canvas.toDataURL('image/png').split(',')[1];
+            body.portrait = pageRenders.get('original-portrait').canvas.toDataURL('image/png').split(',')[1];
         }
         busy = true;
         const controls = [...app.querySelectorAll('input,button,select')].filter(node => !node.disabled);
@@ -1245,6 +1266,7 @@
         app.replaceChildren(
             el('div', { class: 'hpm-actions' },
                 el('a', { href: config.list, class:'button' }, 'All menus'),
+                el('a', { href: config.settings, class:'button' }, 'Page defaults'),
                 field('Title', input('Menu title', menu().name, value => {
                     if (!value.trim()) throw new Error('Enter a menu title.');
                     menu().name = value.trim();
@@ -1283,6 +1305,7 @@
             const source = state.menus.find(entry => entry.id === config.menu) || state.menus[0];
             menuId = source.id;
             if (config.mode === 'new' || config.mode === 'duplicate') addMenu(source, config.mode === 'duplicate');
+            for(const entry of state.menus)if(ensureDefaultPages(entry))dirty=true;
             await renderer.prepareFonts(menu());
             await hpmPages.ready(menu());
             draw();

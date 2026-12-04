@@ -4,13 +4,13 @@ defined('ABSPATH') || exit;
 function hpm_page_presets() { return ['letter-portrait'=>[2550,3300,'pdf'],'letter-landscape'=>[3300,2550,'pdf'],'tv-portrait'=>[1080,1920,'png'],'tv-landscape'=>[1920,1080,'png']]; }
 function hpm_pages_draft($pages,$categories) {
     $out=[];
-    foreach(hpm_list($pages,24) as $page){
+    foreach(hpm_list($pages,26) as $page){
         $id=hpm_id($page['id']??null);if(isset($out[$id]))throw new InvalidArgumentException('Duplicate page ID.');
         $kind=$page['kind']??'';$preset=hpm_page_presets()[$kind]??null;if(!$preset&&$kind!=='custom')throw new InvalidArgumentException('Choose a page size.');
         $width=$preset[0]??($page['width']??0);$height=$preset[1]??($page['height']??0);
         if(!is_int($width)||!is_int($height)||$width<1||$height<1||$width>32767||$height>32767||$width*$height>16000000)throw new InvalidArgumentException('Page dimensions must be positive whole pixels (up to 32,767 per side and 16 million pixels).');
         $color=$page['background']??'#ffffff';if(!is_string($color)||!sanitize_hex_color($color)||strlen($color)!==7)throw new InvalidArgumentException('Choose a page background color.');
-        $image_id=absint($page['image']['id']??0);$url=$image_id?wp_get_attachment_image_url($image_id,'full'):'';
+        $image_id=absint($page['image']['id']??0);$url=$image_id?wp_get_attachment_image_url($image_id,'full'):'';$opacity=$page['image']['opacity']??100;$size=$page['image']['size']??100;$blend=$page['image']['blend']??'source-over';if(!is_int($opacity)||$opacity<0||$opacity>100||!is_int($size)||$size<10||$size>200||!in_array($blend,['source-over','multiply','screen','overlay','darken','lighten','soft-light'],true))throw new InvalidArgumentException('Page background image settings are invalid.');
         if($image_id&&(!wp_attachment_is_image($image_id)||!current_user_can('edit_post',$image_id)))throw new InvalidArgumentException('Choose an accessible page background image.');
         $blocks=[];
         foreach(hpm_list($page['blocks']??[],100) as $block){
@@ -18,9 +18,10 @@ function hpm_pages_draft($pages,$categories) {
             $b=['id'=>$bid,'section'=>$section,'end'=>$block['end']??null,'heading'=>!empty($block['heading'])];
             if($b['end']!==null&&(!is_int($b['end'])||$b['end']<1||$b['end']>500))throw new InvalidArgumentException('Split points must be item numbers from 1 to 500, or through the end.');
             foreach(['x','y','width','height','fontSize'] as $key){$v=$block[$key]??null;if(!is_int($v)||abs($v)>32767||in_array($key,['width','height','fontSize'],true)&&$v<1||$key==='fontSize'&&$v>144)throw new InvalidArgumentException('Enter whole pixel block positions, positive dimensions and a font size from 1 to 144.');$b[$key]=$v;}
+            $b['styles']=[];$style_map=is_array($block['styles']??null)?$block['styles']:[];foreach($style_map as $role=>$style){if(!in_array($role,['heading','name','description','price','detail'],true)||!is_array($style))continue;$family=substr(preg_replace('/[^a-zA-Z0-9 ,_:\-]/','',(string)($style['family']??'Arial')),0,60);$color=sanitize_hex_color($style['color']??'');$size=$style['size']??$b['fontSize'];$weight=$style['weight']??400;$align=$style['align']??'left';if(!is_numeric($size)||$size<1||$size>144||!in_array((int)$weight,[400,600,700],true)||!in_array($align,['left','center','right'],true))throw new InvalidArgumentException('Text appearance settings are invalid.');$b['styles'][$role]=['family'=>$family?:'Arial','color'=>$color&&strlen($color)===7?$color:'#20242a','size'=>(float)$size,'weight'=>(int)$weight,'italic'=>!empty($style['italic']),'align'=>$align];}
             $blocks[$bid]=$b;
         }
-        $out[$id]=['id'=>$id,'name'=>hpm_text($page['name']??'',100,true),'kind'=>$kind,'width'=>$width,'height'=>$height,'background'=>$color,'image'=>['id'=>$image_id,'url'=>$url?:'','opacity'=>100,'size'=>100,'blend'=>'source-over'],'blocks'=>array_values($blocks)];
+        $out[$id]=['id'=>$id,'name'=>hpm_text($page['name']??'',100,true),'kind'=>$kind,'width'=>$width,'height'=>$height,'background'=>$color,'image'=>['id'=>$image_id,'url'=>$url?:'','opacity'=>$opacity,'size'=>$size,'blend'=>$blend],'blocks'=>array_values($blocks)];
     }
     if(array_sum(array_map(fn($p)=>$p['width']*$p['height'],$out))>96000000)throw new InvalidArgumentException('The combined added pages exceed the 96-million-pixel limit.');
     return array_values($out);

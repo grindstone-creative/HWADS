@@ -2,7 +2,7 @@
 /**
  * Plugin Name: High Pockets Menu Manager
  * Description: Visual menu editing, fixed print and TV layouts, and published revisions.
- * Version: 0.10.0
+ * Version: 0.10.6
  * Requires at least: 6.4
  * Requires PHP: 8.1
  */
@@ -10,6 +10,7 @@
 defined('ABSPATH') || exit;
 
 const HPM_STATE = 'hpm_menu_state_v1';
+const HPM_PAGE_DEFAULTS = 'hpm_page_defaults';
 
 require_once __DIR__ . '/pages.php';
 require_once __DIR__ . '/transfer.php';
@@ -142,17 +143,29 @@ add_filter('wp_untrash_post_status', function ($new, $postId, $previous) {
     return get_post_type($postId) === HPM_POST ? $previous : $new;
 }, 10, 3);
 
+function hpm_page_defaults() {
+    $saved=get_option(HPM_PAGE_DEFAULTS,[]);$saved=is_array($saved)?$saved:[];
+    return ['width'=>min(32767,max(1,absint($saved['width']??1920))),'height'=>min(32767,max(1,absint($saved['height']??1080))),
+        'fontSize'=>min(144,max(1,absint($saved['fontSize']??28))),'inset'=>min(2000,max(0,absint($saved['inset']??24)))];
+}
+add_action('admin_init',function(){
+    register_setting('hpm_page_settings',HPM_PAGE_DEFAULTS,['type'=>'array','sanitize_callback'=>function($input){$d=is_array($input)?$input:[];$width=absint($d['width']??1920);$height=absint($d['height']??1080);$font=absint($d['fontSize']??28);$inset=absint($d['inset']??24);if(!$width||!$height||$width>32767||$height>32767||$width*$height>16000000||!$font||$font>144||$inset>2000)add_settings_error(HPM_PAGE_DEFAULTS,'invalid','Use positive page dimensions up to 16 million pixels, a font size from 1–144, and inset up to 2,000 pixels.');return ['width'=>min(32767,max(1,$width)),'height'=>min(32767,max(1,$height)),'fontSize'=>min(144,max(1,$font)),'inset'=>min(2000,max(0,$inset))];}]);
+    add_settings_section('hpm_page_defaults_section','New page defaults',function(){echo '<p>These defaults apply when creating a Custom page. Existing page sizes and layouts are not changed.</p>';},'hpm-menu-page-settings');
+    foreach(['width'=>'Custom page width (pixels)','height'=>'Custom page height (pixels)','fontSize'=>'Starting text size (pixels)','inset'=>'Starting page inset (pixels)'] as $key=>$label)add_settings_field('hpm_page_'.$key,$label,function()use($key){$d=hpm_page_defaults();printf('<input type="number" min="%s" max="%s" step="1" name="%s[%s]" value="%d" class="small-text">',$key==='inset'?0:1,$key==='fontSize'?144:($key==='inset'?2000:32767),esc_attr(HPM_PAGE_DEFAULTS),esc_attr($key),$d[$key]);},'hpm-menu-page-settings','hpm_page_defaults_section');
+});
+
 add_action('admin_menu', function () {
     $hook = add_menu_page('Menu Manager', 'Menu Manager', 'manage_options', 'hpm-menu-manager', function () {
         echo '<div class="wrap hpm"><h1>Menu Manager</h1><div id="hpm-app">Loading menu…</div></div>';
     }, 'dashicons-food');
+    add_submenu_page('hpm-menu-manager','Menu Manager Settings','Settings','manage_options','hpm-menu-page-settings',function(){echo '<div class="wrap"><h1>Menu Manager Settings</h1><form action="options.php" method="post">';settings_fields('hpm_page_settings');do_settings_sections('hpm-menu-page-settings');submit_button('Save settings');echo '</form></div>';});
     add_action('load-' . $hook, function () {
         wp_enqueue_media();
-        wp_enqueue_style('hpm', plugins_url('assets/admin.css', __FILE__), [], '0.10.0');
-        wp_enqueue_script('hpm-render', plugins_url('assets/render.js', __FILE__), [], '0.10.0', true);
-        wp_enqueue_script('hpm-pages',plugins_url('assets/pages.js',__FILE__),['hpm-render'],'0.10.0',true);
-        wp_enqueue_style('hpm-pages',plugins_url('assets/pages.css',__FILE__),[],'0.10.0');
-        wp_enqueue_script('hpm-admin', plugins_url('assets/admin.js', __FILE__), ['hpm-render','hpm-pages'], '0.10.0', true);
+        wp_enqueue_style('hpm', plugins_url('assets/admin.css', __FILE__), [], '0.10.6');
+        wp_enqueue_script('hpm-render', plugins_url('assets/render.js', __FILE__), [], '0.10.6', true);
+        wp_enqueue_script('hpm-pages',plugins_url('assets/pages.js',__FILE__),['hpm-render'],'0.10.6',true);
+        wp_enqueue_style('hpm-pages',plugins_url('assets/pages.css',__FILE__),[],'0.10.6');
+        wp_enqueue_script('hpm-admin', plugins_url('assets/admin.js', __FILE__), ['hpm-render','hpm-pages'], '0.10.6', true);
         wp_localize_script('hpm-admin', 'hpmConfig', [
             'menu' => sanitize_key(is_string($_GET['menu'] ?? null) ? wp_unslash($_GET['menu']) : ''),
             'mode' => sanitize_key(is_string($_GET['mode'] ?? null) ? wp_unslash($_GET['mode']) : ''),
@@ -163,6 +176,8 @@ add_action('admin_menu', function () {
             'installedFonts' => hpm_installed_fonts(),
             'logo' => plugins_url('assets/high-pockets.png', __FILE__),
             'output' => rtrim(home_url('/'), '/') . '/',
+            'pageDefaults' => hpm_page_defaults(),
+            'settings' => admin_url('admin.php?page=hpm-menu-page-settings'),
         ]);
     });
 });

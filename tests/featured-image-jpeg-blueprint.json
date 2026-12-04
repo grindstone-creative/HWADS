@@ -1,0 +1,13 @@
+{
+  "landingPage": "/",
+  "steps": [
+    {
+      "step": "activatePlugin",
+      "pluginPath": "hivertise/hpads.php"
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php\nrequire '/wordpress/wp-load.php';register_shutdown_function(function(){ $e=error_get_last();if($e)file_put_contents('/tmp/hive-feature-image-error.txt',json_encode($e)); });wp_set_current_user(1);\n$image=imagecreatetruecolor(16,9);ob_start();imagejpeg($image,null,85);$bytes=ob_get_clean();imagedestroy($image);if(!$bytes)throw new Exception('JPEG test image could not be generated');\n$payload='data:image/jpeg;base64,'.base64_encode($bytes);$decoded=HPADS_Featured_Image::decode($payload);if(is_wp_error($decoded))throw new Exception($decoded->get_error_message());\n$post=wp_insert_post(['post_type'=>'hpads_placement','post_status'=>'draft','post_title'=>'JPEG feature test']);if(is_wp_error($post))throw new Exception($post->get_error_message());if(!$post)throw new Exception('Placement post was not created');add_filter('map_meta_cap',function($caps,$cap,$uid,$args)use($post){if($cap==='edit_post'&&($args[0]??0)===$post)return ['manage_options'];return $caps;},99,4);\n$saved=HPADS_Featured_Image::save($post,$payload);if(is_wp_error($saved))throw new Exception($saved->get_error_message().'; post='.$post.' type='.get_post_type($post).' can_edit='.(current_user_can('edit_post',$post)?'yes':'no').' supports='.(HPADS_Native_Editor::supports(get_post_type($post))?'yes':'no'));\n$id=get_post_thumbnail_id($post);if(!$id||get_post_mime_type($id)!=='image/jpeg'||!str_ends_with(get_attached_file($id),'.jpg'))throw new Exception('JPEG attachment was not saved with the correct type');\necho 'PASS JPEG data URL validation and featured attachment save';"
+    }
+  ]
+}

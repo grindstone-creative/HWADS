@@ -18,13 +18,13 @@ class DriveCopyTest(unittest.TestCase):
                 calls.append(args)
                 if args[1]=='mount':current['mount']=str(root)
                 if args[1]=='unmount':current['mount']=None
-            def format(*args):calls.append(['format'])
+            def format(*args):calls.append(['format']);current['fstype']='vfat'
             phases=[]
             def progress(phase,n):
                 phases.append(phase)
                 if corrupt and phase.startswith('Verifying'):(root/'001.jpg').write_bytes(b'corrupt')
                 if removed and phase.startswith('Verifying'):current['identity']=(selected['identity'][0],'2')
-            with patch.object(backend.subprocess,'run',side_effect=run),patch.object(Path,'is_mount',return_value=True):
+            with patch.object(backend.subprocess,'run',side_effect=run),patch.object(Path,'is_mount',return_value=True),patch.object(backend,'fat_time_offset',return_value=-360):
                 if corrupt:
                     with self.assertRaisesRegex(ValueError,'Verification failed'):
                         backend.write_drive('/dev/sda1',selected,'TV-01',{'001.jpg':b'abc'},progress,lambda:{'/dev/sda1':current},format)
@@ -38,6 +38,7 @@ class DriveCopyTest(unittest.TestCase):
                     backend.write_drive('/dev/sda1',selected,'TV-01',{'001.jpg':b'abc'},progress,lambda:{'/dev/sda1':current},format)
                     self.assertEqual((root/'001.jpg').read_bytes(),b'abc')
                     self.assertEqual(phases[-1],'Verified')
+                    self.assertIn(['udisksctl','mount','-b','/dev/sda1','--options','time_offset=-360'],calls)
                     self.assertIsNone(current['mount'])
                 if corrupt or removed:self.assertNotIn('Verified',phases)
     def test_copy_readback_and_unmount(self):self.exercise()

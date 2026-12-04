@@ -1,3 +1,7 @@
+## 0.0.49 — December 3, 2026
+
+- Save composed native-editor featured images as compressed JPEGs to prevent oversized form payloads from being rejected. Existing PNG payloads remain supported, and output dimensions stay within the server limits.
+
 ## 0.0.48 — December 3, 2026
 
 - Select several approved ads in a playlist and add them together to the next open positions. The batch is checked and saved as one playlist change; existing ads stay in place. New playlists still need publishing before they go live.

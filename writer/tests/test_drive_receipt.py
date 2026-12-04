@@ -50,9 +50,9 @@ class DriveReceiptTest(unittest.TestCase):
         result = self.write(source={'content_version': 'd' * 64})
         self.assertTrue(result['unchanged'])
         self.assertEqual(self.calls, [
-            ['udisksctl', 'mount', '-b', self.node, '--options', 'ro'],
+            ['udisksctl', 'mount', '-b', self.node, '--options', 'ro,time_offset=-360'],
             ['udisksctl', 'unmount', '-b', self.node],
-            ['udisksctl', 'mount', '-b', self.node],
+            ['udisksctl', 'mount', '-b', self.node, '--options', 'time_offset=-360'],
             ['udisksctl', 'unmount', '-b', self.node],
         ])
         self.assertEqual({path.name: (path.stat().st_mtime_ns, path.read_bytes()) for path in self.root.glob('*.jpg')}, original)
@@ -78,6 +78,8 @@ class DriveReceiptTest(unittest.TestCase):
         self.assertEqual(receipt['content_version'], 'b' * 64)
         self.assertEqual(receipt['tv'], 'TV-02')
         self.assertIn('written_at', receipt)
+        self.assertEqual(receipt['file_count'], 60)
+        self.assertEqual(receipt['files'], sorted(self.files))
         self.drive['identity'] = (self.drive['identity'][0], '2')
         selected = {**source, 'content_version': 'c' * 64}
         result = self.write(new, selected)
@@ -121,6 +123,11 @@ class DriveReceiptTest(unittest.TestCase):
                 self.write()
         self.assertNotIn(['format'], self.calls)
         self.assertEqual((self.root / '060.jpg').read_bytes(), self.files['060.jpg'])
+
+    def test_vfat_timezone_option_is_not_sent_to_other_filesystems(self):
+        self.drive['fstype'] = 'ntfs'
+        self.write()
+        self.assertFalse(any('time_offset=' in str(call) for call in self.calls))
 
     def test_extra_playable_file_is_not_current(self):
         (self.root / '061.jpg').write_bytes(b'extra')

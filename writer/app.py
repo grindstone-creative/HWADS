@@ -27,13 +27,15 @@ def receipt_details(receipt):
     version = receipt.get('content_version')
     label = 'Export version ' + version[:12] if isinstance(version, str) and version else receipt.get('label')
     details = [''.join(c for c in label[:160] if c.isprintable())] if isinstance(label, str) and label else []
+    recorded = bool(receipt.get('written_at'))
     try:
-        recorded = bool(receipt.get('written_at'))
         timestamp = receipt.get('written_at') or receipt.get('verified_at') or ''
         moment = datetime.fromisoformat(timestamp).astimezone()
         details.append(moment.strftime(('Written' if recorded else 'Verified') + ' %b %d, %Y at %I:%M %p'))
     except (ValueError, TypeError, OverflowError, OSError):
         pass
+    if recorded and isinstance(receipt.get('file_count'), int):
+        details.append(f"{receipt['file_count']} files verified")
     return ' · '.join(details)
 
 def options(combo, rows, preferred=None):

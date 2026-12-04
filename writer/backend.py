@@ -16,7 +16,7 @@ import threading
 import time
 import zipfile
 
-VERSION = '1.0.12'
+VERSION = '1.0.13'
 PLAYER = Path(__file__).resolve().parent.parent / 'player'
 if not PLAYER.exists():
     PLAYER = Path(__file__).resolve().parent / 'runtime'
@@ -107,6 +107,12 @@ def export_fingerprint(files):
     return digest.hexdigest()
 
 
+def fat_time_offset():
+    """Tell the VFAT mount how this station's local clock differs from UTC."""
+    offset = datetime.now().astimezone().utcoffset()
+    return int(offset.total_seconds() / 60) if offset else 0
+
+
 @contextmanager
 def read_drive_file(directory, name, device):
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
@@ -162,9 +168,11 @@ def open_drive_directory(root, device):
         os.close(directory)
 
 
-def write_drive_receipt(directory, source, tv, fingerprint, timestamp_field):
+def write_drive_receipt(directory, source, tv, fingerprint, timestamp_field, files=None):
     receipt = {'schema': 1, **source, 'tv': tv, 'fingerprint': fingerprint,
                timestamp_field: datetime.now(timezone.utc).isoformat()}
+    if files is not None:
+        receipt.update(file_count=len(files), files=sorted(files))
     fd = os.open(DRIVE_RECEIPT, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=directory)
     with os.fdopen(fd, 'w', encoding='utf-8') as stream:
         json.dump(receipt, stream, ensure_ascii=True, separators=(',', ':'))
@@ -197,8 +205,13 @@ def write_drive(node, selected, tv, files, progress, detector=detect, formatter=
             if current().get('mount'):
                 raise ValueError('The drive could not be safely unmounted.')
         mount_args = ['udisksctl', 'mount', '-b', node]
+        mount_options = []
+        if current().get('fstype') == 'vfat':
+            mount_options.append('time_offset=' + str(fat_time_offset()))
         if read_only:
-            mount_args.extend(['--options', 'ro'])
+            mount_options.insert(0, 'ro')
+        if mount_options:
+            mount_args.extend(['--options', ','.join(mount_options)])
         subprocess.run(mount_args, check=True, capture_output=True)
         try:
             mounted = current().get('mount')
@@ -248,24 +261,33 @@ def write_drive(node, selected, tv, files, progress, detector=detect, formatter=
     progress('Formatting', 5)
     current()
     formatter(node, selected, tv)
-    with mounted_drive() as root:
-        if size > shutil.disk_usage(root).free:
-            raise ValueError('Not enough free space on the drive.')
-        for index, (name, data) in enumerate(sorted(files.items())):
+    copied = 0
+    current_file = ''
+    try:
+        with mounted_drive() as root:
+            if size > shutil.disk_usage(root).free:
+                raise ValueError('Not enough free space on the drive.')
+            for index, (name, data) in enumerate(sorted(files.items())):
+                current_file = name
+                check_mount(root)
+                progress('Copying ' + name, 10 + int(60 * index / len(files)))
+                with (root / name).open('xb') as stream:
+                    stream.write(data)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                copied += 1
+            for index, name in enumerate(sorted(expected)):
+                current_file = name
+                check_mount(root)
+                progress('Verifying ' + name, 75 + int(20 * index / len(files)))
+                if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected[name][1]:
+                    raise ValueError('Verification failed for ' + name + '. Try another drive.')
             check_mount(root)
-            progress('Copying ' + name, 10 + int(60 * index / len(files)))
-            with (root / name).open('xb') as stream:
-                stream.write(data)
-                stream.flush()
-                os.fsync(stream.fileno())
-        for index, name in enumerate(sorted(expected)):
-            check_mount(root)
-            progress('Verifying ' + name, 75 + int(20 * index / len(files)))
-            if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected[name][1]:
-                raise ValueError('Verification failed for ' + name + '. Try another drive.')
-        check_mount(root)
-        with open_drive_directory(root, device) as directory:
-            receipt = write_drive_receipt(directory, source, tv, fingerprint, 'written_at')
+            with open_drive_directory(root, device) as directory:
+                receipt = write_drive_receipt(directory, source, tv, fingerprint, 'written_at', expected)
+    except Exception as error:
+        where = (' while copying ' + current_file) if current_file and copied < len(files) else ''
+        raise ValueError(f'Write stopped after copying {copied} of {len(files)} files{where}. Check the drive before retrying. {error}') from error
     progress('Verified', 100)
     return {'unchanged': False, 'receipt': receipt}
 

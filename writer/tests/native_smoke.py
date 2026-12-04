@@ -62,6 +62,7 @@ def main():
         model.locations[0]['venue_name'] = 'High Pockets with a deliberately long property name for the viewport test' * 3
         window = build_window(Gtk, GLib, model, workarea=small_screen)(app)
         assert 'Verified' in receipt_details({'verified_at': '2026-12-02T12:00:00+00:00'})
+        assert '60 files verified' in receipt_details({'written_at': '2026-12-02T12:00:00+00:00', 'file_count': 60})
         until(lambda: window.scroll.get_allocated_width() > 1 and window.layout_width is not None)
         assert window.get_size().width <= 800
         assert window.get_size().height <= 480

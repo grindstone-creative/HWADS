@@ -50,6 +50,49 @@ final class HPADS_Website_Playlists {
             (int)$p['parent_id']===(int)$location && HPADS_Core::can($p));
     }
 
+    /** Cache a compact JPEG rendition of immutable image media for website playback. */
+    static function image_url($item) {
+        $url=(string)($item['url']??'');
+        $path=wp_parse_url($url,PHP_URL_PATH)?:'';
+        if (!preg_match('~/hpads-snapshots/([a-f0-9]{64})\.(jpg|png|webp)$~i',$path,$match)) { return $url; }
+        $uploads=wp_upload_dir();
+        if (!empty($uploads['error'])) { return $url; }
+        $source=$uploads['basedir'].'/hpads-snapshots/'.$match[1].'.'.strtolower($match[2]);
+        if (!is_readable($source)) { return $url; }
+        $key=hash('sha256','hive-website-jpeg-v1|'.$match[1].'|1280|78');
+        $directory=$uploads['basedir'].'/hpads-web-cache';
+        $destination=$directory.'/'.$key.'.jpg';
+        if (!is_file($destination)) {
+            if (!wp_mkdir_p($directory)) { return $url; }
+            $editor=wp_get_image_editor($source);
+            if (is_wp_error($editor)) { return $url; }
+            $resized=$editor->resize(1280,1280,false);
+            if (is_wp_error($resized)) { return $url; }
+            if (method_exists($editor,'set_quality')) { $editor->set_quality(78); }
+            $temporary=$destination.'.'.wp_generate_password(10,false,false).'.tmp.jpg';
+            $saved=$editor->save($temporary,'image/jpeg');
+            if (is_wp_error($saved) || empty($saved['path']) || !is_file($saved['path']) || (!@rename($saved['path'],$destination) && !is_file($destination))) {
+                if (is_array($saved) && !empty($saved['path']) && is_file($saved['path'])) { wp_delete_file($saved['path']); }
+                return $url;
+            }
+        }
+        return trailingslashit($uploads['baseurl']).'hpads-web-cache/'.$key.'.jpg';
+    }
+
+    static function warm_images($items) {
+        foreach ((array)$items as $item) {
+            if (strpos((string)($item['mime']??''),'image/')===0) { self::image_url($item); }
+        }
+    }
+
+    static function uses_source($playlist_id) {
+        foreach (get_posts(['post_type'=>self::TYPE,'post_status'=>'publish','posts_per_page'=>-1,'fields'=>'ids']) as $website_id) {
+            $record=self::record($website_id);
+            if ($record && in_array((int)$playlist_id,array_map('intval',$record['sources']),true)) { return true; }
+        }
+        return false;
+    }
+
     static function page() {
         $locations=self::locations();
         if (!$locations) { wp_die('No locations are available.','',['response'=>403]); }
@@ -163,6 +206,11 @@ final class HPADS_Website_Playlists {
             return wp_insert_post(wp_slash($post),true);
         });
         if (is_wp_error($result)) { wp_die(esc_html($result->get_error_message()),'',['back_link'=>true]); }
+        foreach ($sources as $source_id) {
+            $source=HPADS_Core::get($source_id,'playlist');
+            $manifest=$source&&!empty($source['data']['published_version'])?HPADS_Core::version($source['data']['published_version']):null;
+            if ($manifest) { self::warm_images($manifest['items']??[]); }
+        }
         wp_safe_redirect(self::page_url(['id'=>$result,'saved'=>1]));exit;
     }
 
@@ -192,6 +240,7 @@ final class HPADS_Website_Playlists {
                 $m=HPADS_Core::version($p['data']['published_version']);
                 if (!$m || (int)$m['playlist_id']!==(int)$id || (int)$m['location_id']!==(int)$record['location']) { continue; }
                 $items=HPADS_Embeds::public_items($m['items'],$m['version_id'],$id,$context+['source'=>'unknown']);
+                foreach ($items as &$item) { if (empty($item['video'])) { $item['url']=self::image_url($item); } } unset($item);
                 if ($preview) { foreach ($items as &$item) { $item['href']='#'; if (!empty($item['qr_enabled'])) { $raw=null;foreach($m['items'] as $candidate){if((int)($candidate['placement_id']??0)===$item['id']){$raw=$candidate;break;}}$item['qr_url']=$raw?(!empty($raw['qr_fixed'])?HPADS_Visit_Metrics::qr_url($raw,$m['version_id'],$id,['source'=>'screensaver']):(HPADS_Visit_Metrics::external_destination($raw)?:HPADS_Visit_Metrics::landing_url($item['id'],$m['version_id'],['source'=>'screensaver','origin'=>'qr']))):''; } } unset($item); }
                 $groups[]=['id'=>(int)$id,'name'=>$p['title'],'items'=>$items,'metrics'=>$preview?null:HPADS_Web_Metrics::config('playlist',$id,$m['version_id'],$context)];
             }

@@ -2,16 +2,18 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.45**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.48**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [USB Writer 1.0.7](dist/usb-writer-1.0.7.zip) — standalone dark desktop application, drive modes and location-scoped new-drive formatting. [Setup and acceptance notes](writer/README.md).
+- [USB Writer 1.0.12](dist/usb-writer-1.0.12.zip) — standalone dark desktop application, drive modes and location-scoped new-drive formatting. [Setup and acceptance notes](writer/README.md).
+- [0.0.48 changes and validation](docs/HIVERTISE-0.0.48.md) — batch-add approved ads, show the latest playlist publication time on Devices, and serve cached optimized JPEGs in website playlists. Includes source updates from 0.0.47.
 - [0.0.45 changes and validation](docs/HIVERTISE-0.0.45.md) — device-owned export histories, shared Writer/Box delivery versions, location playlists and automatic new-location defaults. Update Hivertise before the new client packages. Replace older public embed/link snippets and regenerate USB media with old query-style QR links.
 
 
+- [Hivertise 0.0.48](dist/hivertise-0.0.48.zip) — batch playlist editing, published playlist time on Devices, and lighter website image ads.
 - [Hivertise 0.0.45](dist/hivertise-0.0.45.zip) — upload through Plugins. Adds device-owned export histories, shared delivery versions and standard location playlists.
 - [Menu Manager 0.10.0](dist/high-pockets-menu-manager-0.10.0.zip) — adds independent pages, master-section splits, per-page exports and publication validation; existing Hivertise links are preserved. [Verification](docs/MENU-MANAGER-0.10.0.md).
 - [Hivertise Box 0.6.16](dist/hivertise-box-0.6.16.zip) — runtime update package; not a WordPress plugin or complete operating-system image.

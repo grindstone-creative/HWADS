@@ -82,6 +82,9 @@
             media.preload = 'metadata';
         } else {
             media.alt = item.title || '';
+            media.decoding = 'async';
+            media.loading = 'eager';
+            media.fetchPriority = 'high';
         }
         media.src = item.url;
         art.append(media);

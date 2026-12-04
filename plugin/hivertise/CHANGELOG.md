@@ -1,3 +1,9 @@
+## 0.0.48 — December 3, 2026
+
+- Select several approved ads in a playlist and add them together to the next open positions. The batch is checked and saved as one playlist change; existing ads stay in place. New playlists still need publishing before they go live.
+- Show the newest selected playlist publication date and time beneath each device's latest playlist ID.
+- Serve still-image ads in website playlists as cached, bounded-size JPEGs, while keeping videos and live QR overlays intact. Cache optimized images when playlists are saved or their source playlists are published.
+
 ## 0.0.47 — December 3, 2026
 
 - Add a WooCommerce Ad Credits product with automatic fulfillment to the authorized advertiser wallet after payment.

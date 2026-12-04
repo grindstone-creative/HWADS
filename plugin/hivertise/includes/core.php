@@ -229,7 +229,17 @@ final class HPADS_Core {
         }
         return $out;
     }
-    static function publish($id) { if(class_exists('HPADS_Playlist_Manager')&&HPADS_Playlist_Manager::applies(self::get($id,'playlist')))return HPADS_Playlist_Manager::publish($id,true);if(class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::playlist(self::get($id,'playlist'))){if(!self::can(self::get($id,'playlist'),true))return self::error('Access denied.',403);return HPADS_Ad_Slots::publish($id);}return HPADS_Playlist_Limits::locked($id,function() use($id){return self::publish_locked($id);}); }
+    static function publish($id) {
+        $playlist=self::get($id,'playlist');
+        if(class_exists('HPADS_Playlist_Manager')&&HPADS_Playlist_Manager::applies($playlist))$result=HPADS_Playlist_Manager::publish($id,true);
+        elseif(class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::playlist($playlist))$result=self::can($playlist,true)?HPADS_Ad_Slots::publish($id):self::error('Access denied.',403);
+        else $result=HPADS_Playlist_Limits::locked($id,function() use($id){return self::publish_locked($id);});
+        if(!is_wp_error($result)&&class_exists('HPADS_Website_Playlists')&&HPADS_Website_Playlists::uses_source($id)){
+            $fresh=self::get($id,'playlist');$manifest=$fresh&&!empty($fresh['data']['published_version'])?self::version($fresh['data']['published_version']):null;
+            if($manifest)HPADS_Website_Playlists::warm_images($manifest['items']??[]);
+        }
+        return $result;
+    }
     private static function publish_locked($id) {
         global $wpdb;
         $p=HPADS_Playlist_Limits::fresh($id,'playlist');

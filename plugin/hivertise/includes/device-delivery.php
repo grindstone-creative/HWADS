@@ -41,7 +41,7 @@ final class HIVE_Device_Delivery {
             echo '<p>Desired playlist: <code>'.esc_html(substr(self::version($device),0,12)).'</code></p><p>Box delivery: '.esc_html($state['state']??'Not reported').'</p>';
         }
     }
-    static function version($device) {
+    static function manifests($device) {
         $location=HPADS_Core::get($device['parent_id'],'location');
         $selected=HPADS_Core::selected($device);
         $mix=$location['data']['playback_mix']??[];
@@ -55,10 +55,23 @@ final class HIVE_Device_Delivery {
             $list=HPADS_Core::get($mix['fallback_id']??0,'playlist');$id=(int)($list['data']['published_version']??0);
             if ($id) $versions[$id]=HPADS_Core::version($id);
         }
+        return $versions;
+    }
+    static function version($device) {
+        $location=HPADS_Core::get($device['parent_id'],'location');
+        $mix=$location['data']['playback_mix']??[];
         return hash('sha256',wp_json_encode(['schema'=>1,'device'=>(int)$device['id'],'location'=>(int)$device['parent_id'],
-            'orientation'=>$device['data']['orientation']??'horizontal','selected'=>$selected,'versions'=>$versions,
+            'orientation'=>$device['data']['orientation']??'horizontal','selected'=>HPADS_Core::selected($device),'versions'=>self::manifests($device),
             'mix_mode'=>HPADS_Playback_Mix::mode($device['data']),'mix'=>$mix,
             'house'=>!empty($location['data']['house_rotation']),'secondary'=>$location['data']['secondary_mode']??'fallback']));
+    }
+    static function published_at($device) {
+        $stamps=[];
+        foreach (self::manifests($device) as $manifest) {
+            $stamp=is_array($manifest)?strtotime($manifest['published_at']??''):false;
+            if ($stamp!==false) $stamps[]=$stamp;
+        }
+        return $stamps?max($stamps):null;
     }
     static function device_state($prefix,$device) {
         $state=get_option($prefix.$device['id'],[]);

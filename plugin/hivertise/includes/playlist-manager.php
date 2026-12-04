@@ -41,10 +41,10 @@ final class HPADS_Playlist_Manager {
             $item=HPADS_Playlist_QR_Preview::item($item,$published);
             $pending=!empty($entry['pending_id'])?HPADS_Core::get($entry['pending_id'],'creative'):null;
             $slots[]=['number'=>$i+1,'reservation'=>$i+1,'token'=>(string)$p['revision'],'reserved'=>false,'held'=>false,'manage'=>$can,'item'=>$item,'ad_id'=>$id,'edit'=>$ad&&HPADS_Workflow::can_ad($ad,true)?HPADS_Admin::url('creative',$id):'','thumbnail'=>$item&&strpos($item['mime']??'','image/')===0?$item['url']:($ad&&$item&&(int)($ad['data']['content_revision']??1)===(int)($item['placement_revision']??0)?wp_get_attachment_image_url(get_post_thumbnail_id(HPADS_Storage::post_id($id)),'medium'):''),'pending'=>$pending&&$can?$pending['title'].' · revision '.(int)$entry['pending_revision']:'','period'=>''];
-        }return ['slots'=>$slots,'reorder'=>self::can_manage($p)&&HPADS_Slot_Editor::can_reorder($p),'revision'=>(int)$p['revision']];
+        }return ['slots'=>$slots,'reorder'=>self::can_manage($p)&&HPADS_Slot_Editor::can_reorder($p),'revision'=>(int)$p['revision'],'published'=>!empty($p['data']['published_version'])];
     }
-    static function choices($p,$orientation='horizontal'){$out=[];foreach(HPADS_Core::all('creative') as $ad){if(!self::can_use($ad,$p)||!HPADS_Menu_Manager::fits($ad,$orientation)||!HPADS_Workflow::approved($ad,(int)$p['parent_id']))continue;$c=HPADS_Approvals::context($ad,(int)$p['parent_id']);$approved=$c['status']==='approved';$submit=HPADS_Workflow::can_ad($ad,true);if(!$approved&&!$submit)continue;
-        $out[]=['id'=>(int)$ad['id'],'revision'=>(int)$ad['data']['content_revision'],'record_revision'=>(int)$ad['revision'],'title'=>$ad['title'],'status'=>$approved?'approved':($c['status']==='pending'?'pending':'draft'),'label'=>$c['label'],'thumbnail'=>wp_get_attachment_image_url(get_post_thumbnail_id(HPADS_Storage::post_id($ad['id']))?:($ad['data']['attachment_id']??0),'medium')?:'','can_submit'=>$submit];
+    static function choices($p,$orientation='horizontal'){$out=[];$selected=[];foreach(self::entries($p) as $entry){foreach(['creative_id','pending_id'] as $key)if(!empty($entry[$key]))$selected[(int)$entry[$key]]=true;}foreach(HPADS_Core::all('creative') as $ad){if(!self::can_use($ad,$p)||!HPADS_Menu_Manager::fits($ad,$orientation)||!HPADS_Workflow::approved($ad,(int)$p['parent_id']))continue;$c=HPADS_Approvals::context($ad,(int)$p['parent_id']);$approved=$c['status']==='approved';$submit=HPADS_Workflow::can_ad($ad,true);if(!$approved&&!$submit)continue;
+        $out[]=['id'=>(int)$ad['id'],'revision'=>(int)$ad['data']['content_revision'],'record_revision'=>(int)$ad['revision'],'title'=>$ad['title'],'status'=>$approved?'approved':($c['status']==='pending'?'pending':'draft'),'label'=>$c['label'],'thumbnail'=>wp_get_attachment_image_url(get_post_thumbnail_id(HPADS_Storage::post_id($ad['id']))?:($ad['data']['attachment_id']??0),'medium')?:'','can_submit'=>$submit,'selected'=>isset($selected[(int)$ad['id']])];
     }return $out;}
     static function save($p,$entries){$d=$p['data'];$d['items']=array_values($entries);$d['managed_editor']=1;return HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$p['id'],$p['revision']);}
     static function update($p,$in){
@@ -52,6 +52,19 @@ final class HPADS_Playlist_Manager {
             $fresh=HPADS_Playlist_Limits::fresh($p['id'],'playlist');if(!$fresh||!self::can_manage($fresh))return HPADS_Core::error('Playlist management access required.',403);
             if((string)$fresh['revision']!==(string)($in['token']??''))return HPADS_Core::error('Playlist changed. Reload before managing its ads.',409);
             $p=$fresh;$entries=self::entries($p);$index=absint($in['reservation']??0)-1;$op=$in['operation']??'';
+            if($op==='bulk_add'){
+                $ads=$in['ads']??[];if(is_string($ads))$ads=json_decode($ads,true);if(!is_array($ads)||!$ads||count($ads)>HPADS_Playlist_Limits::TOTAL)return HPADS_Core::error('Select between 1 and 100 ads.');
+                $limit=max(HPADS_Playlist_Limits::cap($p),count($entries));$open=[];for($n=0;$n<$limit;$n++)if(empty($entries[$n]['creative_id'])&&empty($entries[$n]['pending_id']))$open[]=$n;
+                if(count($ads)>count($open))return HPADS_Core::error('There are only '.count($open).' open playlist positions. Remove ads or select fewer.');
+                $seen=[];$prepared=[];foreach($ads as $choice){if(!is_array($choice))return HPADS_Core::error('Reload the ad list and try again.');$ad=HPADS_Core::get(absint($choice['id']??0),'creative');if(!$ad||isset($seen[(int)$ad['id']])||!self::can_use($ad,$p)||!HPADS_Menu_Manager::fits($ad,$in['orientation']??'horizontal')||!HPADS_Workflow::approved($ad,(int)$p['parent_id']))return HPADS_Core::error('Every selected ad must be approved and available for this playlist.');
+                    if((int)$ad['revision']!==absint($choice['record_revision']??0)||(int)$ad['data']['content_revision']!==absint($choice['revision']??0))return HPADS_Core::error('An ad changed. Reload the picker and try again.',409);
+                    foreach($entries as $entry)if((int)($entry['creative_id']??0)===(int)$ad['id']||(int)($entry['pending_id']??0)===(int)$ad['id'])return HPADS_Core::error('An ad is already selected in this playlist. Reload the picker.');
+                    $seen[(int)$ad['id']]=true;$item=self::snapshot($ad,$p);if(is_wp_error($item))return $item;$prepared[]=['creative_id'=>(int)$ad['id'],'snapshot'=>$item];
+                }
+                foreach($prepared as $n=>$entry)$entries[$open[$n]]=$entry;$saved=self::save($p,$entries);if(is_wp_error($saved))return $saved;
+                if(!empty($p['data']['published_version'])){$published=self::publish($p['id']);if(is_wp_error($published)){$new=HPADS_Core::get($p['id'],'playlist');HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$p['data'],$p['id'],$new['revision']);return $published;}}
+                return true;
+            }
             if($op==='reorder'){
                 if(!HPADS_Slot_Editor::can_reorder($p))return HPADS_Core::error('Reordering access required.',403);
                 $ids=array_map('intval',$in['order']??[]);$expected=range(1,max(HPADS_Playlist_Limits::cap($p),count($entries)));$sorted=$ids;sort($sorted);if($sorted!==$expected)return HPADS_Core::error('Playlist positions changed.',409);

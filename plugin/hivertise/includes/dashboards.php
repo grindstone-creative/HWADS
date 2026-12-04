@@ -98,6 +98,8 @@ final class HPADS_Dashboards {
             } else {
                 echo $id;
             }
+            $published=HIVE_Device_Delivery::published_at($r);
+            if ($published) { echo '<br><small class="description" title="Newest selected playlist publication">'.esc_html(HPADS_Core::display_datetime($published,true)).'</small>'; }
             return;
         }
         $rows=self::health_rows([$r]);$p=json_decode($rows[$r['id']]['payload'] ?? '{}',true);$health=HPADS_Device_Health::telemetry($p['system_health'] ?? []);echo '<span title="Time since the last device restart, as of the latest check-in">'.esc_html(HPADS_Device_Health::uptime($health['uptime_seconds'] ?? null)).'</span>';

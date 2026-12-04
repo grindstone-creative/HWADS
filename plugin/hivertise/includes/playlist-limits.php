@@ -3,8 +3,8 @@ if (!defined('ABSPATH')) { exit; }
 /** Playlist membership cap and enabled placement policy; publications stay immutable. */
 final class HPADS_Playlist_Limits {
     const TOTAL=100;
-    const TYPES=['ads'=>'Ads','menus'=>'Menus','community'=>'Community Events','house'=>'House Ads','fallback'=>'Fallback'];
-    const ACTIVE=['ads'=>15,'menus'=>5,'community'=>5,'house'=>15,'fallback'=>15];
+    const TYPES=['ads'=>'Ads','menus'=>'Menus','community'=>'Community Events','house'=>'House Ads','fallback'=>'Fallback','website'=>'Website'];
+    const ACTIVE=['ads'=>15,'menus'=>5,'community'=>5,'house'=>15,'fallback'=>15,'website'=>100];
     private static $held=[];
     static function category($p) { return $p['data']['category'] ?? (($p['data']['purpose'] ?? '')==='house'?'house':'ads'); }
     static function cap($p) { return (int)($p['data']['active_limit'] ?? (self::ACTIVE[self::category($p)] ?? 15)); }
@@ -48,6 +48,35 @@ final class HPADS_Playlist_Limits {
     }
     static function room($p) {
         return count($p['data']['items'] ?? [])<self::TOTAL?true:HPADS_Core::error('This playlist already contains 100 placements. Remove an entry and save the playlist before adding another.');
+    }
+    /** Validate ordered playlist composition. A source is a published playlist at this same location. */
+    static function sources($playlist_id,$location_id,$sources,$allow_unpublished=false) {
+        if(!is_array($sources)||count($sources)>20)return HPADS_Core::error('Choose no more than 20 included playlists.');
+        $ids=[];foreach($sources as $source){$id=absint($source);if(!$id||isset($ids[$id]))continue;$ids[$id]=$id;}
+        if(count($ids)!==count($sources))return HPADS_Core::error('Remove duplicate or invalid included playlists.');
+        $visiting=[];$visited=[];
+        $walk=function($id)use(&$walk,&$visiting,&$visited,$playlist_id,$location_id,$allow_unpublished){
+            if($id===$playlist_id||isset($visiting[$id]))return HPADS_Core::error('This would create a playlist loop. Remove the source that leads back to this playlist.');
+            if(isset($visited[$id]))return true;
+            $source=HPADS_Core::get($id,'playlist');
+            if(!$source||(int)$source['parent_id']!==(int)$location_id||!HPADS_Core::can($source))return HPADS_Core::error('Included playlists must belong to this location and be available to your account.');
+            $manifest=!empty($source['data']['published_version'])?HPADS_Core::version((int)$source['data']['published_version']):null;
+            if(!$manifest&&!$allow_unpublished)return HPADS_Core::error('Publish each included playlist before adding it here.');
+            if($manifest&&((int)($manifest['playlist_id']??0)!==(int)$id||(int)($manifest['location_id']??0)!==(int)$location_id))return HPADS_Core::error('An included playlist has no valid published version.');
+            $visiting[$id]=true;
+            foreach($source['data']['sources']??[] as $child){$result=$walk((int)$child);if(is_wp_error($result))return $result;}
+            unset($visiting[$id]);$visited[$id]=true;return true;
+        };
+        foreach($ids as $id){$result=$walk($id);if(is_wp_error($result))return $result;}
+        return array_values($ids);
+    }
+    static function source_input($playlist,$input) {
+        if(empty($input['hive_playlist_sources_present']))return array_values(array_map('intval',$playlist['data']['sources']??[]));
+        $selected=$input['hive_playlist_sources']??[];$orders=$input['hive_playlist_source_order']??[];
+        if(!is_array($selected)||!is_array($orders))return HPADS_Core::error('Check the included playlist selections.');
+        $pairs=[];foreach($selected as $raw_id=>$value){$id=absint($raw_id);if(!$id||!$value)continue;$order=isset($orders[$raw_id])&&is_scalar($orders[$raw_id])?(int)$orders[$raw_id]:9999;$pairs[$id]=['id'=>$id,'order'=>max(1,$order)];}
+        uasort($pairs,static function($a,$b){return $a['order']<=>$b['order'] ?: $a['id']<=>$b['id'];});
+        return self::sources((int)($playlist['id']??0),(int)$playlist['parent_id'],array_column($pairs,'id'),self::category($playlist)==='website');
     }
     static function new_active($p) {
         $rows=self::rows($p);$rows[]=['active'=>true];return !is_wp_error(self::validate($p,$rows));

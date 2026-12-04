@@ -69,7 +69,6 @@ final class HPADS_Venue_Editor_Dashboard {
             echo self::tabs($v,$tab,$l);
             echo '</nav><h2>'.esc_html(ucfirst($tab)).'</h2>';
             if (current_user_can('create_'.$types[$tab])) { $kind=$tab==='templates'?'templates':$kinds[$tab];$url=HPADS_Admin::url($kind,0);if ($l && in_array($tab,['playlists','devices'],true)) { $url=HIVE_URLs::query('location_id',$l['id'],$url); }if ($tab==='locations') { $url=HIVE_URLs::query('venue_id',$v['id'],$url); }if ($tab!=='templates') { echo '<p><a class="button" href="'.esc_url($url).'">Add New '.esc_html(['playlists'=>'Playlist','devices'=>'Device','locations'=>'Location'][$tab]).'</a></p>'; } }
-            if ($tab==='playlists' && $l && HPADS_Website_Playlists::manage($l['id'])) {echo '<p><a class="button" href="'.esc_url(HPADS_Website_Playlists::page_url(['location'=>$l['id']])).'">Add Website Playlist</a></p>';}
             if ($tab==='devices') { $records=array_values(array_filter(HPADS_Core::all('device'),['HPADS_Venue_Workspace','matches_context']));HPADS_Dashboards::cards(HPADS_Dashboards::device_totals($records,HPADS_Dashboards::health_rows($records)),'Device status overview'); }
             if ($tab==='templates') { HPADS_Venue_Workspace::template_copy_panel(); }
             $table->views();

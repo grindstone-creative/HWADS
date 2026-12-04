@@ -30,7 +30,10 @@ final class HPADS_Playlist_Manager {
         $entries=self::entries($fresh);$purpose=sanitize_key($in['purpose']??$fresh['data']['purpose']);
         foreach($entries as $i=>$entry){if($i>=$settings['active_limit']&&(!empty($entry['creative_id'])||!empty($entry['pending_id'])))return HPADS_Core::error('Remove occupied positions before reducing playlist capacity.');
             if($purpose==='house')foreach(['creative_id','pending_id'] as $key){$ad=!empty($entry[$key])?HPADS_Core::get($entry[$key],'creative'):null;if($ad&&HPADS_Workflow::owner_ref($ad)[0]!=='company')return HPADS_Core::error('Remove advertiser ads before changing this playlist to House.');}}
-        $d=array_merge($fresh['data'],$settings,['purpose'=>$purpose,'items'=>$entries]);return HPADS_Core::put('playlist',sanitize_text_field($in['title']),$fresh['parent_id'],$d,$fresh['id'],$fresh['revision']);
+        $d=array_merge($fresh['data'],$settings,['purpose'=>$purpose,'items'=>$entries]);
+        if(isset($in['_hive_source_ids']))$d['sources']=array_values(array_map('intval',$in['_hive_source_ids']));
+        if(isset($in['_hive_website_display']))$d['website_display']=$in['_hive_website_display'];
+        return HPADS_Core::put('playlist',sanitize_text_field($in['title']),$fresh['parent_id'],$d,$fresh['id'],$fresh['revision']);
     });}
 
     static function payload($p){
@@ -126,6 +129,19 @@ final class HPADS_Playlist_Manager {
             $items=HPADS_Community_Sections::merge($p,$items);
             if(is_wp_error($items))return $items;
         }
+        $source_ids=HPADS_Playlist_Limits::sources($p['id'],$l['id'],$p['data']['sources']??[]);
+        if(is_wp_error($source_ids))return $source_ids;
+        foreach($source_ids as $source_id){
+            $source=HPADS_Core::get($source_id,'playlist');$source_version=(int)($source['data']['published_version']??0);
+            $source_manifest=$source_version?HPADS_Core::version($source_version):null;
+            if(!$source_manifest||(int)($source_manifest['playlist_id']??0)!==$source_id||(int)($source_manifest['location_id']??0)!==(int)$l['id'])return HPADS_Core::error('An included playlist has no valid published version. Publish it again, then update this playlist.');
+            foreach($source_manifest['items']??[] as $included){
+                $included['source_playlist_id']=$source_id;$included['source_version_id']=$source_version;$included['source_playlist_title']=$source['title'];
+                $items[]=$included;
+                if(count($items)>HPADS_Playlist_Limits::TOTAL)return HPADS_Core::error('Included playlists exceed the 100-placement maximum. Remove a source playlist or reduce its contents.');
+            }
+        }
+        if(count($items)>HPADS_Playlist_Limits::cap($p))return HPADS_Core::error('The included playlists exceed this playlist’s active placement limit. Raise the limit or remove a source playlist.');
         $manifest=['schema'=>1,'playlist_id'=>(int)$id,'location_id'=>(int)$l['id'],'purpose'=>$p['data']['purpose'],'published_at'=>gmdate('c'),'timezone'=>'UTC','site_timezone'=>wp_timezone_string(),'items'=>$items];
         $wpdb->query('START TRANSACTION');if(!$wpdb->insert(HPADS_Core::table(true),['playlist_id'=>$id,'manifest'=>wp_json_encode($manifest),'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>get_current_user_id()])){$wpdb->query('ROLLBACK');return HPADS_Core::error('Could not publish playlist.',503);}
         $version=(int)$wpdb->insert_id;$d=$p['data'];$d['published_version']=$version;$d['managed_editor']=1;if($refresh_qr)$d['items']=$entries;$saved=HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$id,$p['revision']);if(is_wp_error($saved)){$wpdb->query('ROLLBACK');return $saved;}$wpdb->query('COMMIT');$writing=HPADS_Native_Editor::$writing;HPADS_Native_Editor::$writing=true;try{HPADS_Storage::mark_published($id);}finally{HPADS_Native_Editor::$writing=$writing;}return $version;

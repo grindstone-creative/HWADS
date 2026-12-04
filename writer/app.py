@@ -11,7 +11,10 @@ from local_content import read_export
 
 
 
-def short_playlist_id(record):
+def short_playlist_id(record, field='published_playlists'):
+    sources=(record or {}).get(field) or []
+    if sources:
+        return ' / '.join(f"P{x['playlist_id']} · V{x['published_version_id']}" for x in sources)
     value = (record or {}).get('content_version')
     return value[:12] if isinstance(value, str) else ''
 
@@ -25,7 +28,9 @@ def receipt_details(receipt):
     if not receipt:
         return ''
     version = receipt.get('content_version')
-    label = 'Export version ' + version[:12] if isinstance(version, str) and version else receipt.get('label')
+    export=receipt.get('installed_export_id') or receipt.get('export')
+    version_text=short_playlist_id(receipt) or (version[:12] if isinstance(version,str) and version else '')
+    label = ('Export '+str(export)+' · ' if export else '') + ('Playlist version '+version_text if version_text else str(receipt.get('label') or ''))
     details = [''.join(c for c in label[:160] if c.isprintable())] if isinstance(label, str) and label else []
     recorded = bool(receipt.get('written_at'))
     try:
@@ -148,16 +153,16 @@ def build_window(Gtk, GLib, model, workarea=None):
 
             location = self.section(self.exports_column, 'Playlists')
             self.device_export = self.picker()
-            self.device_export.connect('changed', lambda *_: self.render() if not self.rendering else None)
+            self.device_export.connect('changed', self.select_export_device)
             self.add_to(location, self.label('TV'))
             self.add_to(location, self.device_export)
             self.saved_export = self.picker()
-            self.saved_export.connect('changed', lambda *_: self.render() if not self.rendering else None)
+            self.saved_export.connect('changed', self.select_export_version)
             self.add_to(location, self.label('Playlist version'))
             self.add_to(location, self.saved_export)
             self.download = self.button('Download updated playlists', lambda: self.submit(
                 'download', device=int(self.device_export.get_active_id() or 0),
-                export=self.saved_export.get_active_id() or '',
+                export='' if self.saved_export.get_active_id() in (None, 'latest') else self.saved_export.get_active_id(),
             ))
             self.download.get_style_context().add_class('writer-primary')
             self.add_to(location, self.download)
@@ -345,19 +350,30 @@ def build_window(Gtk, GLib, model, workarea=None):
             catalogs = {str(row['device']): row for row in s['catalogs']}
             options(self.device_export, [('0', 'All TVs at this property')] + [
                 (str(x['id']), playlist_label(x['name'], catalogs.get(str(x['id'])))) for x in s['devices']
-            ])
+            ], s.get('selected_device', 0))
             chosen = self.device_export.get_active_id() or '0'
             catalog = catalogs.get(chosen)
-            versions = (catalog or {}).get('history', [])
-            choices = [('', 'Latest published')]
-            choices.extend((row['id'], playlist_label(
-                datetime.fromisoformat(row['created_at'].replace('Z', '+00:00'))
-                .astimezone().strftime('Saved %b %d, %Y at %I:%M %p'), row
-            )) for row in versions)
-            options(self.saved_export, choices)
-            older = bool(self.saved_export.get_active_id())
+            versions = (catalog or {}).get('history', [])[:5]
+            choices = [('latest', 'Latest published · generated when needed')]
+            for row in versions:
+                try:
+                    saved_at = datetime.fromisoformat(row['created_at'].replace('Z', '+00:00')).astimezone()
+                    label = saved_at.strftime('%b %d, %Y at %I:%M %p')
+                except (KeyError, ValueError, TypeError, OverflowError, OSError):
+                    label = 'Saved export'
+                current=bool(row.get('export_version') and row.get('export_version')==((catalog or {}).get('export_version')))
+                marker='Latest published' if current else 'Historical version'
+                choices.append((row['id'], playlist_label(label+' · '+marker, row)))
+            selected_exports = s.get('selected_exports', {})
+            preferred_export = selected_exports.get(chosen, 'latest') if chosen != '0' else 'latest'
+            if preferred_export != 'latest' and preferred_export not in [row['id'] for row in versions]:
+                preferred_export = 'latest'
+            options(self.saved_export, choices, preferred_export)
+            selected_export = self.saved_export.get_active_id() or 'latest'
+            older = selected_export != 'latest'
+            selected_row=next((row for row in versions if row['id']==selected_export),None)
             self.device_export.set_sensitive(not blocked and bool(s['devices']))
-            self.saved_export.set_sensitive(not blocked and bool(versions))
+            self.saved_export.set_sensitive(not blocked and bool(s['devices']))
             self.download.set_label('Download saved playlist' if older else 'Download updated playlists')
             self.download.set_sensitive(s['connected'] and not blocked and bool(s['devices']))
             content = s['content']
@@ -368,9 +384,24 @@ def build_window(Gtk, GLib, model, workarea=None):
                 self.export.set_text(f"On this Writer: {content['label']} · {cached}")
             else:
                 self.export.set_text('No playlists on this Writer. Download a playlist or choose local files.')
+            if chosen != '0' and not versions:
+                self.offer.set_text('No saved exports for this TV yet. Latest published will be generated when you download it.')
+                self.offer.set_visible(True)
+            elif chosen == '0':
+                self.offer.set_text('Choose one TV to select one of its five saved exports. All TVs always downloads the latest for each TV.')
+                self.offer.set_visible(True)
             catalog_error = (catalog or {}).get('error') if not older else None
-            self.offer.set_visible(bool(catalog_error))
-            self.offer.set_text(catalog_error or '')
+            if chosen != '0' and catalog and not catalog_error:
+                current_ids=short_playlist_id(catalog,'current_published_playlists')
+                if older and selected_row and selected_row.get('export_version')!=catalog.get('export_version'):
+                    self.offer.set_text(f"Historical export selected · {short_playlist_id(selected_row)}. Current published version: {current_ids}. This older version will be written only because you selected it.")
+                    self.offer.set_visible(True)
+                elif not older:
+                    self.offer.set_text(f"{catalog.get('status','Export required')} · Current published version: {current_ids} · Export: {catalog.get('latest_export_id') or 'not generated'} · Installed: {catalog.get('installed_export_id') or 'unknown'}")
+                    self.offer.set_visible(True)
+            if catalog_error:
+                self.offer.set_visible(True)
+                self.offer.set_text(catalog_error)
             self.import_button.set_sensitive(not blocked and (s['mode'] != 'automatic' or s['paused']))
             self.settings_button.set_sensitive(not blocked)
 
@@ -437,6 +468,19 @@ def build_window(Gtk, GLib, model, workarea=None):
                 self.refresh_scope = scope
                 self.submit('refresh')
             return True
+
+        def select_export_device(self, *_):
+            if self.rendering:
+                return
+            device = int(self.device_export.get_active_id() or 0)
+            self.submit('select_device', device=device)
+
+        def select_export_version(self, *_):
+            if self.rendering:
+                return
+            device = int(self.device_export.get_active_id() or 0)
+            export = self.saved_export.get_active_id() or 'latest'
+            self.submit('select_export', device=device, export=export)
 
         def open_setup(self):
             self.settings()

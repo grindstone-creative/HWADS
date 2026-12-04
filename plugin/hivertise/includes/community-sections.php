@@ -49,7 +49,9 @@ final class HPADS_Community_Sections {
 
     static function menu() {
         if (self::playlists()) {
-            add_submenu_page('hpads-dashboard','Community sections','Community sections','hpads_access',self::MENU,[self::class,'page']);
+            // Keep the editor route available to row actions and playlist edit screens,
+            // but do not create a second, separate Community playlist destination.
+            add_submenu_page(null,'Community sections','Community sections','hpads_access',self::MENU,[self::class,'page']);
         }
     }
 
@@ -147,15 +149,12 @@ final class HPADS_Community_Sections {
         $id=absint($_GET['playlist']??0);
         echo '<div class="wrap"><h1>Community sections</h1>';
         if (!$id) {
-            echo '<ul>';
-            foreach (self::playlists() as $p) {
-                echo '<li><a href="'.esc_url(self::manager_url($p['id'])).'">'.esc_html($p['title']).'</a></li>';
-            }
-            echo '</ul></div>';return;
+            wp_safe_redirect(admin_url('edit.php?post_type=hpads_playlist'));
+            exit;
         }
         $p=self::playlist($id);
         if (!self::manage($p)) { wp_die('Community playlist unavailable.','',['response'=>403]); }
-        echo '<p><a href="'.esc_url(self::manager_url()).'">All Community playlists</a></p><h2>'.esc_html($p['title']).'</h2>';
+        echo '<p><a href="'.esc_url(get_edit_post_link(HPADS_Storage::post_id($id),'url') ?: admin_url('edit.php?post_type=hpads_playlist')).'">Back to playlists</a></p><h2>'.esc_html($p['title']).'</h2>';
         if (!empty($_GET['saved'])) { echo '<div class="notice notice-success"><p>Saved.</p></div>'; }
         $error=get_transient(self::review_notice($id));
         if ($error) {

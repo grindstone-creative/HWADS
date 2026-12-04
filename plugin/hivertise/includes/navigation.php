@@ -20,12 +20,18 @@ final class HPADS_Navigation {
         global $submenu;if(empty($submenu['hpads-dashboard']))return;
         $entries=$submenu['hpads-dashboard'];$out=[];
         $take=function($route)use(&$entries,&$out){foreach($entries as $i=>$e)if($e[2]===$route){$out[]=$e;unset($entries[$i]);return;}};
-        $take('hpads-dashboard');$take('edit.php?post_type=hpads_venue');$take('edit.php?post_type=hpads_location');$take('edit.php?post_type=hpads_playlist');$take('hive-website-playlists');$take('hive-community');
+        $take('hpads-dashboard');$take('edit.php?post_type=hpads_venue');$take('edit.php?post_type=hpads_location');$take('edit.php?post_type=hpads_playlist');$take('hive-website-playlists');
         $take('edit.php?post_type=hpads_device');$take('edit.php?post_type=hpads_advertiser');$take('edit.php?post_type=hpads_placement');
         foreach(['hpads-shared','hpads-users','hpads-billing','hpads-settings','hpads-approvals','hwads-engagement','hwads-migration'] as $route)$take($route);
         $submenu['hpads-dashboard']=array_merge($out,array_values($entries));
     }
     static function actions($actions,$post){
+        if($post->post_type==='hpads_playlist'){
+            $playlist=HPADS_Post_Types::record($post->ID);
+            if($playlist&&HPADS_Community_Sections::manage(HPADS_Community_Sections::playlist($playlist['id'])))
+                $actions['hive_community_sections']='<a href="'.esc_url(HPADS_Community_Sections::manager_url($playlist['id'])).'">Manage Community sections</a>';
+            return $actions;
+        }
         if($post->post_type!=='hpads_placement')return $actions;$ad=HPADS_Post_Types::record($post->ID);
         if(!$ad||HPADS_View_As::state()||!HPADS_Workflow::can_ad($ad,true)||HPADS_Placements::published_item($ad['id']))return $actions;
         $url=wp_nonce_url(HIVE_URLs::query(['action'=>'hivertise_archive_ad','ad'=>$ad['id'],'revision'=>$ad['revision']],admin_url('admin-post.php')),'hivertise_archive_'.$ad['id']);

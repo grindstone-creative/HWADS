@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from '/Users/grindstone/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 
-const base = 'http://127.0.0.1:9466';
+const base = process.env.HIVERTISE_TEST_URL || 'http://127.0.0.1:9466';
 const browser = await chromium.launch({
     executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless:true, args:['--disable-features=LocalNetworkAccessChecks'],
 });
@@ -90,20 +90,31 @@ try {
     const live=await state();
     assert.deepEqual(live.current.items.map(item=>item.title),['Sunday tournament']);
 
-    await admin.goto(base+'/wp-admin/admin.php?page=hive-website-playlists&location='+fixture.location);
-    await admin.getByLabel('Name',{exact:true}).fill('High Pockets Website Ads');
-    await admin.getByRole('checkbox',{name:'Vendor Ads',exact:true}).check();
-    await admin.getByRole('checkbox',{name:'Community',exact:true}).check();
-    assert.equal(await admin.getByRole('checkbox',{name:'Other playlist',exact:true}).count(),0);
-    await admin.getByRole('checkbox',{name:'Autoplay',exact:true}).uncheck();
-    await change(admin.getByRole('button',{name:'Save Website Playlist'}));
-    const code=await admin.getByLabel('Venue website embed code').inputValue();
+    await admin.goto(base+'/wp-admin/post.php?post='+fixture.website_post+'&action=edit');
+    await admin.locator('#title').fill('High Pockets Website Ads');
+    await admin.locator('input[name="hive_playlist_sources['+fixture.vendor+']"]').check();
+    await admin.locator('input[name="hive_playlist_sources['+fixture.community+']"]').check();
+    assert.equal(await admin.locator('input[name="hive_playlist_sources['+fixture.outside+']"]').count(),0);
+    await admin.locator('[name="hive_website_display[autoplay]"]').uncheck();
+    await change(admin.locator('#publish'));
+    const code=await admin.locator('.hwads-embed-iframe').first().inputValue();
     assert.match(code,/hive_website_playlist=/);
     const page=await browser.newPage({viewport:{width:1180,height:900}});
     await page.route('http://localhost:9466/carousel-test',route=>route.fulfill({
         contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'+code,
     }));
     await page.goto('http://localhost:9466/carousel-test');
+    const publishedSrc=await page.locator('iframe').getAttribute('src');
+    const publishedUrl=new URL(publishedSrc);publishedUrl.searchParams.set('format','json');
+    const publishedWebsite=await(await admin.request.get(publishedUrl.toString())).json();
+    const communityGroup=publishedWebsite.groups.find(group=>Number(group.id)===fixture.community);
+    assert(communityGroup.items.some(item=>item.title==='Sunday tournament'),'Newly published Community placement is missing from the Website publication.');
+    const usbPlan=await(await admin.request.get(base+'/community-device-plan.php')).json();
+    const usbCommunity=usbPlan.published_playlists.find(source=>Number(source.playlist_id)===fixture.community);
+    assert(usbCommunity,'Newly published Community playlist is missing from the USB export.');
+    assert.equal(Number(communityGroup.metrics.version),Number(usbCommunity.published_version_id),'Website and USB export use different published Community versions.');
+    const sunday=live.current.items.find(item=>item.title==='Sunday tournament');
+    assert(sunday&&usbPlan.placement_ids.includes(sunday.placement_id),'The newly published placement is missing from the USB export manifest.');
     const carousel=page.frameLocator('iframe');
     const cards=carousel.locator('.hive-card');
     for (const [width,count] of [[1180,3],[900,2],[390,1],[1180,3]]) {
@@ -137,6 +148,8 @@ try {
     await remove.locator('summary').click();
     await change(remove.getByRole('button',{name:'Remove from next publication'}));
     await change(admin.getByRole('button',{name:'Publish approved flyers'}));
+    await admin.goto(base+'/wp-admin/post.php?post='+fixture.website_post+'&action=edit');
+    await change(admin.locator('#publish'));
     const updated=await(await page.request.get(endpoint.toString())).json();
     assert(!updated.groups.some(group=>group.items.some(item=>item.title==='Sunday tournament')));
     console.log('PASS Community role scoping, private flyer upload, review, overlapping capacity, revision and publication. PASS playlist composition, cross-origin 3/2/1 sizing, source impressions and unchanged embed URL after publishing.');

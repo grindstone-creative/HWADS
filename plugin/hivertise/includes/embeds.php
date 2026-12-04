@@ -83,6 +83,7 @@ final class HPADS_Embeds {
     static function box($post) {
         $r=HPADS_Post_Types::record($post->ID);if (!$r) { echo '<p>Save this record first to generate its embed code.</p>';return; }
         $type=$post->post_type==='hpads_playlist'?'playlist':'placement';$id=(int)$r['id'];
+        $website=$type==='playlist'&&HPADS_Website_Playlists::is_website($r);
         wp_enqueue_script('hwads-embed-codes',plugins_url('assets/embed-codes.js',HPADS_FILE),[],HPADS_VERSION,true);
         wp_localize_script('hwads-embed-codes','HWADSEmbedCodes',['ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('hwads_embed_code')]);
         $advertiser=HPADS_Partner_Accounts::advertiser_view();$account=$advertiser?'user:'.get_current_user_id():'';$default_partner=$account?HPADS_Partner_Accounts::code($account):'';
@@ -91,8 +92,9 @@ final class HPADS_Embeds {
             echo '<section data-embed-source="'.$source.'"><h3>'.$label.'</h3>';
             if($source==='third_party'){HPADS_Partner_Accounts::field($account);echo '<p><label>Partner identifier (optional)<input class="widefat hwads-embed-partner" maxlength="64" value="'.esc_attr($default_partner).'" '.($account?'disabled':'').' placeholder="example-partner"></label> <button type="button" class="button hwads-generate-embed">Generate partner code</button></p><p class="description">Use lowercase letters, numbers, hyphens or underscores to report each third party separately. Regenerating the same identifier produces the same embed code.</p>';}
             $partner=$source==='third_party'?$default_partner:'';
-            $shortcode='[hive_'.$type.' id="'.$id.'" source="'.$source.'"'.($partner!==''?' partner="'.$partner.'"':'').']';
-            echo '<p><label>Iframe — use on external websites<textarea readonly class="widefat hwads-embed-iframe" rows="5" onclick="this.select()">'.esc_textarea(self::frame($type,$id,'16/9',['embed_source'=>$source,'partner'=>$partner])).'</textarea></label></p><p class="description">Use the iframe on another website. The shortcode below requires this site’s HIVE integration; copying it to an unrelated WordPress site will not make it work.</p><p><label>HIVE shortcode — this WordPress site only<input readonly class="widefat hwads-embed-shortcode" value="'.esc_attr($shortcode).'" onclick="this.select()"></label></p></section>';
+            $shortcode='[hive_'.($website?'website_playlist':$type).' id="'.$id.'"'.($website?'':' source="'.$source.'"').($partner!==''?' partner="'.$partner.'"':'').']';
+            $iframe=$website?HPADS_Website_Playlists::frame($id,['source'=>$source,'partner'=>$partner]):self::frame($type,$id,'16/9',['embed_source'=>$source,'partner'=>$partner]);
+            echo '<p><label>Iframe — use on external websites<textarea readonly class="widefat hwads-embed-iframe" rows="5" onclick="this.select()">'.esc_textarea($iframe).'</textarea></label></p><p class="description">Use the iframe on another website. The shortcode below requires this site’s HIVE integration; copying it to an unrelated WordPress site will not make it work.</p><p><label>HIVE shortcode — this WordPress site only<input readonly class="widefat hwads-embed-shortcode" value="'.esc_attr($shortcode).'" onclick="this.select()"></label></p></section>';
         }
         echo '<p class="hwads-embed-code-status" role="status"></p><p>Only published content is displayed. Replace older generic embeds with one of these codes for explicit client/third-party reporting. Each code retains its classification if copied to another site.</p></div>';
     }

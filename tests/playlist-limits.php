@@ -2,7 +2,7 @@
 $_COOKIE['playground_auto_login_already_happened']='1';require '/wordpress/wp-load.php';wp_set_current_user(1);
 $limit_checks=0;function limit_ok($value,$label){global $limit_checks;if(!$value)throw new Exception('FAIL: '.$label);$limit_checks++;echo "PASS: $label\n";}
 $now=strtotime('2030-01-01T00:00:00Z');$enabled=['active'=>true,'start'=>'','end'=>''];
-foreach (['ads'=>15,'menus'=>5,'community'=>5,'house'=>15,'fallback'=>15] as $type=>$cap) {
+foreach (['ads'=>15,'menus'=>5,'community'=>5,'house'=>15,'fallback'=>15,'website'=>100] as $type=>$cap) {
  $p=['data'=>['category'=>$type]];
  limit_ok(HPADS_Playlist_Limits::cap($p)===$cap,$type.' has correct active cap');
  limit_ok(HPADS_Playlist_Limits::validate($p,array_fill(0,$cap,$enabled))===true,$type.' accepts exact active limit');

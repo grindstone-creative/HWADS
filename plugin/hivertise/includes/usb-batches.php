@@ -182,15 +182,19 @@ final class HPADS_USB_Batches {
             foreach ($folders as $folder=>$count) for ($i=1;$i<=$count;$i++) {
                 $expected[sprintf('%s/%03d.jpg',$folder,$i)]=true;
             }
-            if ($zip->numFiles!==count($expected) || !$expected) { throw new RuntimeException('Batch does not match the preview.'); }
+            $manifest=$zip->numFiles===count($expected)+1;
+            if ((!$manifest && $zip->numFiles!==count($expected)) || !$expected) { throw new RuntimeException('Batch does not match the preview.'); }
+            $manifest_seen=false;
             for ($i=0;$i<$zip->numFiles;$i++) {
                 $file=$zip->statIndex($i);
+                if($manifest && !$manifest_seen && $file && $file['name']==='adpoc-export.json' && $file['size']>0 && $file['size']<=65536 && $file['comp_method']===ZipArchive::CM_STORE){$manifest_seen=true;continue;}
                 if (!$file || empty($expected[$file['name']]) || $file['size']<4 || $file['size']>20*1024*1024 ||
                     $file['comp_method']!==ZipArchive::CM_STORE || !empty($file['encryption_method'])) {
                     throw new RuntimeException('Batch contains an unexpected file.');
                 }
                 unset($expected[$file['name']]);
             }
+            if($expected||($manifest&&!$manifest_seen))throw new RuntimeException('Batch does not match the preview.');
         } finally { $zip->close(); }
     }
 

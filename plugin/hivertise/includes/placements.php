@@ -325,6 +325,8 @@ final class HPADS_Placements {
         $items=HPADS_Core::normalize_items($items,HPADS_Core::get($r['parent_id'],'location'),$r['id']);
         if (is_wp_error($items)) { $rollback();return $items; }
         $d=$r['data'];$d['items']=$items;$d['purpose']=$purpose;$d=array_merge($d,$settings);
+        if(isset($in['_hive_source_ids']))$d['sources']=array_values(array_map('intval',$in['_hive_source_ids']));
+        if(isset($in['_hive_website_display']))$d['website_display']=$in['_hive_website_display'];
         $candidate=$r;$candidate['data']=$d;$limits=HPADS_Playlist_Limits::validate($candidate);if (is_wp_error($limits)) { $rollback();return $limits; }if (isset($in['description'])) { $d['description']=wp_kses_post($in['description']); }
         $saved=HPADS_Core::put('playlist',sanitize_text_field($in['title'] ?? $r['title']),$r['parent_id'],$d,$r['id'],$r['revision']);
         if (is_wp_error($saved)) { $rollback();return $saved; }$wpdb->query('COMMIT');return $saved;

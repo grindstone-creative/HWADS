@@ -91,15 +91,15 @@ final class HPADS_Dashboards {
         if ($column==='hive_latest_playlist_id') {
             if (HPADS_USB_Writer::is_writer($r)) { echo '—'; return; }
             if (!HPADS_Core::selected($r,true)) { echo 'Unpublished'; return; }
-            $version=substr(HIVE_Device_Delivery::version($r),0,12);
-            $id='<code title="Latest published playlist for this device">'.esc_html($version).'</code>';
+            $version=substr(HIVE_Device_Delivery::version($r),0,12);$published=HIVE_Device_Delivery::published_playlist_versions($r);$labels=[];foreach($published as $source)$labels[]='P'.$source['playlist_id'].' · V'.$source['published_version_id'];
+            $id='<span title="Published playlist and version IDs">'.esc_html($labels?implode(' / ',$labels):'Unpublished').'</span><br><small title="Device playlist fingerprint"><code>'.esc_html($version).'</code></small>';
             if (HPADS_Core::can($r,true)) {
                 echo '<a href="'.esc_url(HIVE_Device_Delivery::url($r['id'])).'">'.$id.'</a>';
             } else {
                 echo $id;
             }
-            $published=HIVE_Device_Delivery::published_at($r);
-            if ($published) { echo '<br><small class="description" title="Newest selected playlist publication">'.esc_html(HPADS_Core::display_datetime($published,true)).'</small>'; }
+            $published_at=HIVE_Device_Delivery::published_at($r);
+            if ($published_at) { echo '<br><small class="description" title="Newest selected playlist publication">'.esc_html(HPADS_Core::display_datetime($published_at,true)).'</small>'; }
             return;
         }
         $rows=self::health_rows([$r]);$p=json_decode($rows[$r['id']]['payload'] ?? '{}',true);$health=HPADS_Device_Health::telemetry($p['system_health'] ?? []);echo '<span title="Time since the last device restart, as of the latest check-in">'.esc_html(HPADS_Device_Health::uptime($health['uptime_seconds'] ?? null)).'</span>';

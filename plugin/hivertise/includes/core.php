@@ -264,6 +264,19 @@ final class HPADS_Core {
             if(is_wp_error($merged))return $merged;
             $manifest['items']=$merged;
         }
+        $source_ids=HPADS_Playlist_Limits::sources($p['id'],$l['id'],$p['data']['sources']??[]);
+        if(is_wp_error($source_ids))return $source_ids;
+        foreach($source_ids as $source_id){
+            $source=self::get($source_id,'playlist');$source_version=(int)($source['data']['published_version']??0);
+            $source_manifest=$source_version?self::version($source_version):null;
+            if(!$source_manifest||(int)($source_manifest['playlist_id']??0)!==$source_id||(int)($source_manifest['location_id']??0)!==(int)$l['id'])return self::error('An included playlist has no valid published version. Publish it again, then update this playlist.');
+            foreach($source_manifest['items']??[] as $included){
+                $included['source_playlist_id']=$source_id;$included['source_version_id']=$source_version;$included['source_playlist_title']=$source['title'];
+                $manifest['items'][]=$included;
+                if(count($manifest['items'])>HPADS_Playlist_Limits::TOTAL)return self::error('Included playlists exceed the 100-placement maximum. Remove a source playlist or reduce its contents.');
+            }
+        }
+        if(count($manifest['items'])>HPADS_Playlist_Limits::cap($p))return self::error('The included playlists exceed this playlist’s active placement limit. Raise the limit or remove a source playlist.');
         foreach($manifest['items'] as &$published_item)$published_item['landing']['links']=HPADS_Landing_Links::snapshot($published_item);unset($published_item);
         // Insert a frozen snapshot, then compare-and-swap the current pointer. A competing edit rolls back both.
         $wpdb->query('START TRANSACTION');

@@ -36,9 +36,14 @@ final class HIVE_Device_Delivery {
         if (!HPADS_USB_Writer::is_writer($device)) {
             $state=self::device_state('hive_delivery_state_',$device);
             $usb=self::device_state('hive_usb_delivery_',$device);
-            if(!empty($usb['installed']))echo '<p>Last verified USB write: '.esc_html(HPADS_Core::display_datetime(strtotime($usb['installed']['at']),true)).' · Version <code>'.esc_html(substr($usb['installed']['content_version'],0,12)).'</code></p>';
+            $current=self::published_playlist_versions($device);$labels=[];foreach($current as $source)$labels[]='Playlist '.$source['playlist_id'].' · version '.$source['published_version_id'];
+            $rows=self::history($device['id']);$generated=$rows[0]['id']??'';$installed=$usb['installed']['export']??'';
+            if($installed&&!in_array($installed,array_column($rows,'id'),true))$consistency='Installed version unavailable';
+            elseif(!$rows)$consistency='Export required';
+            else{try{$plan=self::export_plan($device);$consistency=($rows[0]['export_version']??'')!==$plan['export_version']?'Update available':(($usb['installed']['export']??'')===$generated?'Current':'Update available');}catch(RuntimeException $e){$consistency='Export required';}}
+            if(!empty($usb['installed']))echo '<p>Last verified USB write: '.esc_html(HPADS_Core::display_datetime(strtotime($usb['installed']['at']),true)).' · Export <code>'.esc_html($usb['installed']['export']??'unknown').'</code> · Playlist version <code>'.esc_html(substr($usb['installed']['content_version']??'',0,12)).'</code> · '.(int)($usb['installed']['file_count']??0).' files verified</p>';
             if(($usb['last_state']??'')==='failed')echo '<p>The latest USB write attempt failed. The last verified write is retained.</p>';
-            echo '<p>Desired playlist: <code>'.esc_html(substr(self::version($device),0,12)).'</code></p><p>Box delivery: '.esc_html($state['state']??'Not reported').'</p>';
+            echo '<p>Current published playlists: '.esc_html($labels?implode(' / ',$labels):'None').'</p><p>Latest generated export: <code>'.esc_html($generated?:'None').'</code></p><p>Installed export: <code>'.esc_html($installed?:'Unknown').'</code> · <strong>'.esc_html($consistency).'</strong></p><p>Desired playlist fingerprint: <code>'.esc_html(substr(self::version($device),0,12)).'</code></p><p>Hivertise Box delivery: '.esc_html($state['state']??'Not reported').'</p>';
         }
     }
     static function manifests($device) {
@@ -56,6 +61,11 @@ final class HIVE_Device_Delivery {
             if ($id) $versions[$id]=HPADS_Core::version($id);
         }
         return $versions;
+    }
+    static function published_playlist_versions($device) {
+        $out=[];
+        foreach(self::manifests($device) as $manifest){if(!is_array($manifest)||empty($manifest['playlist_id'])||empty($manifest['version_id']))continue;$placements=[];foreach($manifest['items']??[] as $item)if(!empty($item['placement_id']))$placements[(int)$item['placement_id']]=(int)$item['placement_id'];$out[]=['playlist_id'=>(int)$manifest['playlist_id'],'published_version_id'=>(int)$manifest['version_id'],'placement_ids'=>array_values($placements)];}
+        return $out;
     }
     static function version($device) {
         $location=HPADS_Core::get($device['parent_id'],'location');
@@ -105,7 +115,9 @@ final class HIVE_Device_Delivery {
         $plan=HPADS_USB_Export::plan($device,false,60,time(),true);
         if (is_wp_error($plan)) throw new RuntimeException($plan->get_error_message());
         $plan['folder']=self::folder($device);$plan['device_id']=(int)$device['id'];$plan['content_version']=self::version($device);
-        $plan['export_version']=hash('sha256',wp_json_encode(['renderer'=>1,'device'=>$plan['device_id'],'folder'=>$plan['folder'],'content_version'=>$plan['content_version'],'slides'=>$plan['slides']]));
+        $plan['published_playlist_fingerprint']=hash('sha256',wp_json_encode(['playlists'=>$plan['published_playlists'],'placement_ids'=>$plan['placement_ids']]));
+        $plan['export_fingerprint']=hash('sha256',wp_json_encode(['renderer'=>2,'device'=>$plan['device_id'],'folder'=>$plan['folder'],'content_version'=>$plan['content_version'],'published_playlist_fingerprint'=>$plan['published_playlist_fingerprint'],'published_playlists'=>$plan['published_playlists'],'placement_ids'=>$plan['placement_ids'],'filters'=>$plan['filters'],'slides'=>$plan['slides']]));
+        $plan['export_version']=$plan['export_fingerprint'];
         return $plan;
     }
     static function devices($location) {
@@ -143,25 +155,34 @@ final class HIVE_Device_Delivery {
         if ($action==='catalog') {
             try {$plan=self::export_plan($device);$version=$plan['export_version'];$error='';}catch(RuntimeException $e){$version='';$error=$e->getMessage();}
             $rows=self::history($id);$present=$rows && is_file(HPADS_USB_Batches::directory().'/'.$rows[0]['file']);
-            return ['device'=>$id,'title'=>$device['title'],'content_version'=>self::version($device),'export_version'=>$version,
-                'usb_delivery'=>self::device_state('hive_usb_delivery_',$device),'box_delivery'=>self::device_state('hive_delivery_state_',$device),'needs_generation'=>!$present || !$version || $rows[0]['export_version']!==$version,'error'=>$error,
+            $usb=self::device_state('hive_usb_delivery_',$device);$installed=$usb['installed']??[];$known=array_column($rows,'id');
+            $needs=!$present || !$version || ($rows[0]['export_version']??'')!==$version;
+            $status=!empty($installed['export'])&&!in_array($installed['export'],$known,true)?'Installed version unavailable':(!$rows||!$present?'Export required':($needs?'Update available':(($installed['published_playlist_fingerprint']??'')===($plan['published_playlist_fingerprint']??'')?'Current':'Update available')));
+            return ['device'=>$id,'title'=>$device['title'],'content_version'=>self::version($device),'published_playlist_fingerprint'=>$plan['published_playlist_fingerprint']??'','published_playlists'=>$plan['published_playlists']??[],'current_published_playlists'=>self::published_playlist_versions($device),'placement_ids'=>$plan['placement_ids']??[],'filters'=>$plan['filters']??[],'latest_export_id'=>$rows[0]['id']??'','installed_export_id'=>$installed['export']??'','status'=>$status,'export_version'=>$version,
+                'usb_delivery'=>$usb,'box_delivery'=>self::device_state('hive_delivery_state_',$device),'needs_generation'=>$needs,'error'=>$error,
                 'history'=>array_map(function($row)use($id,$actor){unset($row['file']);if(isset($actor['user']))$row['download_nonce']=wp_create_nonce('hive_export_'.$id);return $row;},$rows)];
         }
         if ($action==='plan') {
             $plan=self::export_plan($device);
             $data=['actor'=>$actor,'device'=>$id,'export_version'=>$plan['export_version'],'content_version'=>$plan['content_version'],
-                'folder'=>$plan['folder'],'count'=>count($plan['slides']),'expires'=>time()+3600,'id'=>bin2hex(random_bytes(16))];
+                'published_playlist_fingerprint'=>$plan['published_playlist_fingerprint'],'published_playlists'=>$plan['published_playlists'],'placement_ids'=>$plan['placement_ids'],'filters'=>$plan['filters'],
+                'folder'=>$plan['folder'],'count'=>count($plan['slides']),'created_at'=>gmdate('c'),'expires'=>time()+3600,'id'=>bin2hex(random_bytes(16))];
+            $plan['created_at']=$data['created_at'];$plan['export_id']=$data['id'];
             return ['plan'=>$plan,'ticket'=>self::sign($data),'chunk_bytes'=>self::CHUNK];
         }
         if ($action==='receipt') {
             if(!isset($actor['writer']))throw new RuntimeException('Writer credentials are required for a USB write receipt.');
             $row=self::record($id,$input['export']??'');
             if(!in_array($input['state']??'', ['downloaded','installed','failed'],true) || !hash_equals($row['sha256'],(string)($input['sha256']??'')))throw new RuntimeException('Invalid export receipt.');
+            $file_count=absint($input['file_count']??0);
+            if(($input['state']==='installed'&&($file_count<1||$file_count>100))||($input['state']!=='installed'&&$file_count>100))throw new RuntimeException('Invalid verified file count.');
+            if($input['state']==='installed'&&!empty($row['file_count'])&&$file_count!==(int)$row['file_count'])throw new RuntimeException('The verified file count does not match the selected export.');
             $directory=HPADS_USB_Batches::directory();$lock=fopen($directory.'/export-device-'.$id.'.lock','c');
             if(!$lock || !flock($lock,LOCK_EX|LOCK_NB)){if($lock)fclose($lock);throw new RuntimeException('A device delivery update is active. Retry the report.');}
             try {
                 $key='hive_usb_delivery_'.$id;$state=self::device_state('hive_usb_delivery_',$device);
-                $observed=['export'=>$row['id'],'content_version'=>$row['content_version'],'writer'=>$actor['writer'],'at'=>gmdate('c')];
+                $observed=['export'=>$row['id'],'content_version'=>$row['content_version'],'published_playlist_fingerprint'=>$row['published_playlist_fingerprint']??'','published_playlists'=>$row['published_playlists']??[],'placement_ids'=>$row['placement_ids']??[],'export_fingerprint'=>$row['export_fingerprint']??($row['export_version']??''),'writer'=>$actor['writer'],'at'=>gmdate('c')];
+                if($input['state']==='installed')$observed['file_count']=$file_count;
                 // Failed or downloaded updates never replace the last verified physical-write report.
                 $state[$input['state']]=$observed;$state['last_state']=$input['state'];
                 $state['location_id']=(int)$device['parent_id'];$state['company_id']=HPADS_Core::company($device);
@@ -199,18 +220,17 @@ final class HIVE_Device_Delivery {
             $current=self::export_plan($device);
             if ($current['export_version']!==$data['export_version']) throw new RuntimeException('Published content changed during generation. Generate the updated export.');
             HPADS_USB_Batches::validate_zip($path,[$data['folder']=>$data['count']]);
-            $zip=new ZipArchive();$zip->open($path);
-            try {for($i=0;$i<$zip->numFiles;$i++) {$value=$zip->getFromIndex($i);if(substr($value,0,2)!=="\xff\xd8" || substr($value,-2)!=="\xff\xd9")throw new RuntimeException('Export contains an invalid JPEG.');}}finally{$zip->close();}
+            $zip=new ZipArchive();$zip->open($path);$metadata=null;
+            try {for($i=0;$i<$zip->numFiles;$i++) {$name=$zip->getNameIndex($i);$value=$zip->getFromIndex($i);if($name==='adpoc-export.json'){$metadata=json_decode($value,true);continue;}if(substr($value,0,2)!=="\xff\xd8" || substr($value,-2)!=="\xff\xd9")throw new RuntimeException('Export contains an invalid JPEG.');}}finally{$zip->close();}
+            if(!is_array($metadata)||($metadata['schema']??0)!==1||($metadata['export_id']??'')!==$data['id']||($metadata['device_id']??0)!==$id||($metadata['content_version']??'')!==$data['content_version']||($metadata['created_at']??'')!==$data['created_at']||($metadata['export_fingerprint']??'')!==$data['export_version']||($metadata['published_playlist_fingerprint']??'')!==$data['published_playlist_fingerprint']||($metadata['published_playlists']??[])!==$data['published_playlists']||($metadata['playlist_ids']??[])!==array_values(array_unique(array_column($data['published_playlists'],'playlist_id')))||($metadata['published_version_ids']??[])!==array_values(array_unique(array_column($data['published_playlists'],'published_version_id')))||($metadata['placement_ids']??[])!==$data['placement_ids']||($metadata['filters']??[])!==$data['filters'])throw new RuntimeException('Export manifest does not match the published playlist version.');
             $rows=self::history($id);
             if ($rows && $rows[0]['export_version']===$data['export_version'] && is_file($directory.'/'.$rows[0]['file'])) {unlink($path);return $rows[0];}
             $name='device-'.$id.'-'.$data['id'].'.zip';
             if (!rename($path,$directory.'/'.$name)) throw new RuntimeException('Could not save the completed export.');
-            $row=['id'=>$data['id'],'device_id'=>$id,'folder'=>$data['folder'],'content_version'=>$data['content_version'],'export_version'=>$data['export_version'],
-                'location_id'=>(int)$device['parent_id'],'company_id'=>HPADS_Core::company($device),'created_at'=>gmdate('c'),'bytes'=>$input['bytes'],'sha256'=>$input['sha256'],'file'=>$name];
-            array_unshift($rows,$row);$removed=array_slice($rows,self::KEEP);$rows=array_slice($rows,0,self::KEEP);
-            foreach(get_option('hive_exports_'.$id,[]) as $old)if(!in_array($old['id'],array_column($rows,'id'),true))$removed[]=$old;
+            $row=['id'=>$data['id'],'device_id'=>$id,'folder'=>$data['folder'],'content_version'=>$data['content_version'],'published_playlist_fingerprint'=>$data['published_playlist_fingerprint'],'published_playlists'=>$data['published_playlists'],'placement_ids'=>$data['placement_ids'],'filters'=>$data['filters'],'export_fingerprint'=>$data['export_version'],'export_version'=>$data['export_version'],'file_count'=>$data['count'],
+                'location_id'=>(int)$device['parent_id'],'company_id'=>HPADS_Core::company($device),'created_at'=>$data['created_at'],'bytes'=>$input['bytes'],'sha256'=>$input['sha256'],'file'=>$name];
+            array_unshift($rows,$row);
             if (!update_option('hive_exports_'.$id,$rows,false)) {unlink($directory.'/'.$name);throw new RuntimeException('Could not record the completed export.');}
-            foreach($removed as $old) @unlink($directory.'/'.$old['file']);
             return $row;
         } finally {flock($lock,LOCK_UN);fclose($lock);}
     }
@@ -269,7 +289,7 @@ final class HIVE_Device_Delivery {
         $desired=self::version($device);
         if($state['state']==='current' && ($state['installed_version']??'')!==$desired)$state['state']='pending';
         update_option('hive_delivery_state_'.$device['id'],$state,false);
-        return ['desired_version'=>$desired,'update_required'=>($state['installed_version']??'')!==$desired,'playlist_url'=>rest_url('adpoc/v1/devices/'.$device['id'].'/playlist')];
+        return ['desired_version'=>$desired,'desired_playlist_versions'=>self::published_playlist_versions($device),'update_required'=>($state['installed_version']??'')!==$desired,'playlist_url'=>rest_url('adpoc/v1/devices/'.$device['id'].'/playlist')];
     }
     static function cleanup() {
         try {$dir=HPADS_USB_Batches::directory();foreach(glob($dir.'/upload-*.part')?:[] as $path)if(filemtime($path)<time()-7200)@unlink($path);}catch(RuntimeException $e){}

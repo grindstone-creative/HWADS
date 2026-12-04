@@ -17,9 +17,9 @@ final class HIVE_Location_Defaults {
                 if(is_wp_error($id))throw new RuntimeException($id->get_error_message());$sources[]=(int)$id;
             }
             $website=0;
-            foreach(get_posts(['post_type'=>HPADS_Website_Playlists::TYPE,'posts_per_page'=>-1]) as $post){$r=HPADS_Website_Playlists::record($post->ID);if($r && (int)$r['location']===(int)$location && $r['title']==='Website'){$website=(int)$post->ID;break;}}
-            if(!$website)$website=wp_insert_post(['post_type'=>HPADS_Website_Playlists::TYPE,'post_status'=>'publish','post_title'=>'Website',
-                'meta_input'=>['_hive_website_playlist'=>['location'=>(int)$location,'sources'=>$sources,'display'=>HPADS_Website_Playlists::DEFAULTS]]],true);
+            foreach(HPADS_Core::entity_ids('playlist') as $candidate){$p=HPADS_Core::get($candidate,'playlist');if($p && (int)$p['parent_id']===(int)$location && $p['title']==='Website' && HPADS_Playlist_Limits::category($p)==='website'){$website=(int)$p['id'];break;}}
+            if(!$website){$website=HPADS_Core::put('playlist','Website',$location,['purpose'=>'primary','category'=>'website','active_limit'=>HPADS_Playlist_Limits::ACTIVE['website'],
+                'items'=>[],'sources'=>$sources,'website_display'=>HPADS_Website_Playlists::DEFAULTS,'managed_editor'=>1]);}
             if(is_wp_error($website))throw new RuntimeException($website->get_error_message());
             update_option($key,['screen'=>$sources,'website'=>(int)$website],false);delete_option($key.'_error');
         }catch(RuntimeException $error){

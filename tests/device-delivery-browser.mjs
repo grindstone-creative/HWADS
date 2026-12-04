@@ -17,7 +17,7 @@ try{
  assert.ok([400,403].includes((await anon.request.get(url)).status()));
  const endpoint=base+'/?rest_route=/adpoc/v1/usb-writers/'+f.writer+'/locations/'+f.location+'/delivery';
  const headers={Authorization:'Bearer '+'A'.repeat(43)};
- let r=await anon.request.post(endpoint,{headers,data:{operation:'catalog',device:f.device}});assert.equal(r.status(),200);const catalog=await r.json();assert.equal(catalog.needs_generation,false);assert.ok(catalog.history.length>=1&&catalog.history.length<=5);assert.ok(!catalog.history[0].file);
+ let r=await anon.request.post(endpoint,{headers,data:{operation:'catalog',device:f.device}});assert.equal(r.status(),200);const catalog=await r.json();assert.equal(catalog.needs_generation,false);assert.ok(catalog.history.length>=1);assert.ok(!catalog.history[0].file);assert.ok(catalog.history[0].published_playlists.length>0);assert.ok(catalog.history[0].placement_ids.length>0);
  r=await anon.request.post(endpoint,{headers,data:{operation:'download',device:f.device,export:catalog.history[0].id}});assert.equal(r.status(),200);assert.deepEqual(await r.body(),await before.body());
  r=await anon.request.post(endpoint,{headers,data:{operation:'plan',device:999999}});assert.equal(r.status(),400);
  r=await anon.request.post(endpoint,{headers,data:{operation:'chunk',device:f.device,ticket:'forged',offset:0,data:'eA=='}});assert.equal(r.status(),400);

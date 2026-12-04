@@ -2,20 +2,22 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.49**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.50**, **USB Writer 1.0.14**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [USB Writer 1.0.13](dist/usb-writer-1.0.13.zip) — correct FAT32 local timestamps, per-file write receipts and clear partial-write diagnostics. [Setup and acceptance notes](writer/README.md).
-- [USB Writer 1.0.13 release notes](docs/USB-WRITER-1.0.13.md).
+- [USB Writer 1.0.14](dist/usb-writer-1.0.14.zip) — validates selected published exports and records the installed export ID on the drive. [Setup and acceptance notes](writer/README.md).
+- [USB Writer 1.0.14 release notes](docs/USB-WRITER-1.0.14.md).
+- [Hivertise 0.0.50 changes and validation](docs/HIVERTISE-0.0.50.md) — published playlist consistency, composition safeguards and device export status.
 - [0.0.49 changes and validation](docs/HIVERTISE-0.0.49.md) — fix oversized generated ad preview payloads by saving compressed JPEG featured images.
 - [0.0.48 changes and validation](docs/HIVERTISE-0.0.48.md) — batch-add approved ads, show the latest playlist publication time on Devices, and serve cached optimized JPEGs in website playlists. Includes source updates from 0.0.47.
 - [0.0.45 changes and validation](docs/HIVERTISE-0.0.45.md) — device-owned export histories, shared Writer/Box delivery versions, location playlists and automatic new-location defaults. Update Hivertise before the new client packages. Replace older public embed/link snippets and regenerate USB media with old query-style QR links.
 
 
 - [Hivertise 0.0.48](dist/hivertise-0.0.48.zip) — batch playlist editing, published playlist time on Devices, and lighter website image ads.
+- [Hivertise 0.0.50](dist/hivertise-0.0.50.zip) — immutable published playlist versions and inspectable, version-matched device exports.
 - [Hivertise 0.0.49](dist/hivertise-0.0.49.zip) — compressed, server-accepted generated featured images.
 - [Hivertise 0.0.45](dist/hivertise-0.0.45.zip) — upload through Plugins. Adds device-owned export histories, shared delivery versions and standard location playlists.
 - [Menu Manager 0.10.6](dist/high-pockets-menu-manager-0.10.6.zip) — puts Landscape, Portrait and added pages in one shared editor with linked menu content and prices; existing Hivertise links are preserved. [Verification](docs/MENU-MANAGER-0.10.6.md).

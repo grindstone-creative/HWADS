@@ -91,15 +91,19 @@ def main():
         assert window.tv.get_active_id() == 'TV-01'
         window.device_export.set_active_id('8')
         until(lambda:len(getattr(window.saved_export,'writer_rows',[]))==2)
-        assert window.saved_export.writer_rows[0][1] == 'Latest published'
+        assert window.saved_export.writer_rows[0][0] == 'latest'
+        assert 'Latest published' in window.saved_export.writer_rows[0][1]
         assert '111111111111' in window.device_export.writer_rows[1][1]
         assert '222222222222' in window.saved_export.writer_rows[1][1]
         assert '222222222222' in window.export.get_text()
         assert window.download.get_label() == 'Download updated playlists'
         window.saved_export.set_active_id('a' * 32)
+        until(lambda: model.selected_exports.get('8') == 'a' * 32)
         assert window.download.get_label() == 'Download saved playlist'
-        window.saved_export.set_active_id('')
+        window.saved_export.set_active_id('latest')
+        until(lambda: model.selected_exports.get('8') == 'latest')
         assert window.download.get_label() == 'Download updated playlists'
+        assert model.selected_device == 8
 
 
         def dialog_response(response, title, delay=75):

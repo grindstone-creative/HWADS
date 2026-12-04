@@ -16,7 +16,7 @@ import threading
 import time
 import zipfile
 
-VERSION = '1.0.13'
+VERSION = '1.0.14'
 PLAYER = Path(__file__).resolve().parent.parent / 'player'
 if not PLAYER.exists():
     PLAYER = Path(__file__).resolve().parent / 'runtime'
@@ -75,12 +75,66 @@ def archive_data(raw):
     if not 0 < len(raw) <= 250 * 1024 * 1024:
         raise ValueError('Choose an export no larger than 250 MB.')
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        manifests=[info for info in archive.infolist() if info.filename=='adpoc-export.json']
+        if len(manifests)>1:
+            raise ValueError('The export contains duplicate metadata.')
+        if manifests:
+            info=manifests[0]
+            if info.flag_bits&1 or info.compress_type!=zipfile.ZIP_STORED or not 0<info.file_size<=65536:
+                raise ValueError('The export manifest is invalid.')
+            clean=io.BytesIO()
+            with zipfile.ZipFile(clean,'w',zipfile.ZIP_STORED) as stripped:
+                for entry in archive.infolist():
+                    if entry.filename!='adpoc-export.json':
+                        stripped.writestr(entry.filename,archive.read(entry))
+            raw=clean.getvalue()
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         folders = control.usb_exports(archive)
         data = {tv: {name: archive.read(info) for name, info in files.items()} for tv, files in folders.items()}
     for files in data.values():
         if any(not value.startswith(b'\xff\xd8') or not value.endswith(b'\xff\xd9') for value in files.values()):
             raise ValueError('The export contains an invalid JPEG.')
     return data
+
+
+def export_manifest(raw):
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        try:
+            info=archive.getinfo('adpoc-export.json')
+        except KeyError:
+            return None
+        if info.file_size>65536 or info.compress_type!=zipfile.ZIP_STORED:
+            raise ValueError('The export manifest is invalid.')
+        try:
+            manifest=json.loads(archive.read(info))
+        except (ValueError, UnicodeError):
+            raise ValueError('The export manifest is unreadable.')
+    if not isinstance(manifest,dict) or manifest.get('schema')!=1:
+        raise ValueError('The export manifest is invalid.')
+    return manifest
+
+
+def verify_export_manifest(raw, row):
+    expected=row.get('export_fingerprint') or row.get('export_version')
+    if not expected:
+        return
+    manifest=export_manifest(raw)
+    # Retained pre-manifest exports remain downloadable and readable.
+    if manifest is None and not row.get('published_playlist_fingerprint'):
+        return
+    playlist_ids=list(dict.fromkeys(x.get('playlist_id') for x in row.get('published_playlists',[]) if x.get('playlist_id')))
+    version_ids=list(dict.fromkeys(x.get('published_version_id') for x in row.get('published_playlists',[]) if x.get('published_version_id')))
+    if (manifest is None or manifest.get('export_id')!=row.get('id') or
+            manifest.get('device_id')!=int(row.get('device_id',0)) or
+            manifest.get('created_at')!=row.get('created_at') or
+            manifest.get('content_version')!=row.get('content_version') or
+            manifest.get('export_fingerprint')!=expected or
+            manifest.get('published_playlist_fingerprint')!=row.get('published_playlist_fingerprint') or
+            manifest.get('published_playlists')!=row.get('published_playlists') or
+            manifest.get('playlist_ids')!=playlist_ids or manifest.get('published_version_ids')!=version_ids or
+            manifest.get('placement_ids')!=row.get('placement_ids') or
+            manifest.get('filters')!=row.get('filters')):
+        raise ValueError('The export manifest does not match the selected published playlist.')
 
 
 def format_drive(node, drive, tv):
@@ -298,7 +352,10 @@ def drive_receipt_source(meta, tv):
         if folder == tv:
             source['device'] = int(device)
             version = meta.get('versions', {}).get(str(device), {})
-            source.update({key: version[key] for key in ('export', 'content_version', 'created_at') if key in version})
+            source.update({key: version[key] for key in ('export', 'content_version', 'created_at',
+                'export_fingerprint','published_playlist_fingerprint', 'published_playlists', 'placement_ids', 'filters') if key in version})
+            if version.get('export'):
+                source['installed_export_id']=version['export']
             break
     return source
 
@@ -314,6 +371,14 @@ class Writer:
         self.mode = self.config.get('mode', 'confirm')
         if self.mode not in ('manual', 'confirm', 'automatic'):
             self.mode = 'confirm'
+        try:
+            self.selected_device = int(self.config.get('selected_device', 0))
+        except (TypeError, ValueError):
+            self.selected_device = 0
+        saved_exports = self.config.get('selected_exports', {})
+        self.selected_exports = ({str(int(key)): str(value) for key, value in saved_exports.items()
+                                  if str(key).isdigit() and isinstance(value, str)}
+                                 if isinstance(saved_exports, dict) else {})
         self.paused = self.mode == 'automatic'  # Never resume unattended erasure on launch.
         self.locations = private_json(self.root / 'locations.json', [])
         self.devices = private_json(self.root / 'devices.json', {})
@@ -353,7 +418,8 @@ class Writer:
         return not mapping or str(assigned.get('device')) in [str(k) for k,v in mapping.items() if v==drive.get('label')]
 
     def save(self):
-        self.config.update(mode=self.mode, location=self.location, enrolled=self.enrolled)
+        self.config.update(mode=self.mode, location=self.location, enrolled=self.enrolled,
+                           selected_device=self.selected_device, selected_exports=self.selected_exports)
         atomic_json(self.root / 'app.json', self.config)
 
     def load_cache(self):
@@ -438,6 +504,8 @@ class Writer:
                 if changed:
                     self.content, self.content_meta = {}, None
                     self.catalogs = []
+                    self.selected_device = 0
+                    self.selected_exports = {}
                     self.paused = True
                     for name in ('selected.json', 'selected.zip'):
                         (self.root / name).unlink(missing_ok=True)
@@ -453,9 +521,10 @@ class Writer:
                 self.connection_error = ''
                 if not any(x['id'] == self.location for x in locations):
                     self.location = locations[0]['id']
+                    self.selected_device = 0
                     self.content, self.content_meta = {}, None
                     self.catalogs = []
-                    self.save()
+                self.save()
                 self.notice = 'Connected. Choose the playlists to download.'
         self.launch_network(job)
 
@@ -511,10 +580,18 @@ class Writer:
             data = self.delivery({'device': identifier, 'operation': 'plan'})
             plan = data['plan']
             prepared = getattr(self, '_generated', None)
-            if prepared and prepared[0] == plan['export_version']:
+            if prepared and prepared[0] == plan['export_id']:
                 raw = prepared[1]
             else:
                 output, cache = io.BytesIO(), {}
+                manifest={'schema':1,'export_id':plan['export_id'],'device_id':plan['device_id'],
+                          'created_at':plan['created_at'],'content_version':plan['content_version'],
+                          'export_fingerprint':plan['export_fingerprint'],
+                          'published_playlist_fingerprint':plan['published_playlist_fingerprint'],
+                          'published_playlists':plan['published_playlists'],
+                          'playlist_ids':list(dict.fromkeys(x['playlist_id'] for x in plan['published_playlists'])),
+                          'published_version_ids':list(dict.fromkeys(x['published_version_id'] for x in plan['published_playlists'])),
+                          'placement_ids':plan['placement_ids'],'filters':plan['filters']}
                 with zipfile.ZipFile(output, 'w', zipfile.ZIP_STORED) as archive:
                     for index, item in enumerate(plan['slides']):
                         self.notice = f"Preparing {name} · {index + 1} / {len(plan['slides'])}"
@@ -524,8 +601,9 @@ class Writer:
                         archive.writestr(plan['folder'] + f'/{index + 1:03}.jpg', cache[key])
                         if output.tell() > 250 * 1024 * 1024:
                             raise ValueError('Device export exceeds 250 MB.')
+                    archive.writestr('adpoc-export.json',json.dumps(manifest,ensure_ascii=True,separators=(',',':')))
                 raw = output.getvalue()
-                self._generated = (plan['export_version'], raw)
+                self._generated = (plan['export_id'], raw)
             for offset in range(0, len(raw), data['chunk_bytes']):
                 self.notice = f"Saving {name} to Hivertise · {offset * 100 // len(raw)}%"
                 chunk = raw[offset:offset + data['chunk_bytes']]
@@ -561,6 +639,18 @@ class Writer:
                 self.catalogs = current + catalogs
             else:
                 self.catalogs = catalogs
+            available = {int(row['id']) for row in devices}
+            if self.selected_device and self.selected_device not in available:
+                self.selected_device = 0
+                self.save()
+            if self.selected_device:
+                catalog = next((row for row in self.catalogs
+                                if int(row.get('device', 0)) == self.selected_device), None)
+                selected = self.selected_exports.get(str(self.selected_device), 'latest')
+                if selected != 'latest' and (not catalog or selected not in
+                                              [row.get('id') for row in catalog.get('history', [])]):
+                    self.selected_exports[str(self.selected_device)] = 'latest'
+                    self.save()
             self.connection_error = ''
             self.notice = ''
         return catalogs
@@ -590,8 +680,12 @@ class Writer:
                 rows.append((entry['device'], row))
 
             mappings = {str(identifier): row['folder'] for identifier, row in rows}
-            versions = {str(identifier): {'export': row['id'], 'sha256': row['sha256'],
-                                          'content_version': row['content_version'], 'created_at': row.get('created_at')}
+            versions = {str(identifier): {'export': row['id'], 'device_id':identifier,'sha256': row['sha256'],
+                                          'content_version': row['content_version'], 'created_at': row.get('created_at'),
+                                          'published_playlist_fingerprint':row.get('published_playlist_fingerprint',''),
+                                          'published_playlists':row.get('published_playlists',[]),
+                                          'placement_ids':row.get('placement_ids',[]),'filters':row.get('filters',{}),
+                                          'export_version':row.get('export_version'),'export_fingerprint':row.get('export_fingerprint')}
                         for identifier, row in rows}
             meta = self.content_meta or {}
             same_writer = (meta.get('site'), meta.get('writer'), meta.get('location')) == (
@@ -614,9 +708,15 @@ class Writer:
                         raw = response.read(row['bytes'] + 1)
                     if len(raw) != row['bytes'] or hashlib.sha256(raw).hexdigest() != row['sha256']:
                         raise ValueError('Downloaded playlist failed checksum verification.')
-                    archive_data(raw)
+                    verify_export_manifest(raw,row)
+                    extracted = archive_data(raw)
+                    file_count = sum(len(files) for files in extracted.values())
+                    if row.get('file_count') is not None and file_count != int(row['file_count']):
+                        raise ValueError('The saved playlist is missing one or more required files.')
                     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
                         for name in archive.namelist():
+                            if name=='adpoc-export.json':
+                                continue
                             if name in names:
                                 raise ValueError('This download contains conflicting drive files. Select one TV.')
                             names.add(name)
@@ -679,6 +779,14 @@ class Writer:
                 return
             if automatic and (not self.is_enrolled(drive) or drive.get('label') != tv):
                 raise ValueError('This drive is not authorized for automatic writing.')
+            if automatic:
+                device_ids=[key for key, folder in mapped.items() if folder==tv]
+                for device_id in device_ids:
+                    prepared=(self.content_meta or {}).get('versions',{}).get(str(device_id),{})
+                    catalog=next((row for row in getattr(self,'catalogs',[]) if int(row.get('device',0))==int(device_id)),{})
+                    latest=catalog.get('published_playlist_fingerprint')
+                    if latest and prepared.get('export_version')!=catalog.get('export_version'):
+                        raise ValueError('This drive has an older published playlist. Download the latest version before automatic writing.')
             self.handled.add(identity)
             self.busy = True
             self.error = ''
@@ -711,7 +819,10 @@ class Writer:
                 atomic_json(self.root / 'activity.json', self.history)
                 for device, folder in meta.get('devices', {}).items():
                     version = meta.get('versions', {}).get(str(device))
-                    if folder == tv and version and not outcome.get('unchanged'): self.queue_receipt(int(device), version, 'installed' if success else 'failed')
+                    if folder == tv and version and not outcome.get('unchanged'):
+                        receipt = outcome.get('receipt') or {}
+                        self.queue_receipt(int(device), version, 'installed' if success else 'failed',
+                                           file_count=receipt.get('file_count') if success else None)
         threading.Thread(target=run, daemon=True).start()
 
     def start_format(self, data):
@@ -806,11 +917,36 @@ class Writer:
                 if not any(x['id'] == location for x in self.locations):
                     raise ValueError('Choose an available location.')
                 self.location = location
+                self.selected_device = 0
                 self.catalogs = []
                 self.content, self.content_meta = {}, None
                 self.paused = True
                 for name in ('selected.json', 'selected.zip'):
                     (self.root / name).unlink(missing_ok=True)
+                self.save()
+            elif name == 'select_device':
+                device = int(data.get('device', 0))
+                if device and device not in [int(row['id']) for row in self.devices.get(str(self.location), [])]:
+                    raise ValueError('Choose a TV at this property.')
+                self.selected_device = device
+                self.save()
+            elif name == 'select_export':
+                device = int(data.get('device', 0))
+                export = str(data.get('export', 'latest')) or 'latest'
+                available = [int(row['id']) for row in self.devices.get(str(self.location), [])]
+                if device not in available:
+                    if export != 'latest':
+                        raise ValueError('Choose a TV before choosing a saved version.')
+                elif export:
+                    if export != 'latest':
+                        if self.mode == 'automatic':
+                            raise ValueError('Automatic writing only uses the latest published version. Choose Detect and confirm or Manual to load a historical export deliberately.')
+                        catalog = next((row for row in getattr(self, 'catalogs', [])
+                                        if int(row.get('device', 0)) == device), None)
+                        if not catalog or export not in [row.get('id') for row in catalog.get('history', [])]:
+                            raise ValueError('That saved playlist version is no longer available. Refresh exports.')
+                if device:
+                    self.selected_exports[str(device)] = export
                 self.save()
             elif name == 'enroll':
                 drive = self.drives.get(data.get('node'))
@@ -853,12 +989,15 @@ class Writer:
                     'devices': self.devices.get(str(self.location), []), 'location': self.location, 'location_label': (' / '.join((location['venue_name'], location['name'])) if location else 'Choose a location'),
                     'content': self.content_meta, 'folders': {tv: len(files) for tv, files in self.content.items()},
                     'catalogs': getattr(self, 'catalogs', []), 'site': self.credentials.get('site', ''), 'writer': self.credentials.get('writer', ''),
+                    'selected_device': self.selected_device, 'selected_exports': dict(self.selected_exports),
                     'setup': not bool(self.credentials)}
 
-    def queue_receipt(self, device, row, state):
+    def queue_receipt(self, device, row, state, file_count=None):
         with self.mutex:
             receipt={'site':self.credentials.get('site'), 'writer':self.credentials.get('writer'), 'location':self.location,
                      'device':device, 'operation':'receipt', 'export':row.get('id') or row.get('export'), 'sha256':row['sha256'], 'state':state}
+            if file_count is not None:
+                receipt['file_count'] = int(file_count)
             if receipt not in self.receipts: self.receipts.append(receipt)
             self.receipts=self.receipts[-100:]
             atomic_json(self.root / 'delivery-receipts.json', self.receipts)

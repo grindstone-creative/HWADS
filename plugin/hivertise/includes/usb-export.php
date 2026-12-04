@@ -123,8 +123,11 @@ final class HPADS_USB_Export {
                 ($end !== null && ($end === false || $end <= $now))) { continue; }
             $items[] = $item;
         }
+        $origins=[];foreach($items as $item){$placement=(int)($item['placement_id']??0);if($placement)$origins[$placement]=['source_playlist_id'=>(int)($item['source_playlist_id']??$manifest['playlist_id']),'source_version_id'=>(int)($item['source_version_id']??$manifest['version_id'])];}
         $manifest['items'] = $items;
-        return ['title'=>$playlist['title'], 'items'=>HPADS_API::player_manifest($manifest, $context)['items']];
+        $items=HPADS_API::player_manifest($manifest, $context)['items'];
+        foreach($items as &$item){$origin=$origins[(int)($item['placement_id']??0)]??['source_playlist_id'=>(int)$manifest['playlist_id'],'source_version_id'=>(int)$manifest['version_id']];$item+=$origin;$item['export_playlist_id']=(int)$manifest['playlist_id'];$item['export_version_id']=(int)$manifest['version_id'];}unset($item);
+        return ['title'=>$playlist['title'],'playlist_id'=>(int)$manifest['playlist_id'],'published_version_id'=>(int)$manifest['version_id'],'items'=>$items];
     }
 
     static function plan($device, $once, $limit, $now, $authorized=false) {
@@ -193,6 +196,9 @@ final class HPADS_USB_Export {
             $sequence[] = $item;
         }
         foreach ($groups as $k=>$group) { $mix_summary[] = ['title'=>$group['title'], 'slides'=>$counts[$k]]; }
-        return ['title'=>$device['title'], 'slides'=>$sequence, 'mix'=>$mix_summary];
+        $published=[];$placements=[];
+        foreach($sequence as $item){$playlist_id=(int)($item['export_playlist_id']??$item['source_playlist_id']??0);$version_id=(int)($item['export_version_id']??$item['published_version_id']??0);$placement_id=(int)($item['placement_id']??0);if(!$playlist_id||!$version_id||!$placement_id)continue;$key=(string)$playlist_id;if(!isset($published[$key]))$published[$key]=['playlist_id'=>$playlist_id,'published_version_id'=>$version_id,'placement_ids'=>[]];$published[$key]['placement_ids'][$placement_id]=$placement_id;$placements[$placement_id]=$placement_id;}
+        foreach($published as &$source)$source['placement_ids']=array_values($source['placement_ids']);unset($source);
+        return ['title'=>$device['title'],'slides'=>$sequence,'mix'=>$mix_summary,'published_playlists'=>array_values($published),'placement_ids'=>array_values($placements),'filters'=>['orientation'=>$device['data']['orientation']??'horizontal']];
     }
 }

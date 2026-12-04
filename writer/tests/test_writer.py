@@ -60,6 +60,31 @@ class WriterTest(unittest.TestCase):
             with self.assertRaises((ValueError,zipfile.BadZipFile)):
                 self.model.stage(raw,{'label':'invalid'})
             self.assertEqual(self.model.content_meta['sha256'],digest)
+    def test_published_manifest_must_match_saved_export_and_legacy_remains_readable(self):
+        import hashlib
+        row={'id':'a'*32,'device_id':9,'created_at':'2026-12-04T18:00:00Z','content_version':'b'*64,
+             'export_fingerprint':'c'*64,'published_playlist_fingerprint':'d'*64,
+             'published_playlists':[{'playlist_id':4,'published_version_id':17,'placement_ids':[23]}],
+             'placement_ids':[23],'filters':{'orientation':'horizontal'}}
+        manifest={'schema':1,'export_id':row['id'],'device_id':9,'created_at':row['created_at'],
+                  'content_version':row['content_version'],'export_fingerprint':row['export_fingerprint'],
+                  'published_playlist_fingerprint':row['published_playlist_fingerprint'],
+                  'published_playlists':row['published_playlists'],'playlist_ids':[4],
+                  'published_version_ids':[17],'placement_ids':[23],'filters':row['filters']}
+        raw=exported()
+        archive=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(raw)) as source,zipfile.ZipFile(archive,'w',zipfile.ZIP_STORED) as target:
+            for name in source.namelist():target.writestr(name,source.read(name))
+            target.writestr('adpoc-export.json',json.dumps(manifest,separators=(',',':')))
+        backend.verify_export_manifest(archive.getvalue(),row)
+        self.assertEqual(list(backend.archive_data(archive.getvalue())['TV-01']),['001.jpg'])
+        manifest['published_version_ids']=[16]
+        with zipfile.ZipFile(archive,'w',zipfile.ZIP_STORED) as target:
+            target.writestr('TV-01/001.jpg',b'\xff\xd8fixture\xff\xd9')
+            target.writestr('adpoc-export.json',json.dumps(manifest,separators=(',',':')))
+        with self.assertRaisesRegex(ValueError,'does not match'):
+            backend.verify_export_manifest(archive.getvalue(),row)
+        backend.verify_export_manifest(raw,{'id':'old','content_version':'old'})
     def test_cache_is_private_and_verified_on_restart(self):
         self.stage()
         self.assertEqual((self.root/'selected.zip').stat().st_mode&0o777,0o600)
@@ -114,6 +139,19 @@ class WriterTest(unittest.TestCase):
     def test_saved_credential_never_returned_to_interface(self):
         self.model.credentials={'site':'https://example.test','writer':22,'key':'A'*43}
         self.assertNotIn('A'*43,json.dumps(self.model.state()))
+    def test_tv_and_saved_export_selection_persist_and_validate(self):
+        self.model.location=1
+        self.model.devices={'1':[{'id':9,'name':'TV One'}]}
+        self.model.catalogs=[{'device':9,'history':[{'id':'a'*32}]}]
+        self.model.action('select_device',{'device':9})
+        self.model.action('select_export',{'device':9,'export':'a'*32})
+        saved=backend.Writer(self.root)
+        self.assertEqual(saved.selected_device,9)
+        self.assertEqual(saved.selected_exports,{'9':'a'*32})
+        with self.assertRaises(ValueError):
+            self.model.action('select_export',{'device':9,'export':'b'*32})
+        self.model.action('select_export',{'device':9,'export':'latest'})
+        self.assertEqual(self.model.state()['selected_exports']['9'],'latest')
     def test_refresh_does_not_activate_content(self):
         self.stage()
         class Connection:
@@ -188,6 +226,17 @@ class WriterTest(unittest.TestCase):
         self.assertFalse(self.model.connection_error)
         self.assertEqual(self.model.connection.downloads, [old['id']])
         self.assertEqual(self.model.content_meta['versions']['9']['export'], old['id'])
+    def test_automatic_mode_rejects_a_historical_published_version(self):
+        self.stage();self.model.mode='automatic';self.model.paused=False
+        self.model.location=1;self.model.devices={'1':[{'id':9}]}
+        self.model.catalogs=[{'device':9,'published_playlist_fingerprint':'current-fingerprint','export_version':'new'}]
+        self.model.content_meta={'devices':{'9':'TV-01'},'versions':{'9':{'published_playlist_fingerprint':'old-fingerprint','export_version':'old'}}}
+        self.drives['/dev/sda1']=drive()
+        token=backend.enrollment(self.drives['/dev/sda1']);self.model.enrolled[token]='TV-01'
+        self.model.config['drive_assignments']={token:{'device':9,'tv':'TV-01'}}
+        with self.assertRaisesRegex(ValueError,'older published playlist'):
+            self.model.start('/dev/sda1','TV-01','123:1',automatic=True)
+        self.assertFalse(self.writes)
 
     def test_download_reports_downloaded_only_and_write_reports_installed(self):
         self.delivery_connection();self.model.download(9);wait_idle(self.model)

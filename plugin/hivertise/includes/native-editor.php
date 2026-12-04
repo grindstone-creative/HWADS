@@ -81,6 +81,12 @@ final class HPADS_Native_Editor {
             wp_enqueue_script('hwads-workspace',plugins_url('assets/workspace.js',HPADS_FILE),['hpads','hwads-overlays','hwads-single-workspace','jquery-ui-sortable'],HPADS_VERSION,true);
             wp_localize_script('hwads-workspace','HWADSFonts',HPADS_Fonts::catalog());
         }
+        if($s->post_type==='hpads_playlist'){$record=self::record(absint($_GET['post']??0));if(HPADS_Website_Playlists::is_website($record)){
+            wp_enqueue_style('hive-website-editor',plugins_url('assets/website-editor.css',HPADS_FILE),[],HPADS_VERSION);
+            wp_enqueue_script('hive-website-rotation',plugins_url('assets/website-rotation.js',HPADS_FILE),[],HPADS_VERSION,true);
+            wp_enqueue_script('hive-website-editor',plugins_url('assets/website-editor.js',HPADS_FILE),['hive-website-rotation'],HPADS_VERSION,true);
+            wp_localize_script('hive-website-editor','HIVEWebsiteEditor',['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('hive_website_editor_'.$record['parent_id']),'location'=>(int)$record['parent_id']]);
+        }}
         wp_enqueue_script('hwads-editor-guard',plugins_url('assets/editor-guard.js',HPADS_FILE),['hpads'],HPADS_VERSION,true);
         wp_localize_script('hwads-editor-guard','HWADSGuard',['postType'=>$s->post_type,'recovery'=>HPADS_Editor_Guard::recovery()]);
         wp_enqueue_script('hwads-native',plugins_url('assets/native-editor.js',HPADS_FILE),['hpads','hwads-editor-guard'],HPADS_VERSION,true);
@@ -91,7 +97,7 @@ final class HPADS_Native_Editor {
         global $wp_meta_boxes;if (isset($wp_meta_boxes[$type]['side']['core']['submitdiv'])) { $wp_meta_boxes[$type]['side']['core']['submitdiv']['title']='Save'; }
         if (in_array($type,['hpads_placement','hpads_template'],true)) { add_meta_box('hwads-ad-editor','Ad Editor',[__CLASS__,'preview_top'],$type,'normal','high'); }
         if ($type==='hpads_placement') { add_meta_box('hwads-approvals','Ad Approvals',[__CLASS__,'approvals'],$type,'normal','default'); }
-        if ($type==='hpads_playlist') { add_meta_box('hwads-playlist-settings','Playlist Settings',[__CLASS__,'playlist_settings'],$type,'side','default'); }
+        if ($type==='hpads_playlist') { add_meta_box('hwads-playlist-settings','Playlist Settings',[__CLASS__,'playlist_settings'],$type,'side','default');add_meta_box('hive-playlist-composition','Included Playlists',[HPADS_Website_Playlists::class,'playlist_box'],$type,'normal','default'); }
         if (in_array($type,['hpads_playlist','hpads_placement'],true)) { add_meta_box('hwads-embed','Shortcode & Embed Code',['HPADS_Embeds','box'],$type,'side','low'); }
         add_meta_box('hwads-details',$type==='hpads_playlist'?'Playlist Details':(isset(self::CONFIG[$type])?HPADS_Admin::PAGES[self::CONFIG[$type]].' Details':'Ad Details'),[__CLASS__,'details'],$type,$type==='hpads_venue'?'side':'normal',$type==='hpads_venue'?'default':'high');
     }
@@ -118,7 +124,8 @@ final class HPADS_Native_Editor {
         $r=self::record($post->ID);$d=$r['data'] ?? [];
         HPADS_Admin::select('Location','parent_id',HPADS_Admin::choices('location'),$r['parent_id'] ?? absint($_GET['location_id'] ?? 0));
         HPADS_Admin::select('Purpose','purpose',['primary'=>'Primary','house'=>'House / placeholder'],$d['purpose'] ?? (HPADS_Workflow::venue_admin()&&!HPADS_Core::staff()?'house':'primary'));
-        HPADS_Admin::select('Content type','category',HPADS_Playlist_Limits::TYPES,HPADS_Playlist_Limits::category(['data'=>$d]));
+        $default_category=!$r&&($_GET['hive_playlist_type']??'')==='website'?'website':HPADS_Playlist_Limits::category(['data'=>$d]);
+        HPADS_Admin::select('Content type','category',HPADS_Playlist_Limits::TYPES,$default_category);
         HPADS_Playlist_Management::fields($r);
         HPADS_Admin::field(!empty($d['ad_slots'])?'Ad Slot capacity':'Maximum active placements','active_limit',HPADS_Playlist_Limits::cap(['data'=>$d]),'number',!empty($d['ad_slots'])?'1–100 simultaneous reserved Ad Slots. Existing reservations are preserved.':'1–100. Counts Active switches, including scheduled or expired slides. This playlist can hold 100 placements total.');
     }
@@ -251,15 +258,25 @@ final class HPADS_Native_Editor {
         }
         if ($post->post_type==='hpads_playlist') {
             $in=$raw;$in['revision']=absint($raw['hwads_revision'] ?? 0);$in['title']=$raw['post_title'] ?? $post->post_title;$in['description']=$raw['playlist_description'] ?? $raw['content'] ?? $post->post_content;
-            if ($r && class_exists('HPADS_Ad_Slots') && HPADS_Ad_Slots::playlist($r)) { $settings=HPADS_Playlist_Limits::settings($in,$r['data']);if(is_wp_error($settings))return $settings;if($settings['category']!=='ads')return HPADS_Core::error('A paid Ad Slot playlist must remain Vendor Ads. Create a separate playlist for other content.');global $wpdb;$highest=(int)$wpdb->get_var($wpdb->prepare('SELECT MAX(slot_no) FROM '.HPADS_Ad_Slots::table()." WHERE playlist_id=%d AND status IN ('active','held')",$r['id']));if($settings['active_limit']<$highest)return HPADS_Core::error('Cannot reduce Ad Slots below existing reservations.');$d=array_merge($r['data'],$settings);$result=HPADS_Core::put('playlist',sanitize_text_field($in['title']),$r['parent_id'],$d,$r['id'],$r['revision']); }
+            $location_id=(int)($r['parent_id']??absint($raw['parent_id']??0));
+            $category=$raw['category']??($r?$r['data']['category']:'ads');
+            $source_data=$r['data']??['category'=>$category];
+            $source_ids=HPADS_Playlist_Limits::source_input(['id'=>(int)($r['id']??0),'parent_id'=>$location_id,'data'=>$source_data],$raw);
+            if(is_wp_error($source_ids))return $source_ids;
+            $in['_hive_source_ids']=$source_ids;
+            if($category==='website'||($r&&HPADS_Website_Playlists::is_website($r))){$display=HPADS_Website_Playlists::display_input($raw);if(is_wp_error($display))return $display;$in['_hive_website_display']=$display;}
+            if ($r && class_exists('HPADS_Ad_Slots') && HPADS_Ad_Slots::playlist($r)) { $settings=HPADS_Playlist_Limits::settings($in,$r['data']);if(is_wp_error($settings))return $settings;if($settings['category']!=='ads')return HPADS_Core::error('A paid Ad Slot playlist must remain Vendor Ads. Create a separate playlist for other content.');global $wpdb;$highest=(int)$wpdb->get_var($wpdb->prepare('SELECT MAX(slot_no) FROM '.HPADS_Ad_Slots::table()." WHERE playlist_id=%d AND status IN ('active','held')",$r['id']));if($settings['active_limit']<$highest)return HPADS_Core::error('Cannot reduce Ad Slots below existing reservations.');$d=array_merge($r['data'],$settings);$d['sources']=$source_ids;$result=HPADS_Core::put('playlist',sanitize_text_field($in['title']),$r['parent_id'],$d,$r['id'],$r['revision']); }
             elseif($r&&class_exists('HPADS_Playlist_Manager')&&HPADS_Playlist_Manager::applies($r)){$result=HPADS_Playlist_Manager::settings($r,$in);}
             elseif ($r) { $result=HPADS_Placements::save_playlist($r,$in); }
             else {
                 $lid=absint($in['parent_id'] ?? 0);$l=HPADS_Core::get($lid,'location');$purpose=sanitize_key($in['purpose'] ?? 'primary');$candidate=['kind'=>'playlist','parent_id'=>$lid,'data'=>['purpose'=>$purpose]];
                 if (!$l || !in_array($purpose,['primary','house'],true) || !HPADS_Core::can($candidate,true) || !HPADS_Admin::can_add('playlist')) { return HPADS_Core::error('Choose an accessible playlist location.',403); }
                 $settings=HPADS_Playlist_Limits::settings($in,['purpose'=>$purpose]);if (is_wp_error($settings)) { return $settings; }
-                $result=HPADS_Storage::put('playlist',sanitize_text_field($in['title']),$lid,array_merge(['purpose'=>$purpose,'items'=>[],'description'=>$post->post_content,'ad_slots'=>class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::enabled()&&$settings['category']==='ads'&&HPADS_Playlist_Management::default_mode($lid)==='reserved'?1:0],$settings),0,0,$pid);
+                $data=array_merge(['purpose'=>$purpose,'items'=>[],'sources'=>$source_ids,'description'=>$post->post_content,'ad_slots'=>class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::enabled()&&$settings['category']==='ads'&&HPADS_Playlist_Management::default_mode($lid)==='reserved'?1:0],$settings);
+                if(isset($in['_hive_website_display']))$data['website_display']=$in['_hive_website_display'];
+                $result=HPADS_Storage::put('playlist',sanitize_text_field($in['title']),$lid,$data,0,0,$pid);
             }
+            if(!is_wp_error($result)&&$r){$fresh=HPADS_Core::get($result,'playlist');if($fresh){$d=$fresh['data'];$d['sources']=$source_ids;if(isset($in['_hive_website_display']))$d['website_display']=$in['_hive_website_display'];$result=HPADS_Core::put('playlist',$fresh['title'],$fresh['parent_id'],$d,$fresh['id'],$fresh['revision']);}}
             if (!is_wp_error($result) && self::publishing($raw)) { $published=HPADS_Core::publish($result);if (is_wp_error($published)) { return $published; } }
             return $result;
         }

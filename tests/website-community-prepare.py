@@ -17,11 +17,13 @@ $location=(int)$old['data']['locations'][0];
 $company=HPADS_Core::get($location,'location')['parent_id'];
 $other=fixture_ok(HPADS_Core::put('location','Other location',$company,[]));
 $fixture=['location'=>$location,'media'=>wp_get_attachment_url($old['data']['attachment_id'])];
+$defaults=get_option('hive_location_defaults_'.$location);$fixture['website']=$defaults['website']??0;$fixture['website_post']=HPADS_Storage::post_id($fixture['website']);
+$website=HPADS_Core::get($fixture['website'],'playlist');$website_data=$website['data'];$website_data['sources']=[];HPADS_Core::put('playlist',$website['title'],$website['parent_id'],$website_data,$website['id'],$website['revision']);
 foreach (['vendor'=>['Vendor Ads','ads',['Vendor one','Vendor two','Vendor three']],
     'community'=>['Community','community',[]],
     'menu'=>['Menus','menus',['Menu item']], 'outside'=>['Other playlist','ads',[]]] as $key=>[$name,$category,$titles]) {
     $id=fixture_ok(HPADS_Core::put('playlist',$name,$key==='outside'?$other:$location,[
-        'purpose'=>'primary','category'=>$category,'active_limit'=>10,'items'=>[],'ad_slots'=>0,
+        'purpose'=>'primary','category'=>$category,'active_limit'=>10,'items'=>[],'sources'=>[],'ad_slots'=>0,
     ]));
     $entries=[];
     $p=HPADS_Core::get($id,'playlist');
@@ -38,6 +40,10 @@ foreach (['vendor'=>['Vendor Ads','ads',['Vendor one','Vendor two','Vendor three
     if(is_wp_error($published))throw new RuntimeException($key.': '.$published->get_error_message().' '.wp_json_encode(['id'=>$id,'record'=>HPADS_Core::get($id),'fresh'=>HPADS_Playlist_Limits::fresh($id,'playlist'),'user'=>get_current_user_id(),'slots'=>HPADS_Ad_Slots::enabled()]));
     $fixture[$key]=$id;
 }
+$community_device=fixture_ok(HPADS_Core::put('device','Community playlist export test',$location,[
+    'type'=>'mixed','orientation'=>'horizontal','primary_playlist'=>$fixture['community'],'playback_mix_mode'=>'legacy','enabled'=>true,
+]));
+$fixture['community_device']=$community_device;
 foreach(['flyer-author','flyer-stranger'] as $login){
     $user=fixture_ok(wp_create_user($login,'local-fixture-only-15'));
     (new WP_User($user))->set_role('subscriber');
@@ -58,6 +64,12 @@ $f['sections']=HPADS_Community_Sections::sections($id);
 $f['records']=array_map(fn($post)=>HPADS_Community_Sections::info($post->ID,$id),HPADS_Community_Sections::records($id));
 $f['impressions']=$wpdb->get_results("SELECT placement_id,playlist_id,source FROM ".HPADS_Web_Metrics::table()." WHERE event_kind='impression' ORDER BY received_at",ARRAY_A);
 echo wp_json_encode($f);
+"""})
+blueprint['steps'].append({'step':'writeFile','path':'/wordpress/community-device-plan.php','data':"""<?php
+require '/wordpress/wp-load.php';if(!current_user_can('manage_options')){status_header(403);exit;}
+$f=json_decode(file_get_contents('/wordpress/wp-content/website-community-fixture.json'),true);
+$plan=HIVE_Device_Delivery::export_plan(HPADS_Core::get($f['community_device'],'device'));
+header('Content-Type: application/json');echo wp_json_encode($plan);
 """})
 blueprint['steps'].append({'step':'writeFile','path':'/wordpress/website-community-login.php','data':"""<?php
 require '/wordpress/wp-load.php';

@@ -1,3 +1,10 @@
+## 0.0.50 — December 4, 2026
+
+- Treat every published playlist as an immutable version. Website playlists render their published snapshot until republished, and USB exports use the published playlist versions recorded in the export manifest.
+- Keep export history available, report published, generated and installed version status for each device, and include a verifiable `adpoc-export.json` manifest in each download.
+- Include source playlist/version provenance and included placement IDs in USB export plans; expose the selected published version in device heartbeat responses.
+- Complete playlist composition safeguards and retain the four standard playlists at each location.
+
 ## 0.0.49 — December 3, 2026
 
 - Save composed native-editor featured images as compressed JPEGs to prevent oversized form payloads from being rejected. Existing PNG payloads remain supported, and output dimensions stay within the server limits.
@@ -406,3 +413,9 @@ Grouped scoped Placement filter and responsive engagement controls; native squar
 - Cap each playlist at 100 placements and add its own editable Maximum active placements setting. Defaults: Ads 15, Menus 5, Community Events 5, House Ads/Fallback 15. Count Active switches regardless of dates; location mixes impose no additional cap.
 - Enforce limits in playlist saves, individual placement saves, upload/copy capacity checks and publication, with per-playlist save locking and live counts. New entries can start inactive when slots are full.
 - Keep inactive artwork full color and editable in the large canvas, with a red border and Inactive tab. Only thumbnails retain greyscale/slash marks; scheduled slides use an amber frame.
+## 0.0.50 — December 4, 2026
+
+- Treat every published playlist as an immutable version. Website playlists render their published snapshot until republished, and USB exports use the published playlist versions recorded in the export manifest.
+- Keep export history available, report published, generated and installed version status for each device, and include a verifiable `adpoc-export.json` manifest in each download.
+- Include source playlist/version provenance and included placement IDs in USB export plans; expose the selected published version in device heartbeat responses.
+- Complete playlist composition safeguards and retain the four standard playlists at each location.

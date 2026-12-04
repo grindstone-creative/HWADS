@@ -1,4 +1,4 @@
-# USB Writer 1.0.15
+# USB Writer 1.0.16
 
 A native GTK desktop application for preparing TV USB drives on a Raspberry Pi 4 running Raspberry Pi OS Desktop. It opens directly from the USB Writer icon. The installer adds the system GTK bindings. This update requires Hivertise 0.0.45 for device export generation and history.
 
@@ -35,4 +35,4 @@ Choose one TV or all TVs at the selected property. Download the latest published
 
 See [1.0.8 release notes](../docs/USB-WRITER-1.0.8.md) for the reinsertion acceptance test.
 
-The TV selector shows the same 12-character latest playlist ID as the Devices list. Saved versions show their own IDs, and selecting a TV displays the version currently downloaded to the Writer when available.
+The TV selector and each saved export show the same 12-character playlist ID used in the Hivertise Devices list. This identifier matches the content version the Writer validates before loading the drive; numeric database playlist/version numbers are not used as the operator-facing identifier.

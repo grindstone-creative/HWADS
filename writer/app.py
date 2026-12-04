@@ -12,16 +12,13 @@ from local_content import read_export
 
 
 def short_playlist_id(record, field='published_playlists'):
-    sources=(record or {}).get(field) or []
-    if sources:
-        return ' / '.join(f"P{x['playlist_id']} · V{x['published_version_id']}" for x in sources)
     value = (record or {}).get('content_version')
     return value[:12] if isinstance(value, str) else ''
 
 
 def playlist_label(label, record):
     identifier = short_playlist_id(record)
-    return f'{label} · {identifier}' if identifier else label
+    return f'{label} · Playlist ID {identifier}' if identifier else label
 
 
 def receipt_details(receipt):
@@ -30,7 +27,7 @@ def receipt_details(receipt):
     version = receipt.get('content_version')
     export=receipt.get('installed_export_id') or receipt.get('export')
     version_text=short_playlist_id(receipt) or (version[:12] if isinstance(version,str) and version else '')
-    label = ('Export '+str(export)+' · ' if export else '') + ('Playlist version '+version_text if version_text else str(receipt.get('label') or ''))
+    label = ('Export '+str(export)+' · ' if export else '') + ('Playlist ID '+version_text if version_text else str(receipt.get('label') or ''))
     details = [''.join(c for c in label[:160] if c.isprintable())] if isinstance(label, str) and label else []
     recorded = bool(receipt.get('written_at'))
     try:

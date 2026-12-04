@@ -1,3 +1,7 @@
+## 0.0.51 — December 4, 2026
+
+- Show the same 12-character playlist ID in the Devices list, device export details, and USB Writer selectors. Keep numeric playlist and publication records internal so the person loading a drive can match the ID across both screens.
+
 ## 0.0.50 — December 4, 2026
 
 - Treat every published playlist as an immutable version. Website playlists render their published snapshot until republished, and USB exports use the published playlist versions recorded in the export manifest.

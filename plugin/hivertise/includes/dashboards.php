@@ -91,8 +91,8 @@ final class HPADS_Dashboards {
         if ($column==='hive_latest_playlist_id') {
             if (HPADS_USB_Writer::is_writer($r)) { echo '—'; return; }
             if (!HPADS_Core::selected($r,true)) { echo 'Unpublished'; return; }
-            $version=substr(HIVE_Device_Delivery::version($r),0,12);$published=HIVE_Device_Delivery::published_playlist_versions($r);$labels=[];foreach($published as $source)$labels[]='P'.$source['playlist_id'].' · V'.$source['published_version_id'];
-            $id='<span title="Published playlist and version IDs">'.esc_html($labels?implode(' / ',$labels):'Unpublished').'</span><br><small title="Device playlist fingerprint"><code>'.esc_html($version).'</code></small>';
+            $version=substr(HIVE_Device_Delivery::version($r),0,12);
+            $id='<span title="Playlist ID used by the USB Writer"><code>'.esc_html($version?:'Unpublished').'</code></span>';
             if (HPADS_Core::can($r,true)) {
                 echo '<a href="'.esc_url(HIVE_Device_Delivery::url($r['id'])).'">'.$id.'</a>';
             } else {

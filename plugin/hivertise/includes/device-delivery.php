@@ -36,14 +36,14 @@ final class HIVE_Device_Delivery {
         if (!HPADS_USB_Writer::is_writer($device)) {
             $state=self::device_state('hive_delivery_state_',$device);
             $usb=self::device_state('hive_usb_delivery_',$device);
-            $current=self::published_playlist_versions($device);$labels=[];foreach($current as $source)$labels[]='Playlist '.$source['playlist_id'].' · version '.$source['published_version_id'];
+            $current_id=substr(self::version($device),0,12);
             $rows=self::history($device['id']);$generated=$rows[0]['id']??'';$installed=$usb['installed']['export']??'';
             if($installed&&!in_array($installed,array_column($rows,'id'),true))$consistency='Installed version unavailable';
             elseif(!$rows)$consistency='Export required';
             else{try{$plan=self::export_plan($device);$consistency=($rows[0]['export_version']??'')!==$plan['export_version']?'Update available':(($usb['installed']['export']??'')===$generated?'Current':'Update available');}catch(RuntimeException $e){$consistency='Export required';}}
             if(!empty($usb['installed']))echo '<p>Last verified USB write: '.esc_html(HPADS_Core::display_datetime(strtotime($usb['installed']['at']),true)).' · Export <code>'.esc_html($usb['installed']['export']??'unknown').'</code> · Playlist version <code>'.esc_html(substr($usb['installed']['content_version']??'',0,12)).'</code> · '.(int)($usb['installed']['file_count']??0).' files verified</p>';
             if(($usb['last_state']??'')==='failed')echo '<p>The latest USB write attempt failed. The last verified write is retained.</p>';
-            echo '<p>Current published playlists: '.esc_html($labels?implode(' / ',$labels):'None').'</p><p>Latest generated export: <code>'.esc_html($generated?:'None').'</code></p><p>Installed export: <code>'.esc_html($installed?:'Unknown').'</code> · <strong>'.esc_html($consistency).'</strong></p><p>Desired playlist fingerprint: <code>'.esc_html(substr(self::version($device),0,12)).'</code></p><p>Hivertise Box delivery: '.esc_html($state['state']??'Not reported').'</p>';
+            echo '<p>Current playlist ID: <code>'.esc_html($current_id?:'Unpublished').'</code></p><p>Latest generated export: <code>'.esc_html($generated?:'None').'</code></p><p>Installed export: <code>'.esc_html($installed?:'Unknown').'</code> · <strong>'.esc_html($consistency).'</strong></p><p>Hivertise Box delivery: '.esc_html($state['state']??'Not reported').'</p>';
         }
     }
     static function manifests($device) {

@@ -25,7 +25,10 @@ try{
  await devices.goto(base+'/wp-admin/edit.php?post_type=hpads_device',{waitUntil:'domcontentloaded'});
  await devices.getByRole('columnheader',{name:'Latest playlist ID'}).first().waitFor();
  assert.match(catalog.content_version,/^[a-f0-9]{12,}$/);
- await devices.getByRole('row').filter({has:devices.locator('[data-colname="Latest playlist ID"]').getByText(catalog.content_version.slice(0,12),{exact:true})}).first().waitFor();
+ const deviceRow=devices.getByRole('row').filter({has:devices.locator('[data-colname="Latest playlist ID"]').getByText(catalog.content_version.slice(0,12),{exact:true})}).first();
+ await deviceRow.waitFor();
+ const shownPlaylistId=await deviceRow.locator('[data-colname="Latest playlist ID"]').innerText();
+ assert.equal(shownPlaylistId.split('\n')[0],catalog.content_version.slice(0,12),'Devices list does not show the Writer playlist ID as its primary value.');
  await devices.close();
  await page.screenshot({path:'/private/tmp/device-delivery-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('#hive-generate').isVisible());
  assert.deepEqual(errors,[]);await anon.close();console.log('PASS device tab, generate-save-download, unchanged reuse, Writer retrieval byte parity, matching Devices list ID, scoped authorization, forged ticket rejection, mobile controls');

@@ -1,4 +1,4 @@
-# USB Writer 1.0.14
+# USB Writer 1.0.15
 
 A native GTK desktop application for preparing TV USB drives on a Raspberry Pi 4 running Raspberry Pi OS Desktop. It opens directly from the USB Writer icon. The installer adds the system GTK bindings. This update requires Hivertise 0.0.45 for device export generation and history.
 
@@ -6,7 +6,7 @@ A native GTK desktop application for preparing TV USB drives on a Raspberry Pi 4
 
 Unpack the ZIP on the Writer station, open its `usb-writer` folder, and open **Install USB Writer**. Approve installation when prompted. Setup installs the application, creates the desktop/menu shortcut and opens it. Some desktop file managers require marking a newly downloaded launcher as trusted or executable first; `install.sh` is the equivalent maintenance entry point.
 
-The new desktop icon is **USB Writer**. Existing saved Writer connection details are reused. If none exist, the app opens guided setup for the site address, Writer record ID and key. Existing location permissions apply. Installation requires internet access and administrator approval once; routine drive preparation runs through the application.
+The new desktop icon is **USB Writer**. Existing saved Writer connection details are reused. If none exist, the app opens guided setup for the site address, Writer record ID and key. Existing location permissions apply. Installation requires internet access and administrator approval once; routine drive preparation runs through the application. Installation enables only the VFAT `time_offset` option in UDisks' existing allowlist, preserving other configured mount policies, so FAT timestamps can be written in the station's local time.
 
 ## Daily use
 

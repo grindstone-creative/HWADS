@@ -9,7 +9,7 @@ source=root/'writer'
 version=re.search(r"VERSION = '([^']+)'",(source/'backend.py').read_text()).group(1)
 target=root/'dist'/f'usb-writer-{version}.zip'
 files={}
-for name in ['app.py','backend.py','native_render.py','local_content.py','format-helper.py','install.sh','install-system.sh','shortcut.py','Install.desktop','README.md']:
+for name in ['app.py','backend.py','native_render.py','local_content.py','format-helper.py','configure_udisks.py','install.sh','install-system.sh','shortcut.py','Install.desktop','README.md']:
     files[name]=(source/name).read_bytes()
 # Exact released runtime dependency; no credentials, tests or private settings.
 manifest=json.loads((root/'player/update-manifest.json').read_text())

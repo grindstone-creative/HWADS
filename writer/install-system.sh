@@ -5,6 +5,8 @@ SOURCE=$1
 command -v apt-get >/dev/null || { echo 'This installer supports the current Hivertise Writer desktop system.'; exit 1; }
 apt-get update
 apt-get install -y python3 udisks2 dosfstools fdisk polkitd pkexec zenity python3-gi gir1.2-gtk-3.0 python3-pil python3-qrcode python3-fonttools python3-brotli fonts-dejavu-core
+/usr/bin/python3 "$SOURCE/configure_udisks.py" /etc/udisks2/mount_options.conf
+systemctl restart udisks2.service
 DEST=/opt/hivertise-writer
 install -d -m 755 "$DEST" /usr/local/libexec /usr/share/polkit-1/actions
 # Copy only application resources, never local settings or credentials.

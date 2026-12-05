@@ -17,7 +17,7 @@
 
     // Move through one active placement from each source in turn.
     function rotation() {
-        return HIVEWebsiteRotation(data.groups);
+        return HIVEWebsiteRotation(data.groups,data.now||Date.now(),data.fallback||[]);
     }
 
     function impression(card, item, media, metrics) {

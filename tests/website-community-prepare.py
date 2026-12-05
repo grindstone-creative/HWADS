@@ -40,6 +40,13 @@ foreach (['vendor'=>['Vendor Ads','ads',['Vendor one','Vendor two','Vendor three
     if(is_wp_error($published))throw new RuntimeException($key.': '.$published->get_error_message().' '.wp_json_encode(['id'=>$id,'record'=>HPADS_Core::get($id),'fresh'=>HPADS_Playlist_Limits::fresh($id,'playlist'),'user'=>get_current_user_id(),'slots'=>HPADS_Ad_Slots::enabled()]));
     $fixture[$key]=$id;
 }
+$location_record=HPADS_Core::get($location,'location');$location_data=$location_record['data'];
+$location_data['playback_mix']=['enabled'=>true,'groups'=>[
+    ['playlist_id'=>(int)$fixture['vendor'],'weight'=>70],
+    ['playlist_id'=>(int)$fixture['community'],'weight'=>30],
+], 'fallback_id'=>0];
+$saved_location=HPADS_Core::put('location',$location_record['title'],$location_record['parent_id'],$location_data,$location_record['id'],$location_record['revision']);
+if(is_wp_error($saved_location))throw new RuntimeException($saved_location->get_error_message());
 $community_device=fixture_ok(HPADS_Core::put('device','Community playlist export test',$location,[
     'type'=>'mixed','orientation'=>'horizontal','primary_playlist'=>$fixture['community'],'playback_mix_mode'=>'legacy','enabled'=>true,
 ]));

@@ -92,9 +92,7 @@ try {
 
     await admin.goto(base+'/wp-admin/post.php?post='+fixture.website_post+'&action=edit');
     await admin.locator('#title').fill('High Pockets Website Ads');
-    await admin.locator('input[name="hive_playlist_sources['+fixture.vendor+']"]').check();
-    await admin.locator('input[name="hive_playlist_sources['+fixture.community+']"]').check();
-    assert.equal(await admin.locator('input[name="hive_playlist_sources['+fixture.outside+']"]').count(),0);
+    assert.equal(await admin.locator('input[name^="hive_playlist_sources["]').count(),0,'Website content must not have a separate source playlist selection.');
     await admin.locator('[name="hive_website_display[autoplay]"]').uncheck();
     await change(admin.locator('#publish'));
     const code=await admin.locator('.hwads-embed-iframe').first().inputValue();
@@ -127,7 +125,7 @@ try {
         assert(frame.height < frame.width*(count===1 ? .7 : .4),JSON.stringify(frame));
     }
     assert(!(await cards.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label')))).includes('Menu item'));
-    // Keep both source playlists visible for the existing one-second impression threshold.
+    // Keep both location Playback mix playlists visible for the impression threshold.
     let impressions=[];
     for (let attempt=0;attempt<20;attempt++) {
         impressions=(await state()).impressions;
@@ -152,7 +150,7 @@ try {
     await change(admin.locator('#publish'));
     const updated=await(await page.request.get(endpoint.toString())).json();
     assert(!updated.groups.some(group=>group.items.some(item=>item.title==='Sunday tournament')));
-    console.log('PASS Community role scoping, private flyer upload, review, overlapping capacity, revision and publication. PASS playlist composition, cross-origin 3/2/1 sizing, source impressions and unchanged embed URL after publishing.');
+    console.log('PASS Community role scoping, private flyer upload, review, overlapping capacity, revision and publication. PASS weighted location Playback mix website embed, cross-origin 3/2/1 sizing, playlist impressions and unchanged embed URL after publishing.');
 } catch(error) {
     console.error(admin.url(),(await admin.locator('body').innerText()).slice(-1400));
     throw error;

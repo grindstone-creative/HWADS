@@ -9,13 +9,15 @@ try{
  await page.goto(base+'/wp-admin/post.php?post='+f.website_post+'&action=edit');
  await page.locator('#title').waitFor();assert.match(page.url(),/post\.php\?post=\d+&action=edit/);
  await page.locator('#title').fill('Preview before save');
- const vendor=page.locator('input[name="hive_playlist_sources['+f.vendor+']"]'),community=page.locator('input[name="hive_playlist_sources['+f.community+']"]'),menu=page.locator('input[name="hive_playlist_sources['+f.menu+']"]');
- await vendor.check();await community.check();
- await page.getByRole('status').filter({hasText:'4 published ads'}).waitFor();
+ assert.equal(await page.locator('input[name^="hive_playlist_sources["]').count(),0,'Website editor should not have a separate source playlist picker.');
+ await page.getByRole('status').filter({hasText:'4 published ads arranged into 60 website slides'}).waitFor();
  const titles=await page.locator('#hive-website-thumbnails strong').allTextContents();
- assert.deepEqual(titles,['1. Vendor one','2. Community one','3. Vendor two','4. Vendor three']);
- assert.deepEqual(await page.locator('#hive-website-thumbnails small').allTextContents(),['Vendor Ads','Community','Vendor Ads','Vendor Ads']);
- assert.equal(await menu.isChecked(),false);
+ assert.equal(titles.length,60);
+ const labels=await page.locator('#hive-website-thumbnails small').allTextContents();
+ assert.equal(labels.filter(label=>label==='Vendor Ads').length,42);
+ assert.equal(labels.filter(label=>label==='Community').length,18);
+ assert.equal(labels.includes('Menus'),false,'Menus stay out unless included in the location Playback mix.');
+ const communitySlide=labels.findIndex((label,index)=>label==='Community'&&titles[index].includes('Community one'));
  const frame=page.frameLocator('#hive-website-editor-frame');
  const setting=(key)=>page.locator('[name="hive_website_display['+key+']"]');
  await setting('desktop').fill('1');await setting('dots').check();await setting('arrows').uncheck();
@@ -23,8 +25,8 @@ try{
  await page.waitForFunction(()=>document.querySelector('#hive-website-editor-frame').contentDocument.querySelector('#hive-next').hidden===true);
  await frame.locator('#hive-dots button').first().waitFor();assert.equal(await frame.locator('#hive-next').isVisible(),false);
  assert.equal(await frame.locator('#hive-dots button[aria-current=true]').count(),1);
- await page.waitForFunction(()=>document.querySelector('#hive-website-editor-frame').contentDocument.querySelectorAll('#hive-dots button').length===4);
- await frame.getByRole('button',{name:'Show ad 2',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#hive-website-editor-frame').contentDocument.querySelector('.hive-card')?.getAttribute('aria-label')==='Community one');
+ await page.waitForFunction(()=>document.querySelector('#hive-website-editor-frame').contentDocument.querySelectorAll('#hive-dots button').length===60);
+ await frame.getByRole('button',{name:'Show ad '+(communitySlide+1),exact:true}).click();await page.waitForFunction(()=>document.querySelector('#hive-website-editor-frame').contentDocument.querySelector('.hive-card')?.getAttribute('aria-label')==='Community one');
  assert.equal(await frame.locator('.hive-card').first().getAttribute('aria-label'),'Community one');
  await setting('dots').uncheck();await setting('arrows').check();await page.waitForFunction(()=>document.querySelector('#hive-website-editor-frame').contentDocument.querySelector('#hive-dots').hidden===true);
  await frame.locator('#hive-next').waitFor();assert.equal(await frame.locator('#hive-dots').isVisible(),false);
@@ -44,11 +46,11 @@ try{
  const publicPage=await browser.newPage({viewport:{width:1100,height:700}});await publicPage.goto(src);
  await publicPage.locator('#hive-next').waitFor();await publicPage.locator('#hive-dots button').first().waitFor();
  assert.equal(await publicPage.locator('#hive-pause').count(),0);
- await publicPage.getByRole('button',{name:'Show ad 2',exact:true}).focus();await publicPage.keyboard.press('Enter');assert.equal(await publicPage.locator('.hive-card').first().getAttribute('aria-label'),'Community one');
+ await publicPage.getByRole('button',{name:'Show ad '+(communitySlide+1),exact:true}).focus();await publicPage.keyboard.press('Enter');assert.equal(await publicPage.locator('.hive-card').first().getAttribute('aria-label'),'Community one');
  await publicPage.setViewportSize({width:390,height:700});assert.ok(await publicPage.locator('#hive-dots').isVisible());
  await publicPage.waitForTimeout(1600);await publicPage.close();
  const current=await(await page.request.get(base+'/website-community-state.php')).json();
  assert.ok(current.impressions.length>before,'Public embed impression did not reach the adpoc endpoint');
  assert.deepEqual(errors,[]);
- console.log('PASS integrated Website playlist screen, live source preview, order/source labels, arrows and dots, responsive preview, standard playlist listing, published iframe and metrics');
+ console.log('PASS Website follows weighted location Playback mix without a separate source picker, including live preview, published iframe, responsive controls and metrics');
 }finally{await browser.close();}

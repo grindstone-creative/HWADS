@@ -99,20 +99,24 @@ final class HPADS_Website_Playlists {
         $playlist=HPADS_Native_Editor::record($post->ID);$location=(int)($playlist['parent_id']??absint($_GET['location_id']??0));
         if($playlist&&self::is_website($playlist)){
             $preview_url=HIVE_URLs::query(['hive_website_editor_preview'=>$location,'_wpnonce'=>wp_create_nonce('hive_website_editor_'.$location)],home_url('/'));
-            echo '<section class="hive-website-workspace"><h2>Website playlist preview</h2><div class="hive-website-sizes">';
+            echo '<section class="hive-website-workspace"><h2>Location Playback mix preview</h2><div class="hive-website-sizes">';
             foreach(['Desktop'=>1100,'Tablet'=>820,'Mobile'=>390] as $label=>$width)echo '<button type="button" class="button" data-preview-width="'.$width.'" aria-pressed="'.($width===1100?'true':'false').'">'.$label.'</button> ';
-            echo '</div><div class="hive-website-preview-viewport"><iframe id="hive-website-editor-frame" title="Website playlist preview" src="'.esc_url($preview_url).'"></iframe></div><p id="hive-website-preview-status" role="status">Select source playlists to preview their published ads.</p><div id="hive-website-thumbnails" aria-label="Website playback order"></div></section>';
+            echo '</div><div class="hive-website-preview-viewport"><iframe id="hive-website-editor-frame" title="Website preview of location Playback mix" src="'.esc_url($preview_url).'"></iframe></div><p id="hive-website-preview-status" role="status">Preview follows this location’s published Playback mix.</p><div id="hive-website-thumbnails" aria-label="Website playback order"></div></section>';
         }
-        echo '<input type="hidden" name="hive_playlist_sources_present" value="1"><p>Include published playlists from this location. They play after this playlist’s own ads, in the order shown here. Each included version is saved into this playlist when you publish it.</p>';
-        $sources=self::sources($location);$selected=array_values(array_map('intval',$playlist['data']['sources']??[]));$orders=array_flip($selected);$website=self::is_website($playlist);
-        if(!$sources){echo '<p>No other playlists are available at this location.</p>';}
-        foreach($sources as $source){if((int)$source['id']===(int)($playlist['id']??0))continue;
-            $version=(int)($source['data']['published_version']??0);$manifest=$version?HPADS_Core::version($version):null;$ready=$manifest&&(int)($manifest['playlist_id']??0)===(int)$source['id'];
-            $disabled=!$ready&&!$website;
-            if($disabled&&in_array((int)$source['id'],$selected,true))echo '<input type="hidden" name="hive_playlist_sources['.(int)$source['id'].']" value="1"><input type="hidden" name="hive_playlist_source_order['.(int)$source['id'].']" value="'.((int)$orders[(int)$source['id']]+1).'">';
-            echo '<p><label><input type="checkbox" name="hive_playlist_sources['.(int)$source['id'].']" value="1" '.checked(in_array((int)$source['id'],$selected,true),true,false).' '.disabled($disabled,true,false).'> '.esc_html($source['title']).'</label> ';
-            echo '<label>Order <input type="number" min="1" max="20" name="hive_playlist_source_order['.(int)$source['id'].']" value="'.esc_attr(isset($orders[(int)$source['id']])?(int)$orders[(int)$source['id']]+1:count($orders)+1).'" class="small-text" '.disabled($disabled,true,false).'></label>';
-            echo $ready?'<span class="description">Published</span>':($website?'<span class="description">Unpublished · publish this playlist before publishing the Website playlist</span>':'<span class="description">Publish this playlist first</span>');echo '</p>';
+        if(self::is_website($playlist)) {
+            echo '<p>The website embed uses this location’s regular published playlists and Playback mix. Its content and playlist weights stay in sync with the location’s normal playback setup. Menus appear when they are included in that setup.</p>';
+        } else {
+            echo '<input type="hidden" name="hive_playlist_sources_present" value="1"><p>Include published playlists from this location. They play after this playlist’s own ads, in the order shown here. Each included version is saved into this playlist when you publish it.</p>';
+            $sources=self::sources($location);$selected=array_values(array_map('intval',$playlist['data']['sources']??[]));$orders=array_flip($selected);
+            if(!$sources){echo '<p>No other playlists are available at this location.</p>';}
+            foreach($sources as $source){if((int)$source['id']===(int)($playlist['id']??0))continue;
+                $version=(int)($source['data']['published_version']??0);$manifest=$version?HPADS_Core::version($version):null;$ready=$manifest&&(int)($manifest['playlist_id']??0)===(int)$source['id'];
+                $disabled=!$ready;
+                if($disabled&&in_array((int)$source['id'],$selected,true))echo '<input type="hidden" name="hive_playlist_sources['.(int)$source['id'].']" value="1"><input type="hidden" name="hive_playlist_source_order['.(int)$source['id'].']" value="'.((int)$orders[(int)$source['id']]+1).'">';
+                echo '<p><label><input type="checkbox" name="hive_playlist_sources['.(int)$source['id'].']" value="1" '.checked(in_array((int)$source['id'],$selected,true),true,false).' '.disabled($disabled,true,false).'> '.esc_html($source['title']).'</label> ';
+                echo '<label>Order <input type="number" min="1" max="20" name="hive_playlist_source_order['.(int)$source['id'].']" value="'.esc_attr(isset($orders[(int)$source['id']])?(int)$orders[(int)$source['id']]+1:count($orders)+1).'" class="small-text" '.disabled($disabled,true,false).'></label>';
+                echo $ready?'<span class="description">Published</span>':'<span class="description">Publish this playlist first</span>';echo '</p>';
+            }
         }
         if(self::is_website($playlist)){
             $display=($playlist['data']['website_display']??[])+self::DEFAULTS;
@@ -205,45 +209,42 @@ final class HPADS_Website_Playlists {
     }
 
     static function payload($record,$context,$preview=false) {
-        $groups=[];
+        $groups=[];$fallback=[];
         $location=HPADS_Core::get($record['location'],'location');
         $venue=$location?HPADS_Core::get($location['parent_id'],'company'):null;
         if ($venue && ($venue['data']['active']??true) && (!HPADS_Storage::active() ||
             !in_array('trash',[get_post_status(HPADS_Storage::post_id($location['id'])),get_post_status(HPADS_Storage::post_id($venue['id']))],true))) {
-            $website_manifest=null;
-            if (!$preview && !empty($record['data']['published_version'])) {
-                $website_manifest=HPADS_Core::version((int)$record['data']['published_version']);
-                if (!$website_manifest || (int)$website_manifest['playlist_id']!==(int)$record['id'] || (int)$website_manifest['location_id']!==(int)$record['location']) $website_manifest=null;
+            $location_data=$location['data'];$mix=$location_data['playback_mix']??[];
+            $sources=[];$fallback_sources=[];$selected=HPADS_Core::selected(['id'=>0,'parent_id'=>(int)$location['id'],'data'=>[]]);
+            if(!empty($mix['enabled'])){
+                foreach($mix['groups']??[] as $group)$sources[]=['id'=>(int)$group['playlist_id'],'weight'=>max(1,(int)$group['weight'])];
+                if(!empty($mix['fallback_id']))$fallback_sources[]=['id'=>(int)$mix['fallback_id'],'weight'=>1];
+            }else{
+                $primary=$selected['primary']??0;$secondary=$selected['secondary']??0;$house=$selected['house']??0;
+                if(($location_data['secondary_mode']??'fallback')==='interleave'){
+                    if($primary)$sources[]=['id'=>(int)HPADS_Core::version($primary)['playlist_id'],'weight'=>1];
+                    if($secondary)$sources[]=['id'=>(int)HPADS_Core::version($secondary)['playlist_id'],'weight'=>1];
+                }elseif($primary)$sources[]=['id'=>(int)HPADS_Core::version($primary)['playlist_id'],'weight'=>1];
+                elseif($secondary)$sources[]=['id'=>(int)HPADS_Core::version($secondary)['playlist_id'],'weight'=>1];
+                if(!empty($location_data['house_rotation'])&&$house)$sources[]=['id'=>(int)HPADS_Core::version($house)['playlist_id'],'weight'=>1];
+                elseif($house)$fallback_sources[]=['id'=>(int)HPADS_Core::version($house)['playlist_id'],'weight'=>1];
+                if(!$sources&&$secondary&&!in_array((int)HPADS_Core::version($secondary)['playlist_id'],array_column($sources,'id'),true))$sources[]=['id'=>(int)HPADS_Core::version($secondary)['playlist_id'],'weight'=>1];
             }
-            $source_groups=[];
-            if ($website_manifest) {
-                foreach ($website_manifest['items'] as $item) {
-                    $source_id=(int)($item['source_playlist_id']??$record['id']);
-                    $version_id=(int)($item['source_version_id']??$website_manifest['version_id']);
-                    $key=$source_id.':'.$version_id;
-                    if (!isset($source_groups[$key])) $source_groups[$key]=['id'=>$source_id,'version'=>$version_id,'title'=>(string)($item['source_playlist_title']??$record['title']),'items'=>[]];
-                    $source_groups[$key]['items'][]=$item;
-                }
-            } else {
-                foreach ($record['sources'] as $id) {
-                    $p=HPADS_Core::get($id,'playlist');
-                    if (!$p || (int)$p['parent_id']!==(int)$record['location'] || empty($p['data']['published_version']) ||
-                        (HPADS_Storage::active() && get_post_status(HPADS_Storage::post_id($id))==='trash')) { continue; }
-                    $m=HPADS_Core::version($p['data']['published_version']);
-                    if (!$m || (int)$m['playlist_id']!==(int)$id || (int)$m['location_id']!==(int)$record['location']) { continue; }
-                    $source_groups[$id.':'.$m['version_id']]=['id'=>(int)$id,'version'=>(int)$m['version_id'],'title'=>$p['title'],'items'=>$m['items']];
-                }
-            }
-            foreach ($source_groups as $source) {
-                $id=(int)$source['id'];$version=(int)$source['version'];$items=$source['items'];
-                $items=HPADS_Embeds::public_items($items,$version,$id,$context+['source'=>'unknown']);
-                foreach($items as &$item)$item['source_title']=$source['title'];unset($item);
-                foreach ($items as &$item) { if (empty($item['video'])) { $item['url']=self::image_url($item); } } unset($item);
-                if ($preview) { foreach ($items as &$item) { $item['href']='#'; if (!empty($item['qr_enabled'])) { $raw=null;foreach($source['items'] as $candidate){if((int)($candidate['placement_id']??0)===$item['id']){$raw=$candidate;break;}}$item['qr_url']=$raw?(!empty($raw['qr_fixed'])?HPADS_Visit_Metrics::qr_url($raw,$version,$id,['source'=>'screensaver']):(HPADS_Visit_Metrics::external_destination($raw)?:HPADS_Visit_Metrics::landing_url($item['id'],$version,['source'=>'screensaver','origin'=>'qr']))):''; } } unset($item); }
-                $groups[]=['id'=>$id,'name'=>$source['title'],'items'=>$items,'metrics'=>$preview?null:HPADS_Web_Metrics::config('playlist',$id,$version,$context)];
-            }
+            $make_group=function($entry,$is_fallback=false)use($record,$context,$preview){
+                $id=(int)$entry['id'];$p=HPADS_Core::get($id,'playlist');
+                if(!$p||(int)$p['parent_id']!==(int)$record['location']||empty($p['data']['published_version'])||
+                    (HPADS_Storage::active()&&get_post_status(HPADS_Storage::post_id($id))==='trash'))return null;
+                $m=HPADS_Core::version($p['data']['published_version']);
+                if(!$m||(int)$m['playlist_id']!==$id||(int)$m['location_id']!==(int)$record['location'])return null;
+                $version=(int)$m['version_id'];$items=HPADS_Embeds::public_items($m['items'],$version,$id,$context+['source'=>'unknown']);
+                foreach($items as &$item){$item['source_title']=$p['title'];if(empty($item['video']))$item['url']=self::image_url($item);if($preview){$item['href']='#';if(!empty($item['qr_enabled'])){$raw=null;foreach($m['items'] as $candidate){if((int)($candidate['placement_id']??0)===$item['id']){$raw=$candidate;break;}}$item['qr_url']=$raw?(!empty($raw['qr_fixed'])?HPADS_Visit_Metrics::qr_url($raw,$version,$id,['source'=>'screensaver']):(HPADS_Visit_Metrics::external_destination($raw)?:HPADS_Visit_Metrics::landing_url($item['id'],$version,['source'=>'screensaver','origin'=>'qr']))):'';}}}unset($item);
+                return ['id'=>$id,'name'=>$p['title'],'weight'=>max(1,(int)($entry['weight']??1)),'fallback'=>$is_fallback,'items'=>$items,
+                    'metrics'=>$preview?null:HPADS_Web_Metrics::config('playlist',$id,$version,$context)];
+            };
+            foreach($sources as $entry){$group=$make_group($entry);if($group)$groups[]=$group;}
+            foreach($fallback_sources as $entry){$group=$make_group($entry,true);if($group)$fallback[]=$group;}
         }
-        return ['groups'=>$groups,'display'=>$record['display']+self::DEFAULTS,'preview'=>$preview,'published_version_id'=>$preview?0:(int)($record['data']['published_version']??0)];
+        return ['groups'=>$groups,'fallback'=>$fallback,'display'=>$record['display']+self::DEFAULTS,'preview'=>$preview,'published_version_id'=>0];
     }
 
     static function route() {
@@ -281,7 +282,7 @@ final class HPADS_Website_Playlists {
     static function document($payload) {
         $json=wp_json_encode($payload,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);
         header('Content-Type: text/html; charset=UTF-8');
-        echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Website ad playlist</title>';
+        echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Location playlist display</title>';
         foreach (['overlays.css','website-playlist.css'] as $asset) {
             echo '<link rel="stylesheet" href="'.esc_url(HIVE_URLs::query('ver',HPADS_VERSION,plugins_url('assets/'.$asset,HPADS_FILE))).'">';
         }

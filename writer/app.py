@@ -21,6 +21,18 @@ def playlist_label(label, record):
     return f'{label} · Playlist ID {identifier}' if identifier else label
 
 
+def writer_choice_id(device, export='latest'):
+    return f'{int(device)}:{export or "latest"}'
+
+
+def parse_writer_choice(value):
+    value = str(value or '')
+    if value.startswith('local:'):
+        return 'local', 0, value[6:]
+    device, export = value.split(':', 1)
+    return 'website', int(device), export or 'latest'
+
+
 def receipt_details(receipt):
     if not receipt:
         return ''
@@ -149,25 +161,13 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.add_to(body, self.columns)
 
             location = self.section(self.exports_column, 'Playlists')
-            self.device_export = self.picker()
-            self.device_export.connect('changed', self.select_export_device)
-            self.add_to(location, self.label('TV'))
-            self.add_to(location, self.device_export)
-            self.saved_export = self.picker()
-            self.saved_export.connect('changed', self.select_export_version)
-            self.add_to(location, self.label('Playlist version'))
-            self.add_to(location, self.saved_export)
-            self.download = self.button('Download updated playlists', lambda: self.submit(
-                'download', device=int(self.device_export.get_active_id() or 0),
-                export='' if self.saved_export.get_active_id() in (None, 'latest') else self.saved_export.get_active_id(),
-            ))
-            self.download.get_style_context().add_class('writer-primary')
-            self.add_to(location, self.download)
             self.offer = self.label()
             self.offer.get_style_context().add_class('writer-muted')
             self.add_to(location, self.offer)
             self.export = self.label()
             self.add_to(location, self.export)
+            self.refresh_exports = self.button('Refresh website versions', lambda: self.submit('refresh'))
+            self.add_to(location, self.refresh_exports)
             self.import_button = self.button('Choose local files…', self.import_content)
             self.add_to(location, self.import_button)
 
@@ -199,7 +199,8 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.add_to(row, self.pause)
             self.write_row = row = self.row(drive)
             self.tv = self.picker()
-            self.tv.set_tooltip_text('TV content to load')
+            self.tv.set_tooltip_text('Choose a TV and playlist version. Online selections download to the Writer; loading the USB drive remains a separate confirmed action.')
+            self.tv.connect('changed', self.select_write_choice)
             self.add_to(row, self.tv, expand=True)
             self.write = self.button('Load USB drive…', self.confirm_write)
             self.write.get_style_context().add_class('writer-primary')
@@ -295,6 +296,13 @@ def build_window(Gtk, GLib, model, workarea=None):
                 row.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)
 
         @staticmethod
+        def export_date(row):
+            try:
+                return datetime.fromisoformat(row['created_at'].replace('Z', '+00:00')).astimezone().strftime('%b %d, %Y at %I:%M %p')
+            except (KeyError, ValueError, TypeError, OverflowError, OSError):
+                return 'Saved export'
+
+        @staticmethod
         def button(label, callback):
             button = Gtk.Button(label=label)
             button.connect('clicked', lambda *_: callback())
@@ -345,35 +353,64 @@ def build_window(Gtk, GLib, model, workarea=None):
             self.pause.set_label('Resume automatic writing' if s['paused'] else 'Pause automatic writing')
             self.pause.set_sensitive(not blocked and (bool(s['folders']) or not s['paused']))
             catalogs = {str(row['device']): row for row in s['catalogs']}
-            options(self.device_export, [('0', 'All TVs at this property')] + [
-                (str(x['id']), playlist_label(x['name'], catalogs.get(str(x['id'])))) for x in s['devices']
-            ], s.get('selected_device', 0))
-            chosen = self.device_export.get_active_id() or '0'
-            catalog = catalogs.get(chosen)
-            versions = (catalog or {}).get('history', [])[:5]
-            choices = [('latest', 'Latest published · generated when needed')]
-            for row in versions:
-                try:
-                    saved_at = datetime.fromisoformat(row['created_at'].replace('Z', '+00:00')).astimezone()
-                    label = saved_at.strftime('%b %d, %Y at %I:%M %p')
-                except (KeyError, ValueError, TypeError, OverflowError, OSError):
-                    label = 'Saved export'
-                current=bool(row.get('export_version') and row.get('export_version')==((catalog or {}).get('export_version')))
-                marker='Latest published' if current else 'Historical version'
-                choices.append((row['id'], playlist_label(label+' · '+marker, row)))
+            choices = []
             selected_exports = s.get('selected_exports', {})
-            preferred_export = selected_exports.get(chosen, 'latest') if chosen != '0' else 'latest'
-            if preferred_export != 'latest' and preferred_export not in [row['id'] for row in versions]:
-                preferred_export = 'latest'
-            options(self.saved_export, choices, preferred_export)
-            selected_export = self.saved_export.get_active_id() or 'latest'
-            older = selected_export != 'latest'
-            selected_row=next((row for row in versions if row['id']==selected_export),None)
-            self.device_export.set_sensitive(not blocked and bool(s['devices']))
-            self.saved_export.set_sensitive(not blocked and bool(s['devices']))
-            self.download.set_label('Download saved playlist' if older else 'Download updated playlists')
-            self.download.set_sensitive(s['connected'] and not blocked and bool(s['devices']))
+            for device in s['devices']:
+                device_id = str(device['id'])
+                catalog_row = catalogs.get(device_id) or {}
+                history = (catalog_row.get('history') or [])[:5]
+                label = device.get('folder') or device['name']
+                current_saved = bool(history and not catalog_row.get('needs_generation') and
+                                     history[0].get('export_version') and
+                                     history[0].get('export_version') == catalog_row.get('export_version'))
+                if current_saved:
+                    latest = history[0]
+                    latest_key = writer_choice_id(device['id'], latest['id'])
+                    choices.append((latest_key, playlist_label(
+                        f'{label} · Latest · {self.export_date(latest)}', latest)))
+                    older_rows = history[1:5]
+                else:
+                    latest_key = writer_choice_id(device['id'])
+                    choices.append((latest_key, playlist_label(
+                        f'{label} · Latest published · export required', catalog_row)))
+                    older_rows = history[:4]
+                for row in (() if s['mode'] == 'automatic' else older_rows):
+                    choices.append((writer_choice_id(device['id'], row['id']),
+                                    playlist_label(f'{label} · {self.export_date(row)} · Saved', row)))
+            choices.append((writer_choice_id(0), 'All TVs · Latest published'))
+            # Keep locally imported content available in the same control.
+            local_devices = (s.get('content') or {}).get('devices', {})
+            local_versions = (s.get('content') or {}).get('versions', {})
+            for device_id, folder in local_devices.items():
+                if not (local_versions.get(device_id) or {}).get('export') and folder in s['folders']:
+                    choices.append((f'local:{folder}', f'{folder} · Local files'))
+            selected_device = int(s.get('selected_device', 0) or 0)
+            drive_identity = s['drives'][0]['identity'] if len(s['drives']) == 1 else None
+            if drive_identity != getattr(self, 'last_drive_identity', None):
+                self.last_drive_identity = drive_identity
+                if drive_identity is not None:
+                    drive_label = s['drives'][0].get('label')
+                    detected_device = next((int(device['id']) for device in s['devices']
+                                            if (device.get('folder') or device.get('name')) == drive_label), 0)
+                    if detected_device:
+                        selected_device = detected_device
+            preferred_export = selected_exports.get(str(selected_device), 'latest') if selected_device else 'latest'
+            preferred_choice = f'local:{s.get("selected_local", "")}' if s.get('selected_local') else ''
+            if not preferred_choice:
+                preferred_choice = writer_choice_id(selected_device, preferred_export) if selected_device else ''
+            if preferred_choice not in [key for key, _ in choices]:
+                preferred_choice = next((key for key, _ in choices if key.startswith(f'{selected_device}:')),
+                                        choices[0][0] if choices else None)
+            options(self.tv, choices, preferred_choice)
+            source_type, selected_device, selected_export = parse_writer_choice(self.tv.get_active_id()) if self.tv.get_active_id() else ('website', 0, 'latest')
+            chosen = str(selected_device)
+            catalog = catalogs.get(chosen)
+            selected_row = next((row for row in (catalog or {}).get('history', []) if row['id'] == selected_export), None)
+            current_choice = bool(selected_row and selected_row.get('export_version') and
+                                  selected_row.get('export_version') == (catalog or {}).get('export_version'))
+            older = source_type == 'website' and selected_export != 'latest' and not current_choice
             content = s['content']
+            self.offer.set_visible(False)
             if content:
                 folders = ', '.join(s['folders'])
                 cached_id = short_playlist_id(content.get('versions', {}).get(chosen))
@@ -381,19 +418,25 @@ def build_window(Gtk, GLib, model, workarea=None):
                 self.export.set_text(f"On this Writer: {content['label']} · {cached}")
             else:
                 self.export.set_text('No playlists on this Writer. Download a playlist or choose local files.')
-            if chosen != '0' and not versions:
-                self.offer.set_text('No saved exports for this TV yet. Latest published will be generated when you download it.')
+            if source_type == 'website' and not selected_device:
+                self.offer.set_text('All TVs downloads the latest published playlist for each TV. Select a TV to load one drive.')
                 self.offer.set_visible(True)
-            elif chosen == '0':
-                self.offer.set_text('Choose one TV to select one of its five saved exports. All TVs always downloads the latest for each TV.')
+            elif not choices:
+                self.offer.set_text('No TVs are available for this property yet. Check the Writer location in Hivertise.')
+                self.offer.set_visible(True)
+            elif source_type == 'local':
+                self.offer.set_text('Local files selected. Choose Load USB drive when you are ready to write them.')
+                self.offer.set_visible(True)
+            elif not (catalog or {}).get('history'):
+                self.offer.set_text('No saved exports for this TV yet. Its latest published playlist will be generated when you download it.')
                 self.offer.set_visible(True)
             catalog_error = (catalog or {}).get('error') if not older else None
-            if chosen != '0' and catalog and not catalog_error:
+            if source_type == 'website' and catalog and not catalog_error:
                 current_ids=short_playlist_id(catalog,'current_published_playlists')
                 if older and selected_row and selected_row.get('export_version')!=catalog.get('export_version'):
-                    self.offer.set_text(f"Historical export selected · {short_playlist_id(selected_row)}. Current published version: {current_ids}. This older version will be written only because you selected it.")
+                    self.offer.set_text(f"Saved version selected · Playlist ID {short_playlist_id(selected_row)}. Current published playlist ID: {current_ids}.")
                     self.offer.set_visible(True)
-                elif not older:
+                elif not older and not catalog.get('needs_generation'):
                     self.offer.set_text(f"{catalog.get('status','Export required')} · Current published version: {current_ids} · Export: {catalog.get('latest_export_id') or 'not generated'} · Installed: {catalog.get('installed_export_id') or 'unknown'}")
                     self.offer.set_visible(True)
             if catalog_error:
@@ -436,16 +479,22 @@ def build_window(Gtk, GLib, model, workarea=None):
 
             label = d['label'] if d else None
             folders = s['folders']
-            match = s['mode'] != 'manual' and label in folders
-            if getattr(self, 'last_drive', None) != (d['identity'] if d else None):
-                self.last_drive = d['identity'] if d else None
-                preferred = label
-            else:
-                preferred = label if match else None
-            options(self.tv, [(key, key + ' · ' + str(n) + ' images') for key, n in folders.items()], preferred)
-            self.tv.set_sensitive(bool(d and not d['blank'] and folders) and not match and not blocked)
+            selected_folder = None
+            self.tv.set_sensitive(bool(choices) and not blocked and s['mode'] != 'automatic')
             can_prepare = bool(d and not blocked and (s['mode'] != 'automatic' or s['paused']))
-            self.write.set_sensitive(can_prepare and not d['blank'] and bool(folders))
+            if source_type == 'website' and content:
+                selected_folder = content.get('devices', {}).get(chosen)
+                expected = selected_export
+                cached_version = content.get('versions', {}).get(chosen, {})
+                is_cached = bool(selected_folder in folders and cached_version.get('export') == expected and
+                                 (expected != 'latest' or not catalog or not catalog.get('needs_generation')))
+            elif source_type == 'local':
+                selected_folder = selected_export
+                is_cached = selected_folder in folders
+            else:
+                is_cached = False
+            drive_matches = bool(d and selected_folder == label)
+            self.write.set_sensitive(can_prepare and not d['blank'] and is_cached and drive_matches)
             self.format.set_sensitive(can_prepare)
             self.enroll.set_visible(bool(d and not d['enrolled'] and s['mode'] == 'automatic'))
             self.enroll.set_sensitive(bool(can_prepare and d['can_enroll'] and label in folders))
@@ -466,18 +515,11 @@ def build_window(Gtk, GLib, model, workarea=None):
                 self.submit('refresh')
             return True
 
-        def select_export_device(self, *_):
+        def select_write_choice(self, *_):
             if self.rendering:
                 return
-            device = int(self.device_export.get_active_id() or 0)
-            self.submit('select_device', device=device)
-
-        def select_export_version(self, *_):
-            if self.rendering:
-                return
-            device = int(self.device_export.get_active_id() or 0)
-            export = self.saved_export.get_active_id() or 'latest'
-            self.submit('select_export', device=device, export=export)
+            source, device, export = parse_writer_choice(self.tv.get_active_id())
+            self.submit('select_write_source', source=source, device=device, export=export)
 
         def open_setup(self):
             self.settings()
@@ -553,11 +595,12 @@ def build_window(Gtk, GLib, model, workarea=None):
                 self.submit('revoke')
 
         def confirm_write(self):
-            d, tv = self.drive, self.tv.get_active_id()
+            d = self.drive
+            source, device, export = parse_writer_choice(self.tv.get_active_id()) if self.tv.get_active_id() else ('website', 0, '')
+            content = self.state['content'] or {}
+            tv = export if source == 'local' else content.get('devices', {}).get(str(device))
             if not d or not tv:
                 return
-            content = self.state['content'] or {}
-            device = next((key for key, folder in content.get('devices', {}).items() if folder == tv), None)
             selected = playlist_label(tv, content.get('versions', {}).get(str(device)))
             detail = ('Check ' + self.drive_name(d) + ' against the files on this Writer for ' + selected
                       + '. If the files differ, erase this drive and load ' + str(self.state['folders'][tv]) + ' images.')

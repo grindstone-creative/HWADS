@@ -16,7 +16,7 @@ import threading
 import time
 import zipfile
 
-VERSION = '1.0.16'
+VERSION = '1.0.17'
 PLAYER = Path(__file__).resolve().parent.parent / 'player'
 if not PLAYER.exists():
     PLAYER = Path(__file__).resolve().parent / 'runtime'
@@ -379,6 +379,7 @@ class Writer:
         self.selected_exports = ({str(int(key)): str(value) for key, value in saved_exports.items()
                                   if str(key).isdigit() and isinstance(value, str)}
                                  if isinstance(saved_exports, dict) else {})
+        self.selected_local = str(self.config.get('selected_local', ''))
         self.paused = self.mode == 'automatic'  # Never resume unattended erasure on launch.
         self.locations = private_json(self.root / 'locations.json', [])
         self.devices = private_json(self.root / 'devices.json', {})
@@ -419,7 +420,8 @@ class Writer:
 
     def save(self):
         self.config.update(mode=self.mode, location=self.location, enrolled=self.enrolled,
-                           selected_device=self.selected_device, selected_exports=self.selected_exports)
+                           selected_device=self.selected_device, selected_exports=self.selected_exports,
+                           selected_local=self.selected_local)
         atomic_json(self.root / 'app.json', self.config)
 
     def load_cache(self):
@@ -687,11 +689,20 @@ class Writer:
                                           'placement_ids':row.get('placement_ids',[]),'filters':row.get('filters',{}),
                                           'export_version':row.get('export_version'),'export_fingerprint':row.get('export_fingerprint')}
                         for identifier, row in rows}
+            with self.mutex:
+                for identifier, row in rows:
+                    self.selected_exports[str(identifier)] = row['id']
+                self.save()
             meta = self.content_meta or {}
             same_writer = (meta.get('site'), meta.get('writer'), meta.get('location')) == (
                 self.credentials['site'], self.credentials['writer'], self.location
             )
-            if self.content and same_writer and meta.get('versions') == versions and meta.get('devices') == mappings:
+            cached_versions = meta.get('versions', {})
+            cached_devices = meta.get('devices', {})
+            if self.content and same_writer and all(
+                    cached_versions.get(identifier) == version and cached_devices.get(identifier) == folder
+                    for identifier, version in versions.items()
+                    for folder in [mappings[identifier]]):
                 self.notice = 'These playlists are already on this Writer. Ready to load a USB drive.'
                 return
 
@@ -918,6 +929,7 @@ class Writer:
                     raise ValueError('Choose an available location.')
                 self.location = location
                 self.selected_device = 0
+                self.selected_local = ''
                 self.catalogs = []
                 self.content, self.content_meta = {}, None
                 self.paused = True
@@ -930,6 +942,38 @@ class Writer:
                     raise ValueError('Choose a TV at this property.')
                 self.selected_device = device
                 self.save()
+            elif name == 'select_write_source':
+                source = str(data.get('source', 'website'))
+                device = int(data.get('device', 0))
+                export = str(data.get('export', 'latest')) or 'latest'
+                available = [int(row['id']) for row in self.devices.get(str(self.location), [])]
+                if source == 'local':
+                    if export not in self.content:
+                        raise ValueError('Those local files are no longer available on this Writer.')
+                    self.selected_device = 0
+                    self.selected_local = export
+                    self.config['selected_local'] = export
+                    self.save()
+                    return
+                if source != 'website':
+                    raise ValueError('Choose a website playlist or local files.')
+                if device and device not in available:
+                    raise ValueError('Choose a TV at this property.')
+                if not device and export != 'latest':
+                    raise ValueError('Choose one TV before choosing a saved playlist version.')
+                if device and export != 'latest':
+                    if self.mode == 'automatic':
+                        raise ValueError('Automatic writing always uses the latest published playlist. Choose Detect and confirm or Manual to select a saved version.')
+                    catalog = next((row for row in getattr(self, 'catalogs', [])
+                                    if int(row.get('device', 0)) == device), None)
+                    if not catalog or export not in [row.get('id') for row in catalog.get('history', [])]:
+                        raise ValueError('That saved playlist version is no longer available. Refresh exports.')
+                self.selected_device = device
+                self.selected_local = ''
+                if device:
+                    self.selected_exports[str(device)] = export
+                self.save()
+                self.download(device, '' if export == 'latest' else export)
             elif name == 'select_export':
                 device = int(data.get('device', 0))
                 export = str(data.get('export', 'latest')) or 'latest'
@@ -990,6 +1034,7 @@ class Writer:
                     'content': self.content_meta, 'folders': {tv: len(files) for tv, files in self.content.items()},
                     'catalogs': getattr(self, 'catalogs', []), 'site': self.credentials.get('site', ''), 'writer': self.credentials.get('writer', ''),
                     'selected_device': self.selected_device, 'selected_exports': dict(self.selected_exports),
+                    'selected_local': self.selected_local,
                     'setup': not bool(self.credentials)}
 
     def queue_receipt(self, device, row, state, file_count=None):

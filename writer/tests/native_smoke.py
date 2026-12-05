@@ -49,8 +49,9 @@ def main():
         model.devices = {'1': [{'id': 8, 'name': 'Main TV', 'folder': 'TV-01'}]}
         model.stage(exported(), {'label': 'Test batch', 'location': 1, 'devices': {'8': 'TV-01'},
                                  'versions': {'8': {'content_version': '2' * 64, 'export': 'a' * 32, 'sha256': '3' * 64}}})
-        model.catalogs = [{'device':8,'content_version':'1'*64,'history':[
-            {'id':'a'*32,'content_version':'2'*64,'created_at':'2026-12-02T12:00:00Z'}
+        model.catalogs = [{'device':8,'content_version':'2'*64,'export_version':'2'*64,'history':[
+            {'id':'a'*32,'content_version':'2'*64,'export_version':'2'*64,'created_at':'2026-12-02T12:00:00Z'},
+            {'id':'b'*32,'content_version':'1'*64,'export_version':'1'*64,'created_at':'2026-12-01T12:00:00Z'}
         ],'needs_generation':False}]
 
         app = Gtk.Application(application_id='com.hivertise.UsbWriterTest', flags=Gio.ApplicationFlags.NON_UNIQUE)
@@ -88,22 +89,15 @@ def main():
         assert 'Test batch' in window.export.get_text()
         model.poll()
         until(lambda: window.write.get_sensitive())
-        assert window.tv.get_active_id() == 'TV-01'
-        window.device_export.set_active_id('8')
-        until(lambda:len(getattr(window.saved_export,'writer_rows',[]))==2)
-        assert window.saved_export.writer_rows[0][0] == 'latest'
-        assert 'Latest published' in window.saved_export.writer_rows[0][1]
-        assert '111111111111' in window.device_export.writer_rows[1][1]
-        assert '222222222222' in window.saved_export.writer_rows[1][1]
+        assert window.tv.get_active_id() == '8:' + 'a' * 32
+        labels = dict(window.tv.writer_rows)
+        assert len(labels) == 3
+        assert 'Latest' in labels['8:' + 'a' * 32]
+        assert '222222222222' in labels['8:' + 'a' * 32]
+        assert 'Saved' in labels['8:' + 'b' * 32]
+        assert '111111111111' in labels['8:' + 'b' * 32]
+        assert labels['0:latest'] == 'All TVs · Latest published'
         assert '222222222222' in window.export.get_text()
-        assert window.download.get_label() == 'Download updated playlists'
-        window.saved_export.set_active_id('a' * 32)
-        until(lambda: model.selected_exports.get('8') == 'a' * 32)
-        assert window.download.get_label() == 'Download saved playlist'
-        window.saved_export.set_active_id('latest')
-        until(lambda: model.selected_exports.get('8') == 'latest')
-        assert window.download.get_label() == 'Download updated playlists'
-        assert model.selected_device == 8
 
 
         def dialog_response(response, title, delay=75):

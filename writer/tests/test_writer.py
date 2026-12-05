@@ -139,19 +139,38 @@ class WriterTest(unittest.TestCase):
     def test_saved_credential_never_returned_to_interface(self):
         self.model.credentials={'site':'https://example.test','writer':22,'key':'A'*43}
         self.assertNotIn('A'*43,json.dumps(self.model.state()))
-    def test_tv_and_saved_export_selection_persist_and_validate(self):
+    def test_combined_tv_version_selection_persists_and_downloads_that_version(self):
         self.model.location=1
         self.model.devices={'1':[{'id':9,'name':'TV One'}]}
         self.model.catalogs=[{'device':9,'history':[{'id':'a'*32}]}]
-        self.model.action('select_device',{'device':9})
-        self.model.action('select_export',{'device':9,'export':'a'*32})
+        with patch.object(self.model, 'download') as download:
+            self.model.action('select_write_source',{'source':'website','device':9,'export':'a'*32})
+            download.assert_called_once_with(9, 'a'*32)
         saved=backend.Writer(self.root)
         self.assertEqual(saved.selected_device,9)
         self.assertEqual(saved.selected_exports,{'9':'a'*32})
         with self.assertRaises(ValueError):
-            self.model.action('select_export',{'device':9,'export':'b'*32})
-        self.model.action('select_export',{'device':9,'export':'latest'})
+            self.model.action('select_write_source',{'source':'website','device':9,'export':'b'*32})
+        with patch.object(self.model, 'download') as download:
+            self.model.action('select_write_source',{'source':'website','device':9,'export':'latest'})
+            download.assert_called_once_with(9, '')
         self.assertEqual(self.model.state()['selected_exports']['9'],'latest')
+
+    def test_combined_selector_can_choose_existing_local_files(self):
+        self.stage()
+        self.model.action('select_write_source',{'source':'local','device':0,'export':'TV-01'})
+        self.assertEqual(self.model.state()['selected_local'],'TV-01')
+        saved=backend.Writer(self.root)
+        self.assertEqual(saved.selected_local,'TV-01')
+        with self.assertRaisesRegex(ValueError,'no longer available'):
+            self.model.action('select_write_source',{'source':'local','device':0,'export':'TV-02'})
+
+    def test_combined_selector_keeps_all_tv_download_option(self):
+        self.model.location=1
+        self.model.devices={'1':[{'id':9,'name':'TV One'}]}
+        with patch.object(self.model, 'download') as download:
+            self.model.action('select_write_source',{'source':'website','device':0,'export':'latest'})
+        download.assert_called_once_with(0, '')
     def test_refresh_does_not_activate_content(self):
         self.stage()
         class Connection:

@@ -18,7 +18,11 @@ def short_playlist_id(record, field='published_playlists'):
 
 def playlist_label(label, record):
     identifier = short_playlist_id(record)
-    return f'{label} · Playlist ID {identifier}' if identifier else label
+    if not identifier:
+        return label
+    # Put the operator-facing ID first so GTK's end ellipsis never hides it.
+    head, separator, detail = label.partition(' · ')
+    return f'{head} · {identifier}' + (f' · {detail}' if separator else '')
 
 
 def writer_choice_id(device, export='latest'):

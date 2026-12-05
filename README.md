@@ -2,14 +2,14 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.51**, **USB Writer 1.0.17**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.51**, **USB Writer 1.0.18**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [USB Writer 1.0.17](dist/usb-writer-1.0.17.zip) — combines TV and website export selection beside **Load USB drive**. [Setup and acceptance notes](writer/README.md).
-- [USB Writer 1.0.17 release notes](docs/USB-WRITER-1.0.17.md).
+- [USB Writer 1.0.18](dist/usb-writer-1.0.18.zip) — keeps the alphanumeric playlist ID visible at the start of every version choice. [Setup and acceptance notes](writer/README.md).
+- [USB Writer 1.0.18 release notes](docs/USB-WRITER-1.0.18.md).
 - [Hivertise 0.0.51 changes](docs/HIVERTISE-0.0.51.md) — show the shared playlist ID in Hivertise and USB Writer.
 - [Hivertise 0.0.50 changes and validation](docs/HIVERTISE-0.0.50.md) — published playlist consistency, composition safeguards and device export status.
 - [0.0.49 changes and validation](docs/HIVERTISE-0.0.49.md) — fix oversized generated ad preview payloads by saving compressed JPEG featured images.

@@ -1,4 +1,4 @@
-# USB Writer 1.0.17
+# USB Writer 1.0.18
 
 A native GTK desktop application for preparing TV USB drives on a Raspberry Pi 4 running Raspberry Pi OS Desktop. It opens directly from the USB Writer icon. The installer adds the system GTK bindings. This update requires Hivertise 0.0.45 for device export generation and history.
 

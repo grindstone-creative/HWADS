@@ -7,6 +7,7 @@ const root=resolve('.');
 const blueprint={steps:[{step:'activatePlugin',pluginPath:'hivertise/hpads.php'}]};
 const server=await runCLI({command:'server',php:'8.3',wp:'7.1.5',port:9506,skipBrowser:true,login:true,workers:4,mount:[{hostPath:root+'/plugin/hivertise',vfsPath:'/wordpress/wp-content/plugins/hivertise'}],blueprint});
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+let exitCode=0;
 try{
  await server.playground.writeFile('/wordpress/website-qr-regression.php',`<?php
 require '/wordpress/wp-load.php';
@@ -24,4 +25,5 @@ HPADS_Website_Playlists::document(['preview'=>true,'now'=>time()*1000,'groups'=>
  assert.ok(rendered.background[0]>220&&rendered.background[1]>220&&rendered.background[2]>220,'QR background is baked into the JPEG');
  assert.ok(rendered.dark>150,'QR modules are baked into the JPEG');
  console.log('PASS Local WordPress iframe document serves one compact JPEG containing the published QR.');
-}finally{await browser.close();process.exit(0);}
+}catch(error){console.error(error);exitCode=1;}
+finally{await browser.close();process.exit(exitCode);}

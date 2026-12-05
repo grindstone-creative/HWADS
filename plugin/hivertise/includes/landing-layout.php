@@ -18,12 +18,12 @@ final class HPADS_Landing_Layout {
         $options=[0=>'Built-in layout (no shared page)'];
         foreach (get_posts(['post_type'=>'page','post_status'=>['publish','private'],'numberposts'=>-1,'orderby'=>'title','order'=>'ASC']) as $p) { if (self::candidate($p->ID,true)) { $options[$p->ID]=$p->post_title; } }
         HPADS_Admin::select('Default landing-page layout','landing_page_id',$options,get_option('hpads_settings',[])['landing_page_id'] ?? 0);
-        echo '<p>Choose a WordPress page for the shared layout. Put <code>[hive_ad_content]</code> where each ad’s simple-editor text should appear. Optional: <code>[hive_ad_title]</code> and <code>[hive_ad_media]</code>. Changing this page updates the shared design for all ads using it; published ad text remains frozen until its playlist is updated. Existing custom ad layouts keep their saved content.</p>';
+        echo '<p>Choose a WordPress page for the shared layout. Put <code>[hive_ad_title]</code> and <code>[hive_ad_media]</code> in separate rows so each row can be omitted when its ad setting is unchecked. Each ad’s saved landing-page body is displayed below the shared layout. Published bodies still come from the published ad version.</p>';
     }
     static function placeholder($text) { return is_user_logged_in() && current_user_can('edit_pages')?'<p class="hwads-layout-placeholder">'.esc_html($text).'</p>':''; }
     static function is_layout($body) {
         if(!is_string($body))return true;
-        return (bool)preg_match('/\[(?:et_pb_[a-z0-9_]+|hwads_ad_(?:content|title|media))\b/i',$body);
+        return (bool)preg_match('/\[(?:et_pb_[a-z0-9_]+|(?:hwads|hive)_ad_(?:content|title|media))\b/i',$body);
     }
     static function text($landing) {
         $text=$landing['main_text']??null;
@@ -75,26 +75,107 @@ final class HPADS_Landing_Layout {
     static function default_body($content,$post) {
         if ($content!=='' || !in_array($post->post_type ?? '',['hpads_template','hpads_placement'],true)) { return $content; }
         $source=!empty($_GET['source_template_id'])?HPADS_Placements::source(absint($_GET['source_template_id'])):null;
-        return $source?self::editor_body($source['data']['description'] ?? '',$source['data']):'[hive_ad_title heading="1"]
-[hive_ad_media]';
+        return $source?self::editor_body($source['data']['description'] ?? '',$source['data']):$content;
     }
     static function draft_item($r) {
         $d=$r['data'];$pid=HPADS_Storage::post_id($r['id']);$builder=HPADS_Divi::custom_layout($r['id']);
-        return ['placement_id'=>$r['id'],'title'=>$r['title'],'url'=>wp_get_attachment_url($d['attachment_id']),'mime'=>get_post_mime_type($d['attachment_id']),'landing'=>['custom_layout'=>!empty($d['landing_layout_custom']),'description'=>$d['description'] ?? '','main_text'=>$d['landing_text'] ?? ($builder?'':($d['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$d),'show_ad'=>$d['show_ad_on_page'] ?? true,'show_title'=>$d['show_page_title'] ?? true,'divi_builder'=>$builder,'alt'=>$d['media_alt'] ?? '']];
+        return ['placement_id'=>$r['id'],'title'=>$r['title'],'url'=>wp_get_attachment_url($d['attachment_id']),'mime'=>get_post_mime_type($d['attachment_id']),'landing'=>['custom_layout'=>!empty($d['landing_layout_custom']),'description'=>$d['description'] ?? '','main_text'=>$d['landing_text'] ?? ($builder?'':($d['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$d),'show_ad'=>$d['show_ad_on_page'] ?? true,'show_title'=>$d['show_page_title'] ?? true,'divi_builder'=>$builder,'alt'=>$d['media_alt'] ?? '', 'caption'=>$d['caption'] ?? '', 'external_url'=>$d['link_url'] ?? '']];
     }
-    static function render($item) {
-        $base=empty($item['landing']['divi_builder']) && empty($item['landing']['custom_layout'])?self::base():null;
-        $body=$base?$base->post_content:($item['landing']['description'] ?? '');
-        $custom=!empty($item['landing']['custom_layout']) || !empty($item['landing']['divi_builder']) || self::is_layout($body);
-        if (!$base && !$custom) { return false; }
-        $layout=$base?:get_post(HPADS_Storage::post_id($item['placement_id'] ?? 0));if (!$layout) { return false; }
-        $prior=self::$context;$original=$GLOBALS['post'] ?? null;self::$context=$item;$GLOBALS['post']=clone $layout;$GLOBALS['post']->post_content=$body;setup_postdata($GLOBALS['post']);
-        try {
-            // Render before wp_head so module-generated styles can be enqueued in time.
-            $rendered=HPADS_Landing_Links::rewrite(HPADS_Divi::render($body),$item);
-            get_header();echo '<div id="main-content"><div class="entry-content">'.$rendered.'</div></div>';get_footer();
+    /** Remove reserved slots from render-time copies and discard wrappers emptied by the removal. */
+    private static function without_slots($markup,$slots) {
+        $tags=[];
+        foreach ($slots as $slot) {
+            $tags[]='hive_ad_'.$slot;
+            $tags[]='hwads_ad_'.$slot;
         }
-        finally { self::$context=$prior;$GLOBALS['post']=$original;if ($original) { setup_postdata($original); } }
+        if (!preg_match('/'.get_shortcode_regex($tags).'/s',$markup)) { return $markup; }
+        $empty_slot='<!--hivertise-empty-ad-slot-->';
+        $wrappers=['et_pb_section','et_pb_row','et_pb_row_inner','et_pb_column','et_pb_column_inner','et_pb_text','et_pb_code'];
+        $pattern='/'.get_shortcode_regex(array_merge($tags,$wrappers)).'/s';
+        $result=preg_replace_callback($pattern,static function($match) use ($tags,$slots,$empty_slot) {
+            if ($match[1] || $match[6]) { return $match[0]; }
+            if (in_array($match[2],$tags,true)) { return $empty_slot; }
+            $inner=$match[5] ?? '';
+            $next=self::without_slots($inner,$slots);
+            if ($next===$inner) { return $match[0]; }
+            // A legacy layout may wrap a reserved slot in a paragraph, heading, or div.
+            if (trim(strip_tags($next,'<img><video><audio><iframe><svg><figure><hr><input>'))==='') {
+                return '';
+            }
+            return '['.$match[2].$match[3].']'.$next.'[/'.$match[2].']';
+        },$markup);
+        $result=preg_replace('~<(p|h[1-6]|div)(?:\s[^>]*)?>\s*'.preg_quote($empty_slot,'~').'\s*</\1>~i','',$result);
+        return str_replace($empty_slot,'',$result);
+    }
+
+    private static function body($landing) {
+        $description=(string)($landing['description'] ?? '');
+        if (!empty($landing['custom_layout']) || !empty($landing['divi_builder']) || self::is_layout($description)) {
+            if (trim($description)!=='') {
+                return self::editor_body($description,['landing_text'=>self::text($landing)]);
+            }
+        }
+        return self::text($landing);
+    }
+
+    static function render($item) {
+        $landing=$item['landing'] ?? [];
+        $base=self::base();
+        $pid=HPADS_Storage::post_id($item['placement_id'] ?? 0);
+        $post=$pid?get_post($pid):null;
+        if (!$post) { return false; }
+
+        $show_title=($landing['show_title'] ?? true);
+        $show_media=($landing['show_ad'] ?? true) && !empty($item['url']);
+        $shell=$base->post_content ?? '';
+        $omit=['content'];
+        if (!$show_title) { $omit[]='title'; }
+        if (!$show_media) { $omit[]='media'; }
+        $shell=($show_title || $show_media) ? self::without_slots($shell,$omit) : '';
+        $body=self::without_slots(self::body($landing),['title','media','content']);
+
+        $prior=self::$context;
+        $original=$GLOBALS['post'] ?? null;
+        self::$context=$item;
+        try {
+            // Render the shared page and saved body separately so Divi sections in the body
+            // render as their own sections, with the correct post context and full row width.
+            $header='';
+            if ($show_title && !has_shortcode($shell,'hive_ad_title') && !has_shortcode($shell,'hwads_ad_title')) {
+                $header.='<div class="hivertise-landing-title" style="max-width:840px;width:88%;margin:1.5rem auto;text-align:center">'.self::title(['heading'=>1]).'</div>';
+            }
+            if ($base && trim($shell)!=='') {
+                $GLOBALS['post']=clone $base;
+                $GLOBALS['post']->post_content=$shell;
+                setup_postdata($GLOBALS['post']);
+                $header.=HPADS_Divi::render($shell);
+            }
+            if ($show_media && !has_shortcode($shell,'hive_ad_media') && !has_shortcode($shell,'hwads_ad_media')) {
+                $header.='<div class="hivertise-landing-media" style="max-width:760px;width:88%;margin:1.5rem auto;text-align:center">'.self::media().'</div>';
+            }
+            $GLOBALS['post']=clone $post;
+            $GLOBALS['post']->post_title=$item['title'] ?? '';
+            $GLOBALS['post']->post_content=$body;
+            setup_postdata($GLOBALS['post']);
+            $rendered=trim($body)!==''?HPADS_Divi::render($body):'';
+            if (!$base && empty($landing['custom_layout']) && empty($landing['divi_builder'])) {
+                if ($show_media && !empty($landing['caption'])) {
+                    $header.='<p class="hivertise-landing-caption">'.esc_html($landing['caption']).'</p>';
+                }
+                if (!empty($landing['external_url'])) {
+                    $rendered.='<p><a rel="noopener noreferrer" href="'.esc_url($landing['external_url']).'">Visit website</a></p>';
+                }
+            }
+            $output=HPADS_Landing_Links::rewrite($header.$rendered,$item);
+            get_header();
+            echo '<div id="main-content"><div class="entry-content">'.$output.'</div></div>';
+            get_footer();
+        }
+        finally {
+            self::$context=$prior;
+            $GLOBALS['post']=$original;
+            if ($original) { setup_postdata($original); }
+        }
         return true;
     }
 }

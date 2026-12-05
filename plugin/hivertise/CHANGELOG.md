@@ -1,3 +1,7 @@
+## 0.0.57
+
+- Keep the shared ad title and media above each saved landing body. Hide each unchecked row without leaving a gap.
+
 ## 0.0.51 — December 4, 2026
 
 - Show the same 12-character playlist ID in the Devices list, device export details, and USB Writer selectors. Keep numeric playlist and publication records internal so the person loading a drive can match the ID across both screens.

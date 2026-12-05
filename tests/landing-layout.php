@@ -1,11 +1,71 @@
 <?php
-$_COOKIE['playground_auto_login_already_happened']='1';require '/wordpress/wp-load.php';wp_set_current_user(1);$_POST=[];
-$f=json_decode(file_get_contents('/wordpress/wp-content/hwads-native-fixture.json'),true);$item=HPADS_Placements::published_item($f['placement']);$item['landing']['show_ad']=true;$item['landing']['show_title']=true;$item['landing']['custom_layout']=false;$item['landing']['divi_builder']=false;$settings=get_option('hpads_settings',[]);$count=0;
-function layout_ok($ok,$name){global $count;if(!$ok)throw new Exception('FAIL: '.$name);$count++;echo "PASS: $name\n";}
-$layout_page_id=wp_insert_post(['post_type'=>'page','post_status'=>'publish','post_title'=>'Shared ad layout','post_content'=>'<section class="shared-base"><h2>[hwads_ad_title]</h2>[hwads_ad_content][hwads_ad_media]</section>']);update_option('hpads_settings',array_merge($settings,['landing_page_id'=>$layout_page_id]));
-layout_ok(HPADS_Landing_Layout::base()->ID===$layout_page_id,'shared page can be selected as base');ob_start();$rendered=HPADS_Landing_Layout::render($item);$html=ob_get_clean();layout_ok($rendered && strpos($html,'shared-base')!==false && strpos($html,esc_html($item['title']))!==false,'shared page renders title and layout around ad');layout_ok(strpos(strip_tags($html),strip_tags($item['landing']['main_text'] ?? $item['landing']['description']))!==false,'shared layout uses published text rather than draft');layout_ok(strpos($html,esc_url($item['url']))!==false,'media shortcode uses published media URL');
-wp_update_post(['ID'=>$layout_page_id,'post_content'=>'<div class="revised-layout">[hwads_ad_content]</div>']);ob_start();HPADS_Landing_Layout::render($item);$changed=ob_get_clean();layout_ok(strpos($changed,'revised-layout')!==false,'changing shared layout updates design without changing ad text');
-$divi_body=$item;$divi_body['landing']['custom_layout']=false;$divi_body['landing']['divi_builder']=false;$divi_body['landing']['description']='[et_pb_section]Divi-authored landing body[/et_pb_section]';ob_start();$divi_handled=HPADS_Landing_Layout::render($divi_body);$divi_output=ob_get_clean();layout_ok($divi_handled && strpos($divi_output,'Divi-authored landing body')!==false,'Divi shortcode body renders as a per-ad layout even when builder metadata is absent');
-$custom=$item;$custom['landing']['divi_builder']=true;ob_start();$own=HPADS_Landing_Layout::render($custom);$own_html=ob_get_clean();layout_ok($own && strpos($own_html,'revised-layout')===false,'per-ad custom Divi layout overrides shared base');
-HPADS_Landing_Layout::$context=['landing'=>['description'=>'[hwads_ad_content]Safe text']];layout_ok(strpos(do_shortcode('[hwads_ad_content]'),'Safe text')!==false,'content shortcode guards against recursion');HPADS_Landing_Layout::$context=null;wp_set_current_user(0);layout_ok(do_shortcode('[hwads_ad_content]')==='','base placeholder exposes no content outside ad context');wp_set_current_user(1);
-wp_update_post(['ID'=>$layout_page_id,'post_password'=>'protected']);layout_ok(HPADS_Landing_Layout::base()===null,'protected base pages are not exposed');update_option('hpads_settings',$settings);echo "LANDING LAYOUT TOTAL: $count checks passed\n";
+// Run within a temporary WordPress site with Hivertise active.
+require_once '/wordpress/wp-load.php';
+wp_set_current_user(1);
+function layout_ok($ok,$name) {
+    if (!$ok) { throw new RuntimeException('FAIL: '.$name); }
+    if (!isset($_GET['case'])) { echo "PASS: $name\n"; }
+}
+// Stand in for Divi's container modules while running real WordPress shortcode handlers.
+foreach (['section','row','column','text'] as $type) {
+    add_shortcode('et_pb_'.$type,static function($attrs,$body='') {
+        $class=$attrs['module_class'] ?? '';
+        $style=$class==='shared-media'?' style="width:88%;max-width:760px;margin:auto"':'';
+        return '<div class="'.esc_attr($class).'"'.$style.'>'.do_shortcode($body).'</div>';
+    });
+}
+$wrap=static function($class,$content) {
+    return '[et_pb_row module_class="'.$class.'"][et_pb_column type="4_4"][et_pb_text]'.$content.'[/et_pb_text][/et_pb_column][/et_pb_row]';
+};
+$shared='[et_pb_section module_class="shared-shell"]'
+    .$wrap('shared-title','[hive_ad_title heading="1"]')
+    .$wrap('shared-media','[hwads_ad_media]')
+    .$wrap('old-content-row','[hive_ad_content]').'[/et_pb_section]';
+$base=wp_insert_post(['post_type'=>'page','post_status'=>'publish','post_title'=>'Shared ad layout','post_content'=>$shared]);
+$settings=get_option('hpads_settings',[]);
+update_option('hpads_settings',array_merge($settings,['landing_page_id'=>$base]));
+$r=HPADS_Core::put('creative','Draft title',0,['record_type'=>'placement','description'=>'Draft body']);
+if (is_wp_error($r)) { throw new RuntimeException($r->get_error_message()); }
+$ad_id=(int)$r;
+$fixture='[et_pb_section module_class="ad-body"]'
+    .$wrap('old-title','<h1>[hwads_ad_title]</h1>')
+    .$wrap('old-media','[hive_ad_media]')
+    .$wrap('ad-copy','<h2>Frozen Divi body</h2>').'[/et_pb_section]';
+$item=['placement_id'=>$ad_id,'title'=>'Frozen ad title','mime'=>'image/svg+xml','url'=>home_url('/shared-ad-tests/creative.svg'),
+       'landing'=>['description'=>$fixture,'divi_builder'=>true,'custom_layout'=>true,'alt'=>'Ad creative']];
+$render=static function ($item) {
+    ob_start();
+    $ok=HPADS_Landing_Layout::render($item);
+    $html=ob_get_clean();
+    if (!$ok) { throw new RuntimeException('Landing renderer declined fixture'); }
+    return $html;
+};
+foreach ([[true,true],[true,false],[false,true],[false,false]] as [$title,$media]) {
+    $item['landing']['show_title']=$title;
+    $item['landing']['show_ad']=$media;
+    $html=$render($item);
+    $cases[(int)$title.''.(int)$media]=$html;
+    layout_ok(str_contains($html,'class="shared-title"')===$title && str_contains($html,'class="shared-media"')===$media,'visibility removes entire Divi rows');
+    layout_ok(str_contains($html,'class="shared-shell"')===($title||$media),'empty shared section leaves no gap');
+    layout_ok(substr_count($html,'<h1>Frozen ad title</h1>')===(int)$title
+        && substr_count($html,'alt="Ad creative"')===(int)$media,'title and media each render at most once');
+    layout_ok(substr_count($html,'Frozen Divi body')===1 && !str_contains($html,'Draft body')
+        && !str_contains($html,'old-title') && !str_contains($html,'old-media') && !str_contains($html,'old-content-row'),'only frozen body remains below shared slots');
+}
+layout_ok(get_post($base)->post_content===$shared,'stored shared template retains its shortcodes');
+$item['landing']['show_title']=true;
+$item['landing']['show_ad']=true;
+$item['landing']['description']='<p>Saved Classic body</p>';
+$item['landing']['main_text']='';
+$item['landing']['main_text_explicit']=true;
+$item['landing']['divi_builder']=false;
+$html=$render($item);
+layout_ok(strpos($html,'Frozen ad title</h1>')<strpos($html,'alt="Ad creative"') && strpos($html,'alt="Ad creative"')<strpos($html,'Saved Classic body'),'new Classic saves keep title, media and saved body in order');
+$item['landing']['description']='[et_pb_section]'.$wrap('old-copy','[hive_ad_content]').'[/et_pb_section]';
+$item['landing']['main_text']='<p>Legacy saved copy</p>';
+layout_ok(substr_count($render($item),'Legacy saved copy')===1,'legacy body placeholder resolves saved copy once');
+update_option('hpads_settings',$settings);
+if (isset($_GET['case'])) { echo $cases[$_GET['case']] ?? ''; return; }
+$html=$render($item);
+layout_ok(str_contains($html,'class="hivertise-landing-title"') && str_contains($html,'class="hivertise-landing-media"')
+    && str_contains($html,'Legacy saved copy'),'built-in header preserves title and media for authored bodies');

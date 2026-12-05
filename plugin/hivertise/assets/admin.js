@@ -223,7 +223,7 @@
             if(data) { active.checked=!!data.active;durationState(data.duration);start.value=data.start || '';end.value=data.end || '';duration.title='Clear to restore the inherited default.';start.title=end.title='Timezone: '+(window.HPADSAdmin && HPADSAdmin.timezone || 'WordPress site timezone'); }
         }
         select.addEventListener('change',entryValues); entryValues();
-        if(item.landing_options){el.dataset.landingEdit=JSON.stringify({landing_text:item.landing_text ?? '',description:item.description ?? '',show_ad_on_page:!!item.show_ad_on_page,show_page_title:!!item.show_page_title});}
+        if(item.landing_options){el.dataset.landingEdit=JSON.stringify({landing_text:item.landing_text ?? '',description:item.description ?? '',show_ad_on_page:!!item.show_ad_on_page,show_page_title:!!item.show_page_title,show_logo_on_page:item.show_logo_on_page!==false});}
         editor.append(el);refreshExisting();
     }
     async function createPlacement(values,file) {

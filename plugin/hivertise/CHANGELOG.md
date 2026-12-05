@@ -1,3 +1,9 @@
+## 0.0.58 — December 5, 2026
+
+- Show an optional company or advertiser logo at the top of each published ad landing page, with a per-ad visibility option.
+- Let company/location managers add a public landing-page description, choose whether logo clicks open the company or location page, and set an optional third-party logo destination. Location addresses stay private unless explicitly marked public.
+- Add public company, location and advertiser pages, and advertiser logo settings. Existing ad-level External URL behavior is unchanged.
+
 ## 0.0.57
 
 - Keep the shared ad title and media above each saved landing body. Hide each unchecked row without leaving a gap.

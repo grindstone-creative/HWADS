@@ -79,7 +79,8 @@ final class HPADS_Landing_Layout {
     }
     static function draft_item($r) {
         $d=$r['data'];$pid=HPADS_Storage::post_id($r['id']);$builder=HPADS_Divi::custom_layout($r['id']);
-        return ['placement_id'=>$r['id'],'title'=>$r['title'],'url'=>wp_get_attachment_url($d['attachment_id']),'mime'=>get_post_mime_type($d['attachment_id']),'landing'=>['custom_layout'=>!empty($d['landing_layout_custom']),'description'=>$d['description'] ?? '','main_text'=>$d['landing_text'] ?? ($builder?'':($d['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$d),'show_ad'=>$d['show_ad_on_page'] ?? true,'show_title'=>$d['show_page_title'] ?? true,'divi_builder'=>$builder,'alt'=>$d['media_alt'] ?? '', 'caption'=>$d['caption'] ?? '', 'external_url'=>$d['link_url'] ?? '']];
+        [$owner_type,$owner_id]=HPADS_Workflow::owner_ref($r);$playlist=HPADS_Core::get($d['rotation_id']??0,'playlist');$location=HPADS_Core::get($playlist['parent_id']??($d['locations'][0]??0),'location');
+        return ['placement_id'=>$r['id'],'location_id'=>(int)($location['id']??0),'owner_type'=>$owner_type,'owner_id'=>(int)$owner_id,'title'=>$r['title'],'url'=>wp_get_attachment_url($d['attachment_id']),'mime'=>get_post_mime_type($d['attachment_id']),'landing'=>['custom_layout'=>!empty($d['landing_layout_custom']),'description'=>$d['description'] ?? '','main_text'=>$d['landing_text'] ?? ($builder?'':($d['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$d),'show_ad'=>$d['show_ad_on_page'] ?? true,'show_title'=>$d['show_page_title'] ?? true,'show_logo'=>$d['show_logo_on_page'] ?? true,'divi_builder'=>$builder,'alt'=>$d['media_alt'] ?? '', 'caption'=>$d['caption'] ?? '', 'external_url'=>$d['link_url'] ?? '']];
     }
     /** Remove reserved slots from render-time copies and discard wrappers emptied by the removal. */
     private static function without_slots($markup,$slots) {
@@ -166,7 +167,7 @@ final class HPADS_Landing_Layout {
                     $rendered.='<p><a rel="noopener noreferrer" href="'.esc_url($landing['external_url']).'">Visit website</a></p>';
                 }
             }
-            $output=HPADS_Landing_Links::rewrite($header.$rendered,$item);
+            $output=HPADS_Public_Landing_Pages::logo($item).HPADS_Landing_Links::rewrite($header.$rendered,$item);
             get_header();
             echo '<div id="main-content"><div class="entry-content">'.$output.'</div></div>';
             get_footer();

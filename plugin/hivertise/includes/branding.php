@@ -9,7 +9,9 @@ final class HPADS_Branding {
         return $data[$key.'_mode'] ?? (!empty($data[$key])?'custom':'inherit');
     }
     static function field($d,$kind){
-        foreach(['branding_attachment_id'=>'Venue / desktop logo','startup_branding_attachment_id'=>'Startup logo'] as $key=>$label){
+        $labels=['company'=>'Venue logo','location'=>'Location logo','advertiser'=>'Advertiser logo','device'=>'Venue / desktop logo'];
+        foreach(['branding_attachment_id'=>$labels[$kind]??'Venue logo','startup_branding_attachment_id'=>'Startup logo'] as $key=>$label){
+            if($kind==='advertiser'&&$key==='startup_branding_attachment_id')continue;
             if($key==='startup_branding_attachment_id' && !self::staff())continue;
             $id=(int)($d[$key]??0);$url=$id?wp_get_attachment_url($id):'';$mode=self::mode($d,$key);
             echo '<section class="hwads-branding"><h3>'.esc_html($label).'</h3>';

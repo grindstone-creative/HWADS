@@ -10,13 +10,14 @@ try{
  await page.locator('#title').waitFor();assert.match(page.url(),/post\.php\?post=\d+&action=edit/);
  await page.locator('#title').fill('Preview before save');
  assert.equal(await page.locator('input[name^="hive_playlist_sources["]').count(),0,'Website editor should not have a separate source playlist picker.');
- await page.getByRole('status').filter({hasText:'4 published ads arranged into 60 website slides'}).waitFor();
+ await page.getByRole('status').filter({hasText:'5 published ads arranged into 60 website slides'}).waitFor();
  const titles=await page.locator('#hive-website-thumbnails strong').allTextContents();
  assert.equal(titles.length,60);
  const labels=await page.locator('#hive-website-thumbnails small').allTextContents();
- assert.equal(labels.filter(label=>label==='Vendor Ads').length,42);
+ assert.equal(labels.filter(label=>label==='Vendor Ads').length,36);
  assert.equal(labels.filter(label=>label==='Community').length,18);
- assert.equal(labels.includes('Menus'),false,'Menus stay out unless included in the location Playback mix.');
+ assert.equal(labels.filter(label=>label==='Menus').length,6);
+ assert.ok(titles.some(title=>title.includes('Menu item')),'Menus appear when included in the location Playback mix.');
  const communitySlide=labels.findIndex((label,index)=>label==='Community'&&titles[index].includes('Community one'));
  const frame=page.frameLocator('#hive-website-editor-frame');
  const setting=(key)=>page.locator('[name="hive_website_display['+key+']"]');

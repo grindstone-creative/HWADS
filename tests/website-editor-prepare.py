@@ -17,6 +17,9 @@ $p=HPADS_Core::get($f['community'],'playlist');$old=HPADS_Core::get($shared,'cre
 $ad=HPADS_Placements::save(['owner'=>'company:'.HPADS_Core::get($f['location'],'location')['parent_id'],'title'=>'Community one','record_type'=>'placement','attachment_id'=>$old['data']['attachment_id'],'locations'=>[$f['location']],'active'=>true,'orientation'=>'horizontal','qr_enabled'=>true]);
 $items=[];foreach([$shared,$ad] as $id)$items[]=['creative_id'=>$id,'snapshot'=>HPADS_Playlist_Manager::snapshot(HPADS_Core::get($id,'creative'),$p)];
 HPADS_Playlist_Manager::save($p,$items);$v=HPADS_Core::publish($p['id']);if(is_wp_error($v))throw new Exception($v->get_error_message());
+$location=HPADS_Core::get($f['location'],'location');$data=$location['data'];$data['playback_mix']=['enabled'=>true,'groups'=>[
+ ['playlist_id'=>(int)$f['vendor'],'weight'=>60],['playlist_id'=>(int)$f['community'],'weight'=>30],['playlist_id'=>(int)$f['menu'],'weight'=>10],
+], 'fallback_id'=>0];$saved=HPADS_Core::put('location',$location['title'],$location['parent_id'],$data,$location['id'],$location['revision']);if(is_wp_error($saved))throw new Exception($saved->get_error_message());
 $f['community_ad']=$ad;$f['shared']=$shared;file_put_contents('/wordpress/wp-content/website-community-fixture.json',wp_json_encode($f));
 '''
 b['steps'].append({'step':'runPHP','code':code})

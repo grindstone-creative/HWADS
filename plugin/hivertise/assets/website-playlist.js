@@ -20,6 +20,43 @@
         return HIVEWebsiteRotation(data.groups,data.now||Date.now(),data.fallback||[]);
     }
 
+    async function imageWithQr(item) {
+        const source = new Image();
+        source.decoding = 'async';
+        source.src = item.url;
+        if (source.decode) await source.decode();
+        else await new Promise((resolve,reject)=>{source.onload=resolve;source.onerror=reject;});
+        const ratioWidth = Math.max(1,Number(item.width)||16);
+        const ratioHeight = Math.max(1,Number(item.height)||9);
+        const scale = Math.min(1280/ratioWidth,1280/ratioHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1,Math.round(ratioWidth*scale));
+        canvas.height = Math.max(1,Math.round(ratioHeight*scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#171717';
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        const fit = Math.min(canvas.width/source.naturalWidth,canvas.height/source.naturalHeight);
+        const imageWidth = source.naturalWidth*fit, imageHeight = source.naturalHeight*fit;
+        ctx.drawImage(source,(canvas.width-imageWidth)/2,(canvas.height-imageHeight)/2,imageWidth,imageHeight);
+
+        const layout = item.qr_layout||{};
+        const qr = HPADSQRCode.QrCode.encodeText(item.qr_url,HPADSQRCode.QrCode.Ecc.QUARTILE);
+        const size = canvas.width*Math.max(1,Math.min(35,Number(layout.size)||15))/100;
+        const modules = qr.size+8, pitch = size/modules;
+        const x = Math.max(0,Math.min(canvas.width-size,canvas.width*Number(layout.x??82)/100));
+        const y = Math.max(0,Math.min(canvas.height-size,canvas.height*Number(layout.y??70)/100));
+        ctx.fillStyle = /^#[a-f\d]{6}$/i.test(layout.background||'')?layout.background:'#ffffff';
+        ctx.fillRect(x,y,size,size);
+        ctx.fillStyle = /^#[a-f\d]{6}$/i.test(layout.foreground||'')?layout.foreground:'#000000';
+        for(let row=0;row<qr.size;row++)for(let column=0;column<qr.size;column++)if(qr.getModule(column,row)){
+            const left=Math.round(x+(column+4)*pitch),top=Math.round(y+(row+4)*pitch);
+            ctx.fillRect(left,top,Math.round(x+(column+5)*pitch)-left,Math.round(y+(row+5)*pitch)-top);
+        }
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.86));
+        if(!blob)throw Error('Could not combine the published QR with its image.');
+        return URL.createObjectURL(blob);
+    }
+
     function impression(card, item, media, metrics) {
         if (data.preview || !metrics) return () => {};
         let timeout, done = false, visible = false;
@@ -86,11 +123,30 @@
             media.loading = 'eager';
             media.fetchPriority = 'high';
         }
-        media.src = item.url;
+        const bakeQr = !item.video && item.qr_enabled && /^https?:\/\//i.test(item.qr_url||'');
+        let compositeUrl = '', cancelled = false;
+        if(bakeQr){
+            media.style.visibility='hidden';
+            HWADSOverlays.render(art,{...item,qr_enabled:false});
+            imageWithQr(item).then(url=>{
+                compositeUrl=url;
+                if(cancelled){URL.revokeObjectURL(url);return;}
+                media.src=url;
+                media.style.visibility='';
+            }).catch(()=>{
+                if(cancelled)return;
+                media.src=item.url;
+                media.style.visibility='';
+                HWADSOverlays.render(art,item);
+            });
+        }else{
+            media.src = item.url;
+            HWADSOverlays.render(art,item);
+        }
         art.append(media);
         card.append(art);
-        HWADSOverlays.render(art, item);
-        return {card, media, cleanup:impression(card, item, media, metrics)};
+        const stopImpression=impression(card,item,media,metrics);
+        return {card,media,cleanup:()=>{cancelled=true;stopImpression();if(compositeUrl)URL.revokeObjectURL(compositeUrl);}};
     }
 
     function reportHeight() {

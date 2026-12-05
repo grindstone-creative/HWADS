@@ -12,6 +12,10 @@ require __DIR__.'/../plugin/hivertise/includes/landing-layout.php';
 function check($yes,$label){if(!$yes)throw new Exception('FAIL '.$label);echo "PASS $label\n";}
 HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'','description'=>'<p>Frozen test text <a href="https://example.test/">Test link</a></p>']];
 check(str_contains(HPADS_Landing_Layout::content(),'Frozen test text'),'legacy blank main_text does not shadow literal frozen content');
+check(str_contains(HPADS_Landing_Layout::text(['main_text'=>'','description'=>'<p>Classic editor body</p>']),'Classic editor body'),'simple landing fallback uses the shared legacy Classic text resolver');
+check(str_contains(HPADS_Landing_Layout::simple_content(['main_text'=>'','description'=>'<p>Classic editor body</p>']),'Classic editor body'),'built-in landing page displays resolved Classic editor content');
+check(HPADS_Landing_Layout::simple_content(['main_text'=>'','description'=>'<p>Hidden when intentionally blank</p>','main_text_explicit'=>true])==='','intentional blank landing text remains blank');
+check(HPADS_Landing_Layout::is_layout('[et_pb_section]Divi editor layout[/et_pb_section]'),'Divi editor body is recognized as layout content');
 HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'','main_text_explicit'=>true,'description'=>'Old body']];
 check(HPADS_Landing_Layout::content()==='','intentional empty field in new publication remains empty');
 HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'Published only','description'=>'Other layout']];

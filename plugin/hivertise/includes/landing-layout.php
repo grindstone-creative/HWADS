@@ -33,6 +33,7 @@ final class HPADS_Landing_Layout {
         if(!empty($landing['divi_builder'])||!empty($landing['custom_layout'])||self::is_layout($body))return '';
         return is_string($body)?$body:'';
     }
+    static function simple_content($landing) { return wpautop(wp_kses_post(self::text($landing))); }
     /** Inline old ad-text placeholders without evaluating unrelated shortcodes or Divi modules. */
     static function editor_body($body,$data) {
         $text=(string)($data['landing_text']??'');
@@ -84,7 +85,7 @@ final class HPADS_Landing_Layout {
     static function render($item) {
         $base=empty($item['landing']['divi_builder']) && empty($item['landing']['custom_layout'])?self::base():null;
         $body=$base?$base->post_content:($item['landing']['description'] ?? '');
-        $custom=!empty($item['landing']['custom_layout']) || !empty($item['landing']['divi_builder']) || has_shortcode($body,'hwads_ad_content') || has_shortcode($body,'hwads_ad_media') || has_shortcode($body,'hwads_ad_title');
+        $custom=!empty($item['landing']['custom_layout']) || !empty($item['landing']['divi_builder']) || self::is_layout($body);
         if (!$base && !$custom) { return false; }
         $layout=$base?:get_post(HPADS_Storage::post_id($item['placement_id'] ?? 0));if (!$layout) { return false; }
         $prior=self::$context;$original=$GLOBALS['post'] ?? null;self::$context=$item;$GLOBALS['post']=clone $layout;$GLOBALS['post']->post_content=$body;setup_postdata($GLOBALS['post']);

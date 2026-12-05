@@ -125,7 +125,7 @@ final class HPADS_Placements {
         if (($d['show_ad'] ?? true) && strpos($item['mime'],'video/')===0) { echo '<video controls src="'.esc_url($item['url']).'"></video>'; }
         elseif ($d['show_ad'] ?? true) { echo '<img src="'.esc_url($item['url']).'" alt="'.esc_attr($d['alt'] ?? '').'">'; }
         if (($d['show_ad'] ?? $d['show_ad_on_page'] ?? true) && !empty($d['caption'])) { echo '<p>'.esc_html($d['caption']).'</p>'; }
-        echo wpautop(wp_kses_post($d['main_text'] ?? $d['description'] ?? ''));
+        echo HPADS_Landing_Layout::simple_content($d);
         if (!empty($d['external_url'])) { echo '<p><a rel="noopener noreferrer" href="'.esc_url($d['external_url']).'">Visit website</a></p>'; }
         wp_footer();echo '</body></html>';exit;
     }

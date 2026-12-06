@@ -6,7 +6,7 @@ final class HPADS_Divi {
     static function init() {
         add_action('save_post',[__CLASS__,'sync'],100,3);
         add_action('template_redirect',[__CLASS__,'protect'],-10);
-        add_filter('wp_sitemaps_post_types',function($types){unset($types['hpads_template'],$types['hpads_placement']);return $types;});
+        add_filter('wp_sitemaps_post_types',function($types){unset($types['hpads_template'],$types['hpads_placement'],$types['hpads_venue'],$types['hpads_location']);return $types;});
     }
     static function editor_enabled() { return self::available(); }
     static function editor_mode($in) {
@@ -14,7 +14,7 @@ final class HPADS_Divi {
         return in_array($mode,['classic','divi'],true)?$mode:HPADS_Core::error('Choose Classic Editor or Divi for landing-page editing.');
     }
     static function setting() {
-        echo '<p>Ad landing pages use the standard WordPress editor. When Divi is installed, its normal builder controls are available for My Ads and My Ad Templates. Choose the editor on the post itself; existing layouts are preserved.</p>';
+        echo '<p>Ad landing pages use the standard WordPress editor. When Divi is installed, its normal builder controls are available for My Ads and My Ad Templates. Company and location profile pages can use Divi Theme Builder templates assigned to the Hivertise Venues and Locations post types. Add a Post Content module or the Hivertise profile shortcodes in Text modules. Existing ad layouts are preserved.</p>';
     }
     static function editor_url($pid) { return HIVE_URLs::query('et_fb','1',get_preview_post_link($pid)); }
     static function sync($pid,$post,$update) {

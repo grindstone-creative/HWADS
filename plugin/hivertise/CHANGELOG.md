@@ -1,3 +1,9 @@
+## 0.0.59 — December 5, 2026
+
+- Render company and location profile pages through WordPress's normal singular-page flow so Divi Theme Builder templates can style them.
+- Enable Hivertise company/location post types in Divi and add profile shortcodes for logos, descriptions, opt-in location addresses and company locations.
+- Keep the existing Hivertise profile URL parameters, publication checks, address privacy, and a built-in profile-content fallback.
+
 ## 0.0.58 — December 5, 2026
 
 - Show an optional company or advertiser logo at the top of each published ad landing page, with a per-ad visibility option.

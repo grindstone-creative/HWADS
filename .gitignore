@@ -28,3 +28,4 @@ dist/hwads-pi/
 tests/**/*.png
 
 !dist/hivertise-0.0.16.zip
+!dist/hivertise-0.0.59.zip

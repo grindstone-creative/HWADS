@@ -260,8 +260,9 @@ final class HPADS_Placements {
         if (!isset(self::TYPES[$placement_type])) { return HPADS_Core::error('Invalid placement type.'); }
         $d['placement_type']=$placement_type; $d['media_alt']=sanitize_text_field($in['media_alt'] ?? ''); $d['caption']=sanitize_textarea_field($in['caption'] ?? '');
         foreach (['transition_in','transition_out'] as $key) { $value=sanitize_key($in[$key] ?? 'none');if (!isset(self::TRANSITIONS[$value])) { return HPADS_Core::error('Invalid transition.'); }$d[$key]=$value; }
-        if (empty($in['_hwads_plain_content']) && !empty($in['landing_options']) && $r && ($in['description'] ?? '')!==($r['data']['description'] ?? '')) { $d['landing_layout_custom']=true; }
-        if (!empty($in['single_landing_editor'])) { $d['landing_layout_custom']=true; }
+        if (!empty($in['_hwads_plain_content']) && !empty($in['single_landing_editor'])) { unset($d['landing_layout_custom']); }
+        elseif (empty($in['_hwads_plain_content']) && !empty($in['landing_options']) && $r && ($in['description'] ?? '')!==($r['data']['description'] ?? '')) { $d['landing_layout_custom']=true; }
+        if (!empty($in['single_landing_editor']) && empty($in['_hwads_plain_content'])) { $d['landing_layout_custom']=true; }
         if (array_key_exists('landing_text',$in)) { $d['landing_text']=wp_kses_post($in['landing_text']); }
         if (!empty($in['landing_options'])) { $d['show_ad_on_page']=!empty($in['show_ad_on_page']);$d['show_page_title']=!empty($in['show_page_title']);$d['show_logo_on_page']=!empty($in['show_logo_on_page']); }
         $d['qr_enabled']=!empty($in['qr_enabled']);

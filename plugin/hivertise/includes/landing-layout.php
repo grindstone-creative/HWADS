@@ -27,13 +27,22 @@ final class HPADS_Landing_Layout {
     }
     static function text($landing) {
         $text=$landing['main_text']??null;
-        // New publications distinguish an intentional empty text field from old empty defaults.
-        if(is_string($text)&&($text!==''||!empty($landing['main_text_explicit'])))return $text;
+        // The native WordPress editor stores the landing body in description. Older
+        // publication snapshots can also contain an explicitly empty main_text from
+        // before that editor became the single source of ad content. A real plain body
+        // in the same frozen snapshot must remain visible in that case.
+        if(is_string($text)&&$text!=='')return $text;
         $body=$landing['description']??'';
         if(!empty($landing['divi_builder'])||!empty($landing['custom_layout'])||self::is_layout($body))return '';
         return is_string($body)?$body:'';
     }
     static function simple_content($landing) { return wpautop(wp_kses_post(self::text($landing))); }
+    /** Render ordinary editor HTML without Divi's builder-only content filters. */
+    static function render_body($body) {
+        $body=wp_kses_post((string)$body);
+        if (preg_match('/\[et_pb_[a-z0-9_]+(?:\s|\])/i',$body)) { return HPADS_Divi::render($body); }
+        return do_shortcode(shortcode_unautop(wpautop($body)));
+    }
     /** Inline old ad-text placeholders without evaluating unrelated shortcodes or Divi modules. */
     static function editor_body($body,$data) {
         $text=(string)($data['landing_text']??'');
@@ -45,7 +54,14 @@ final class HPADS_Landing_Layout {
         return $body."\n\n".$text;
     }
     static function normalize_input($in,$old=[],$builder=false) {
-        if(!empty($in['single_landing_editor'])){$in['landing_text']='';return $in;}
+        if(!empty($in['single_landing_editor'])){
+            $in['landing_text']='';
+            // The native editor is the ad's text editor. Plain copy must not be
+            // tagged as a custom Divi layout, or the published body can be sent
+            // through Divi's builder-only rendering path and disappear.
+            if(!$builder&&!self::is_layout($in['description']??''))$in['_hwads_plain_content']=true;
+            return $in;
+        }
         if($builder||!empty($old['landing_layout_custom'])||empty($in['landing_options'])||!is_string($in['description']??null))return $in;
         $body=$in['description'];$before=$old['description']??'';
         // A plain Classic body edit is ad text, not a new layout. An explicitly edited/cleared
@@ -158,7 +174,7 @@ final class HPADS_Landing_Layout {
             $GLOBALS['post']->post_title=$item['title'] ?? '';
             $GLOBALS['post']->post_content=$body;
             setup_postdata($GLOBALS['post']);
-            $rendered=trim($body)!==''?HPADS_Divi::render($body):'';
+            $rendered=trim($body)!==''?self::render_body($body):'';
             if (!$base && empty($landing['custom_layout']) && empty($landing['divi_builder'])) {
                 if ($show_media && !empty($landing['caption'])) {
                     $header.='<p class="hivertise-landing-caption">'.esc_html($landing['caption']).'</p>';

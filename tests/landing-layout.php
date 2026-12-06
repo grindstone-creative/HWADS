@@ -4,7 +4,7 @@ require_once '/wordpress/wp-load.php';
 wp_set_current_user(1);
 function layout_ok($ok,$name) {
     if (!$ok) { throw new RuntimeException('FAIL: '.$name); }
-    if (!isset($_GET['case'])) { echo "PASS: $name\n"; }
+    if (!isset($_GET['case'])&&!isset($_GET['classic'])) { echo "PASS: $name\n"; }
 }
 // Stand in for Divi's container modules while running real WordPress shortcode handlers.
 foreach (['section','row','column','text'] as $type) {
@@ -31,7 +31,7 @@ $fixture='[et_pb_section module_class="ad-body"]'
     .$wrap('old-title','<h1>[hwads_ad_title]</h1>')
     .$wrap('old-media','[hive_ad_media]')
     .$wrap('ad-copy','<h2>Frozen Divi body</h2>').'[/et_pb_section]';
-$item=['placement_id'=>$ad_id,'title'=>'Frozen ad title','mime'=>'image/svg+xml','url'=>home_url('/shared-ad-tests/creative.svg'),
+$item=['placement_id'=>$ad_id,'title'=>'Frozen ad title','mime'=>'image/svg+xml','url'=>home_url('/creative.svg'),
        'landing'=>['description'=>$fixture,'divi_builder'=>true,'custom_layout'=>true,'alt'=>'Ad creative']];
 $render=static function ($item) {
     ob_start();
@@ -59,12 +59,15 @@ $item['landing']['description']='<p>Saved Classic body</p>';
 $item['landing']['main_text']='';
 $item['landing']['main_text_explicit']=true;
 $item['landing']['divi_builder']=false;
+$item['landing']['custom_layout']=false;
 $html=$render($item);
 layout_ok(strpos($html,'Frozen ad title</h1>')<strpos($html,'alt="Ad creative"') && strpos($html,'alt="Ad creative"')<strpos($html,'Saved Classic body'),'new Classic saves keep title, media and saved body in order');
+$classic_html=$html;
 $item['landing']['description']='[et_pb_section]'.$wrap('old-copy','[hive_ad_content]').'[/et_pb_section]';
 $item['landing']['main_text']='<p>Legacy saved copy</p>';
 layout_ok(substr_count($render($item),'Legacy saved copy')===1,'legacy body placeholder resolves saved copy once');
 update_option('hpads_settings',$settings);
+if (isset($_GET['classic'])) { echo $classic_html; return; }
 if (isset($_GET['case'])) { echo $cases[$_GET['case']] ?? ''; return; }
 $html=$render($item);
 layout_ok(str_contains($html,'class="hivertise-landing-title"') && str_contains($html,'class="hivertise-landing-media"')

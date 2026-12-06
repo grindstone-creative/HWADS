@@ -30,7 +30,7 @@ final class HPADS_Landing_Links {
         $d=$item['landing']??[];$prior=HPADS_Landing_Layout::$context;HPADS_Landing_Layout::$context=$item;
         try{
             $content=(!empty($d['custom_layout'])||!empty($d['divi_builder']))?($d['description']??''):HPADS_Landing_Layout::text($d);
-            $html=HPADS_Divi::render(wp_kses_post($content),(int)($item['placement_id']??0));$links=self::anchors($html);
+            $html=HPADS_Landing_Layout::render_body($content);$links=self::anchors($html);
         }finally{HPADS_Landing_Layout::$context=$prior;}
         $url=self::destination($d['external_url']??'');if($url)$links['website']=['id'=>'website','label'=>'Visit website','url'=>$url,'type'=>'button'];
         return ['schema'=>1,'items'=>$links];

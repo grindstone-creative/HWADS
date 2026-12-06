@@ -79,7 +79,10 @@ final class HPADS_Visit_Metrics {
     static function landing_url($id,$version,$context=[]){
         if($context&&!self::valid_context($context))return '';
         $query=['adpoc_ad'=>(int)$id,'adpoc_publication'=>(int)$version,'adpoc_landing'=>self::token('landing',(int)$id,(int)$version,$context['source']??'',$context['partner']??'',$context['origin']??'',$context['journey']??'',$context['box_ref']??'')];
-        return HIVE_URLs::query($query+($context?self::context_query($context):[]),home_url('/'));
+        // Keep the signed publication on the placement's native permalink so
+        // WordPress and Divi receive the same singular page context as “View Ad”.
+        $base=class_exists('HPADS_Native_Landing')?HPADS_Native_Landing::url((int)$id):home_url('/');
+        return HIVE_URLs::query($query+($context?self::context_query($context):[]),$base);
     }
     static function item($id,$version){$manifest=HPADS_Core::version($version);if(!$manifest)return null;foreach($manifest['items']??[] as $item)if((int)($item['placement_id']??0)===(int)$id){$item['version_id']=(int)$version;$item['playlist_id']=(int)$manifest['playlist_id'];return $item;}return null;}
     static function resolve($channel,$id,$version,$grant,$context=null){

@@ -8,6 +8,7 @@ try{
  await p.request.get(base+'/hivertise-local-fixture.php?theme=1');let f=await fixture('/%postname%/');console.log('WordPress',f.version);const ad=f.ads.find(x=>x.published&&x.public_title.includes('Approved Ad 1')),draft=f.ads.find(x=>!x.published);assert(ad&&draft);
  const guest=await b.newContext();await guest.addCookies([{name:'playground_auto_login_already_happened',value:'1',url:base}]);
  let r=await guest.request.get(ad.url);assert.equal(r.status(),200);assert((await r.text()).includes('Demo ad 1:'));
+ const signedLanding=new URL(ad.signed_landing);assert.equal(signedLanding.pathname,new URL(ad.url).pathname);assert.equal(Number(signedLanding.searchParams.get('adpoc_ad')),ad.id);assert.equal(Number(signedLanding.searchParams.get('adpoc_publication')),ad.version);r=await guest.request.get(signedLanding.href);assert.equal(r.status(),200);assert((await r.text()).includes('Demo ad 1:'));console.log('PASS signed publication landing stays on the native ad permalink and renders its frozen body');
  assert.equal((await guest.request.get(draft.url)).status(),404);assert.equal((await guest.request.get(draft.preview)).status(),403);
  assert.equal((await guest.request.get(base+'/?hwads_landing_preview='+draft.id)).status(),403);
  console.log('PASS native pretty permalink exposes only a current publication; unpublished ad and anonymous previews stay protected');

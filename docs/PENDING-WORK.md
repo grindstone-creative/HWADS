@@ -307,9 +307,9 @@ User screenshots 23:04:54 → 23:05:11 show placement 2098 QR total 10→12, Box
 
 Renamed combined QR KPI/table/trend label to Total QR arrivals in source. Source category names remain separate. PHP lint passes; no version/ZIP/deployment.
 
-## Landing-content bug reproduced and fixed locally — November 21
+## Landing-content correction — Hivertise 0.0.61
 
-See LANDING-CONTENT-FIX-HANDOFF.md. A failing regression demonstrates legacy empty main_text masking real same-publication Classic content. Added safe shared resolver, explicit-blank publication flag, native plain-body normalization, explicit auxiliary-editor synchronization and saved/published text discrepancy notice. Preserves frozen publications, explicit clears, custom/Divi layout separation and signed tracking. Ten new server regressions and isolated editor-submit browser check pass, plus existing attribution/dashboard/routes/editor/inline suites and 47 PHP lint. Ready for test packaging; not installed. Exact live 2098/pub55 database values remain unverified. Keep Builder 4.20.4 per user; no upgrade prerequisite.
+The prior 0.0.60 fix did not address the signed landing URL using the site root or ordinary editor HTML passing through Divi’s builder renderer. In 0.0.61, signed landing URLs stay on the ad permalink with their exact publication grant; ordinary editor HTML bypasses Divi builder-only filters. Standalone content tests and the local WordPress/browser landing suite pass. The signed permalink browser regression is added but its broader fixture did not initialize in Playground, so it remains unverified locally. Installed site acceptance is still required; live publication 146 fields were not available for direct inspection. No deployment. Keep Builder 4.20.4 per user; no upgrade prerequisite.
 
 ## Installed 0.15.39 review and remaining test plan — November 21
 

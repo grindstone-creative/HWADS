@@ -27,8 +27,11 @@ final class HPADS_Landing_Layout {
     }
     static function text($landing) {
         $text=$landing['main_text']??null;
-        // New publications distinguish an intentional empty text field from old empty defaults.
-        if(is_string($text)&&($text!==''||!empty($landing['main_text_explicit'])))return $text;
+        // The native WordPress editor stores the landing body in description. Older
+        // publication snapshots can also contain an explicitly empty main_text from
+        // before that editor became the single source of ad content. A real plain body
+        // in the same frozen snapshot must remain visible in that case.
+        if(is_string($text)&&$text!=='')return $text;
         $body=$landing['description']??'';
         if(!empty($landing['divi_builder'])||!empty($landing['custom_layout'])||self::is_layout($body))return '';
         return is_string($body)?$body:'';

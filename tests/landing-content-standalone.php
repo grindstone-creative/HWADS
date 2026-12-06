@@ -14,10 +14,11 @@ HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'','description'=>'<p>F
 check(str_contains(HPADS_Landing_Layout::content(),'Frozen test text'),'legacy blank main_text does not shadow literal frozen content');
 check(str_contains(HPADS_Landing_Layout::text(['main_text'=>'','description'=>'<p>Classic editor body</p>']),'Classic editor body'),'simple landing fallback uses the shared legacy Classic text resolver');
 check(str_contains(HPADS_Landing_Layout::simple_content(['main_text'=>'','description'=>'<p>Classic editor body</p>']),'Classic editor body'),'built-in landing page displays resolved Classic editor content');
-check(HPADS_Landing_Layout::simple_content(['main_text'=>'','description'=>'<p>Hidden when intentionally blank</p>','main_text_explicit'=>true])==='','intentional blank landing text remains blank');
+check(str_contains(HPADS_Landing_Layout::simple_content(['main_text'=>'','description'=>'<p>Classic editor body remains visible</p>','main_text_explicit'=>true]),'Classic editor body remains visible'),'empty legacy text field cannot hide the frozen Classic editor body');
+check(HPADS_Landing_Layout::simple_content(['main_text'=>'','description'=>'','main_text_explicit'=>true])==='','a truly empty landing body stays empty');
 check(HPADS_Landing_Layout::is_layout('[et_pb_section]Divi editor layout[/et_pb_section]'),'Divi editor body is recognized as layout content');
-HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'','main_text_explicit'=>true,'description'=>'Old body']];
-check(HPADS_Landing_Layout::content()==='','intentional empty field in new publication remains empty');
+HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'','main_text_explicit'=>true,'description'=>'<p>Published native editor body</p>']];
+check(str_contains(HPADS_Landing_Layout::content(),'Published native editor body'),'shared content shortcode resolves a frozen native editor body');
 HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'Published only','description'=>'Other layout']];
 check(HPADS_Landing_Layout::content()==='Published only','published main text wins without looking up draft data');
 foreach(['[hwads_ad_content]','[et_pb_section]Layout text[/et_pb_section]'] as $body){HPADS_Landing_Layout::$context=['landing'=>['main_text'=>'','description'=>$body]];check(HPADS_Landing_Layout::content()==='','layout is not recursively substituted as main text');}

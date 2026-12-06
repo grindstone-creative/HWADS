@@ -1,3 +1,8 @@
+## 0.0.60 — December 6, 2026
+
+- Keep saved Classic Editor landing copy visible when an older frozen ad publication has an empty legacy main-text field. Public rendering falls back only to the body stored in that same publication; it never reads draft text.
+- Preserve the existing title, ad media and visibility settings, including pages using a shared WordPress/Divi layout.
+
 ## 0.0.59 — December 5, 2026
 
 - Render company and location profile pages through WordPress's normal singular-page flow so Divi Theme Builder templates can style them.

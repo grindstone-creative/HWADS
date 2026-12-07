@@ -1,6 +1,17 @@
 (()=>{
 'use strict';
 const root=document.querySelector('.hwads-engagement');if(!root)return;
+root.addEventListener('click',event=>{
+ const link=event.target.closest('[data-link-placement]');
+ if(!link||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+ const target=document.getElementById(link.getAttribute('aria-controls'));
+ if(!target||!root.contains(target))return;
+ event.preventDefault();
+ root.querySelectorAll('[data-link-details]').forEach(section=>section.hidden=section!==target);
+ root.querySelectorAll('[data-link-placement]').forEach(control=>control.setAttribute('aria-expanded',String(control===link)));
+ target.focus({preventScroll:true});
+ target.scrollIntoView({block:'start'});
+});
 const form=root.querySelector('.hwads-engagement-filters');if(!form)return;
 const optionsNode=form.querySelector('#hwads-engagement-filter-options');
 if(optionsNode){
@@ -37,7 +48,7 @@ tabs.forEach((tab,i)=>{tab.setAttribute('role','tab');tab.setAttribute('aria-con
 const compare=form.querySelector('[name="compare"]'),compareMode=form.querySelector('[name="compare_mode"]'),compareBox=form.querySelector('[data-comparison-controls]'),compareFrom=form.querySelector('[name="compare_from"]'),compareTo=form.querySelector('[name="compare_to"]');
 function refreshComparison(){if(!compare)return;const enabled=compare.checked,custom=compareMode.value==='custom';compareBox.hidden=!enabled;compareMode.disabled=!enabled;[compareFrom,compareTo].forEach(i=>{i.disabled=!enabled;i.readOnly=!custom;i.required=enabled&&custom;i.setCustomValidity('');});if(enabled&&!custom&&from.value&&to.value){const days=Math.round((parse(to.value)-parse(from.value))/86400000)+1;compareFrom.value=iso(new Date(+parse(from.value)-days*86400000));compareTo.value=iso(new Date(+parse(from.value)-86400000));}}
 if(compare){compare.addEventListener('change',refreshComparison);compareMode.addEventListener('change',refreshComparison);preset.addEventListener('change',refreshComparison);[from,to].forEach(i=>i.addEventListener('input',refreshComparison));[compareFrom,compareTo].forEach(i=>i.addEventListener('input',()=>compareFrom.setCustomValidity('')));form.addEventListener('submit',e=>{if(compare.checked&&compareMode.value==='custom'&&compareFrom.value>compareTo.value){e.preventDefault();compareFrom.setCustomValidity('Comparison start must be on or before comparison end.');compareFrom.reportValidity();}});refreshComparison();}
-root.querySelectorAll('[data-link-placement]').forEach(button=>button.addEventListener('click',()=>{const target=root.querySelector('#hwads-links-'+button.dataset.linkPlacement),open=target?.hidden;if(!target)return;root.querySelectorAll('[data-link-details]').forEach(section=>section.hidden=true);root.querySelectorAll('[data-link-placement]').forEach(b=>b.setAttribute('aria-expanded','false'));target.hidden=!open;button.setAttribute('aria-expanded',String(open));}));
+
 const payloadNode=root.querySelector('#hwads-engagement-charts');if(!payloadNode)return;
 let payload;try{payload=JSON.parse(payloadNode.textContent);}catch{return;}
 const metricNames={qr:'QR arrivals',landing:'Landing-page loads',landing_link:'Website-button clicks',landing_clicks:'Landing-page link clicks',embed_impressions:'Embed impressions',embed_clicks:'Embedded-ad clicks',plays:'Plays',screen_minutes:'Screen-minutes'};

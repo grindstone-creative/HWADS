@@ -386,8 +386,20 @@ final class HPADS_Admin {
         if (in_array($op,['settings','assign'],true)) { self::save_settings($op,$in); }
         if (!in_array($kind,HPADS_Core::KINDS,true)) { self::fail('Invalid record type.'); }
         $r=$id?HPADS_Core::get($id,$kind):null;
+        if ($r && $op==='venue_review' && $kind==='creative' && HPADS_Approvals::placement($r)) {
+            $submitted=absint($in['review_revision']??0);
+            if(!$submitted)self::fail('Open the submitted revision before reviewing.');
+            $result=HPADS_Approvals::review($r,absint($in['location_id']??0),sanitize_key($in['decision']??''),$in['review_note']??'',$submitted,sanitize_text_field($in['review_token']??''));
+            if(is_wp_error($result))self::fail($result->get_error_message());
+            wp_safe_redirect(HPADS_Approvals::url($r));exit;
+        }
         if ($id && (!$r || !HPADS_Core::can($r,!in_array($op,['approve','manager_review','venue_review'],true)))) { self::fail('Access denied.'); }
         if ($r && (int)($in['revision'] ?? 0)!==(int)$r['revision']) { self::fail('Record changed. Reload before saving.'); }
+        if($r&&$kind==='creative'&&$op==='withdraw_submission'&&HPADS_Approvals::placement($r)){
+            $result=HPADS_Approvals::withdraw($r,sanitize_text_field($in['review_token']??''));
+            if(is_wp_error($result))self::fail($result->get_error_message());
+            self::redirect('creative',$id);
+        }
         if ($op==='record' && $kind==='playlist' && $r) { $result=HPADS_Placements::save_playlist($r,$in);if (is_wp_error($result)) { self::fail($result->get_error_message()); }self::redirect('playlist',$result); }
         if ($op==='publish') {
             if ($kind!=='playlist' || !$r) { self::fail('Invalid publication.'); }

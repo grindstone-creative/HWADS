@@ -204,7 +204,7 @@ final class HPADS_Core {
         $location=$playlist?self::get($playlist['parent_id'],'location'):null;
         return (int)($location['data']['duration'] ?? 10);
     }
-    static function normalize_items($items,$location,$rotation_id=0,$resolved=false) {
+    static function normalize_items($items,$location,$rotation_id=0,$resolved=false,$published_items=[]) {
         if (!is_array($items) || count($items)>HPADS_Playlist_Limits::TOTAL) { return self::error('A playlist supports up to 100 placements, including inactive placements.'); }
         $out=[]; $seen=[];
         foreach ($items as $item) {
@@ -215,6 +215,22 @@ final class HPADS_Core {
             if (($c['data']['record_type'] ?? '')==='placement') {
                 if ((int)($c['data']['rotation_id'] ?? 0)!==(int)$rotation_id || !$rotation_id) { return self::error('This placement belongs to another rotation. Duplicate it instead of reusing the same entry.'); }
                 if (isset($seen[$c['id']])) { return self::error('Each rotation entry must be unique. Duplicate the placement for another slot.'); }
+                if($resolved&&!empty($c['data']['workflow'])){
+                    if(!empty($c['data']['archived'])||!HPADS_Ad_Trash::available($c))continue;
+                    $approved=HPADS_Approvals::approved_version($c,(int)$location['id']);
+                    if($approved&&(int)($approved['data']['rotation_id']??0)===(int)$rotation_id)$c=$approved;
+                    else{
+                        $live=$published_items[$c['id']]??null;
+                        [$owner_type,$owner_id]=HPADS_Workflow::owner_ref($c);
+                        if($live&&($live['owner_type']??'')===$owner_type&&(int)($live['owner_id']??0)===(int)$owner_id
+                            &&HPADS_Ad_Slots::owner_location_allowed($owner_type,$owner_id,$location['id'])){
+                            $seen[$c['id']]=true;
+                            $out[]=['creative_id'=>(int)$c['id'],'active'=>true,'start'=>'','end'=>'','duration'=>null,'published_item'=>$live];
+                            continue;
+                        }
+                        if(!empty($c['data']['active']))return self::error('Ad #'.$c['id'].' needs approval for this location and revision before publishing.');
+                    }
+                }
                 $item['duration']=$c['data']['duration'] ?? null; $item['start']=$c['data']['start'] ?? ''; $item['end']=$c['data']['end'] ?? ''; $item['active']=!empty($c['data']['active']);
             }
             $seen[$c['id']]=true;
@@ -226,6 +242,7 @@ final class HPADS_Core {
             $duration=isset($item['duration']) && $item['duration']!=='' ? (int)$item['duration'] : null;
             if ($duration!==null && ($duration<1 || $duration>3600)) { return self::error('Image duration must be 1–3600 seconds, or empty for the location default.'); }
             $out[]=!$resolved && ($c['data']['record_type'] ?? '')==='placement'?['creative_id'=>(int)$c['id']]:['creative_id'=>(int)$c['id'],'duration'=>$duration,'active'=>!empty($item['active']),'start'=>$start,'end'=>$end];
+            if($resolved)$out[count($out)-1]['ad']=$c;
         }
         return $out;
     }
@@ -246,13 +263,20 @@ final class HPADS_Core {
         if (!$p || !self::can($p,true)) { return self::error('You cannot publish this playlist.',403); }
         $l=self::get($p['parent_id'],'location');
         if (!$l) { return self::error('Location is missing.'); }
-        $items=self::normalize_items($p['data']['items'] ?? [],$l,$p['id'],true);
+        $previous=self::version((int)($p['data']['published_version']??0));$published_items=[];
+        if($previous&&(int)$previous['playlist_id']===(int)$id&&(int)$previous['location_id']===(int)$l['id']){
+            foreach($previous['items']??[] as $item){
+                if(empty($item['source_playlist_id'])&&!empty($item['placement_id']))$published_items[(int)$item['placement_id']]=$item;
+            }
+        }
+        $items=self::normalize_items($p['data']['items'] ?? [],$l,$p['id'],true,$published_items);
         if (is_wp_error($items)) { return $items; }
         $limits=HPADS_Playlist_Limits::validate($p,$items);if (is_wp_error($limits)) { return $limits; }
         $manifest=['schema'=>1,'playlist_id'=>(int)$id,'location_id'=>(int)$l['id'],'purpose'=>$p['data']['purpose'],'published_at'=>gmdate('c'),'timezone'=>'UTC','site_timezone'=>wp_timezone_string(),'items'=>[]];
         foreach ($items as $item) {
             if (!$item['active']) { continue; }
-            $c=self::get($item['creative_id'],'creative');
+            if(isset($item['published_item'])){$manifest['items'][]=$item['published_item'];continue;}
+            $c=$item['ad'];
             if (!empty($c['data']['workflow']) && !HPADS_Workflow::approved($c,(int)$l['id'])) { return self::error('Ad #'.$c['id'].' needs approval for this location and revision before publishing.'); }
             if (empty($c['data']['workflow']) && !empty($c['parent_id']) && !empty($l['data']['approval_required']) && !in_array((int)$l['id'],$c['data']['approved_locations'] ?? [],true)) { return self::error('Advertiser media #'.$c['id'].' needs location approval before publishing.'); }
             if (!in_array($c['data']['orientation'] ?? '',['horizontal','vertical'],true)) { return self::error('Media needs an explicit orientation before publishing.'); }
@@ -298,6 +322,7 @@ final class HPADS_Core {
             if (!$path || !is_readable($path) || !$url || !in_array($mime,['image/jpeg','image/png','image/webp','video/mp4','video/webm'],true)) { return self::error('Media #'.$c['id'].' is missing, offloaded, or unsupported. Re-upload a local supported file.'); }
             $hash=hash_file('sha256',$path);
             if (!$hash) { return self::error('Unable to checksum media.'); }
+            if(!empty($c['data']['review_media_hash'])&&!hash_equals($c['data']['review_media_hash'],$hash))return self::error('Submitted media changed. Save a new draft and submit it for review.');
             $url=self::snapshot($path,$mime,$hash);
             if (is_wp_error($url)) { return $url; }
             $visuals=HPADS_Visuals::payload($c['data'],true);if (is_wp_error($visuals)) { return $visuals; }
@@ -307,7 +332,9 @@ final class HPADS_Core {
             $visuals['play_rule']=HPADS_Play_Rules::resolve($c,$p,$l);
             $visuals['media_duration_seconds']=$media_duration;
             [$owner_type,$owner_id]=HPADS_Workflow::owner_ref($c);
-            return array_merge($visuals,['creative_id'=>(int)$c['id'],'placement_id'=>($c['data']['record_type'] ?? '')==='placement'?(int)$c['id']:null,'location_id'=>(int)$l['id'],'owner_type'=>$owner_type,'owner_id'=>(int)$owner_id,'placement_type'=>$c['data']['placement_type'] ?? null,'placement_revision'=>$c['data']['content_revision'] ?? null,'qr_enabled'=>!empty($c['data']['qr_enabled']),'qr_fixed'=>!empty($c['data']['qr_fixed']),'transition_in'=>$c['data']['transition_in'] ?? 'none','transition_out'=>$c['data']['transition_out'] ?? 'none','attachment_id'=>(int)$aid,'title'=>$c['title'],'landing'=>['custom_layout'=>!empty($c['data']['landing_layout_custom']),'main_text'=>$c['data']['landing_text'] ?? (HPADS_Divi::uses_builder(HPADS_Storage::post_id($c['id']))?'':($c['data']['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$c['data']),'show_ad'=>$c['data']['show_ad_on_page'] ?? true,'show_title'=>$c['data']['show_page_title'] ?? true,'show_logo'=>$c['data']['show_logo_on_page'] ?? true,'divi_builder'=>HPADS_Divi::custom_layout($c['id']),'alt'=>$c['data']['media_alt'] ?? '', 'caption'=>$c['data']['caption'] ?? '', 'description'=>$c['data']['description'] ?? '', 'external_url'=>$c['data']['link_url'] ?? ''],'orientation'=>$c['data']['orientation'],'width'=>$geometry['width'],'height'=>$geometry['height'],'url'=>$url,'sha256'=>$hash,'bytes'=>filesize($path),'mime'=>$mime,'playback'=>$video?'full':'timed','duration_seconds'=>$video?null:($item['duration'] ?? (int)($l['data']['duration'] ?? 10)),'start_utc'=>$item['start'] ? $item['start'].':00Z' : null,'end_utc'=>$item['end'] ? $item['end'].':00Z' : null]);
+            $uses_builder=$c['data']['review_divi_builder']??HPADS_Divi::uses_builder(HPADS_Storage::post_id($c['id']));
+            $custom_builder=$c['data']['review_divi_builder']??HPADS_Divi::custom_layout($c['id']);
+            return array_merge($visuals,['creative_id'=>(int)$c['id'],'placement_id'=>($c['data']['record_type'] ?? '')==='placement'?(int)$c['id']:null,'location_id'=>(int)$l['id'],'owner_type'=>$owner_type,'owner_id'=>(int)$owner_id,'placement_type'=>$c['data']['placement_type'] ?? null,'placement_revision'=>$c['data']['content_revision'] ?? null,'qr_enabled'=>!empty($c['data']['qr_enabled']),'qr_fixed'=>!empty($c['data']['qr_fixed']),'transition_in'=>$c['data']['transition_in'] ?? 'none','transition_out'=>$c['data']['transition_out'] ?? 'none','attachment_id'=>(int)$aid,'title'=>$c['title'],'landing'=>['custom_layout'=>!empty($c['data']['landing_layout_custom']),'main_text'=>$c['data']['landing_text'] ?? ($uses_builder?'':($c['data']['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$c['data']),'show_ad'=>$c['data']['show_ad_on_page'] ?? true,'show_title'=>$c['data']['show_page_title'] ?? true,'show_logo'=>$c['data']['show_logo_on_page'] ?? true,'divi_builder'=>$custom_builder,'alt'=>$c['data']['media_alt'] ?? '', 'caption'=>$c['data']['caption'] ?? '', 'description'=>$c['data']['description'] ?? '', 'external_url'=>$c['data']['link_url'] ?? ''],'orientation'=>$c['data']['orientation'],'width'=>$geometry['width'],'height'=>$geometry['height'],'url'=>$url,'sha256'=>$hash,'bytes'=>filesize($path),'mime'=>$mime,'playback'=>$video?'full':'timed','duration_seconds'=>$video?null:($item['duration'] ?? (int)($l['data']['duration'] ?? 10)),'start_utc'=>$item['start'] ? $item['start'].':00Z' : null,'end_utc'=>$item['end'] ? $item['end'].':00Z' : null]);
     }
     static function video_rotation($metadata,$file,$format,$raw) {
         if (isset($raw['video']['rotate'])) { $metadata['_hpads_rotation']=(int)$raw['video']['rotate']; }

@@ -15,15 +15,18 @@ final class HPADS_Dashboards {
         return HPADS_Core::owner()?'SuperAdmin':'My work';
     }
     static function placement_status($ad) {
-        $states=[];foreach($ad['data']['locations']??[] as $lid)$states[]=HPADS_Approvals::context($ad,$lid)['status'];
+        $submitted=HPADS_Approvals::submitted($ad)??$ad;
+        $states=[];foreach($submitted['data']['locations']??[] as $lid)$states[]=HPADS_Approvals::context($submitted,$lid)['status'];
         foreach(['denied','rejected','pending'] as $state)if(in_array($state,$states,true))return $state;
         $live=HPADS_Placements::published_item($ad['id']);
         return $live&&(int)($live['placement_revision']??0)===(int)($ad['data']['content_revision']??1)?'approved':'draft';
     }
     static function work_totals() {
         $sets=['denied'=>[],'pending'=>[],'rejected'=>[],'draft'=>[],'approved'=>[],'mine'=>[]];
-        foreach(HPADS_Core::all('creative') as $ad){if(!HPADS_Approvals::placement($ad))continue;$sets[self::placement_status($ad)][$ad['id']]=true;
-            foreach($ad['data']['locations']??[] as $lid)if(HPADS_Admin::can_section('approvals')&&HPADS_Approvals::needs_me($ad,$lid))$sets['mine'][$ad['id']]=true;
+        foreach(HPADS_Core::all('creative') as $ad){if(!HPADS_Approvals::placement($ad))continue;$sets[self::placement_status($ad)][$ad['id']]=true;}
+        if(HPADS_Admin::can_section('approvals')){
+            foreach(HPADS_Approvals::rows(true) as $row)$sets['mine'][$row['ad']['id']]=true;
+            foreach(HPADS_Approvals::rows() as $row)if($row['context']['status']==='pending')$sets['pending'][$row['ad']['id']]=true;
         }
         $totals=[];foreach($sets as $status=>$ids)$totals[$status]=count($ids);return $totals;
     }

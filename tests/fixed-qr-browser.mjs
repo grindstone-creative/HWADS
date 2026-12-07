@@ -30,7 +30,7 @@ async function checkLegacy(qr, destination) {
     assert.equal(response.status(),302);
     const actual=new URL(response.headers().location);
     const expected=new URL(destination);
-    for(const key of ['adpoc_ad','adpoc_publication','visit_source','visit_origin']) {
+    for(const key of ['pla','pub','visit_source','visit_origin']) {
         assert.equal(actual.searchParams.get(key),expected.searchParams.get(key));
     }
 }
@@ -122,8 +122,8 @@ try {
     const redirect=await head(first.tvQr);
     assert.equal(redirect.status(),302);
     const landing=new URL(redirect.headers().location);
-    assert.equal(Number(landing.searchParams.get('adpoc_publication')),fallback.current);
-    assert.equal(Number(landing.searchParams.get('adpoc_ad')),old.ads[0]);
+    assert.equal(Number(landing.searchParams.get('pub')),fallback.current);
+    assert.equal(Number(landing.searchParams.get('pla')),old.ads[0]);
     assert.equal((await page.request.get(landing.toString(),{maxRedirects:0})).status(),200);
     await quickSave('',false);
     await updatePlaylist(old.playlistPost);

@@ -15,7 +15,7 @@ class HPADS_Playlist_Limits{static function locked($id,$fn){return $fn();}static
 class HPADS_Play_Rules{static function resolve(...$args){return [];}}
 class HPADS_Native_Editor{static $writing=false;}
 class HPADS_Storage{static function mark_published(...$args){}}
-class HPADS_Approvals{static function context($a,$lid){return ['status'=>$a['data']['approval']??'draft'];}static function submit($a){$GLOBALS['records'][$a['id']]['data']['approval']='pending';$GLOBALS['records'][$a['id']]['revision']++;return $a['id'];}}
+class HPADS_Approvals{static function context($a,$lid){return ['status'=>$a['data']['approval']??'draft'];}static function approved_version($a,$lid,$revision){return (int)$a['data']['content_revision']===(int)$revision&&HPADS_Workflow::approved($a,$lid)?$a:null;}static function submit($a){$GLOBALS['records'][$a['id']]['data']['approval']='pending';$GLOBALS['records'][$a['id']]['revision']++;return $a['id'];}}
 class DB{
  public $prefix='wp_',$insert_id=1000,$last_error='',$reservations=[],$approvals=[],$publications=[];
  function prepare($s,...$args){$i=0;return preg_replace_callback('/%[ds]/',function($m)use(&$i,$args){$v=$args[$i++];return $m[0]==='%d'?(int)$v:"'".$v."'";},$s);}
@@ -38,4 +38,19 @@ $r=$wpdb->reservations[1];$ok=HPADS_Ad_Slots::assign(1,0,true,HPADS_Slot_Editor:
 $records[51]['data']['approval']='draft';$records[51]['data']['content_revision']=2;$ok=HPADS_Slot_Editor::choose(1,51,2,$records[51]['revision'],HPADS_Slot_Editor::token($wpdb->reservations[1]));check(!is_wp_error($ok)&&$wpdb->reservations[1]['approval_id']===0,'empty slot remains blank while pending');
 $records[51]['data']['content_revision']=3;$records[51]['data']['approval']='approved';HPADS_Slot_Editor::activate_pending();check($wpdb->reservations[1]['approval_id']===0,'later unselected revision cannot activate an older intent');
 $denied=[1];check(!HPADS_Slot_Editor::can_manage($wpdb->reservations[1]),'revoked user access blocks slot management');$denied=[];$preview=true;check(!HPADS_Slot_Editor::can_manage($wpdb->reservations[1]),'role preview cannot mutate slots');
+$preview=false;
+$now=time();
+$wpdb->reservations[1]['approval_id']=100;
+$wpdb->reservations[1]['starts_at']=$now-3600;
+$wpdb->reservations[1]['ends_at']=$now+3600;
+$item=json_decode($wpdb->approvals[100]['manifest'],true);
+$item['start_utc']=gmdate('c',$now-1800);
+$item['end_utc']=gmdate('c',$now+7200);
+$wpdb->approvals[100]['manifest']=json_encode($item);
+check(!is_wp_error(HPADS_Ad_Slots::publish(40)),'ad overlapping its paid slot publishes');
+$published=end($wpdb->publications)['items'][0];
+check(strtotime($published['start_utc'])===$now-1800&&strtotime($published['end_utc'])===$now+3600,'ad starts on schedule and stops at paid slot expiration');
+$item['start_utc']=gmdate('c',$now+3600);
+$wpdb->approvals[100]['manifest']=json_encode($item);
+check(!is_wp_error(HPADS_Ad_Slots::publish(40))&&end($wpdb->publications)['items']===[],'ad starting at slot expiration has no playable overlap');
 echo "SLOT REPLACEMENT CHECKS PASSED\n";

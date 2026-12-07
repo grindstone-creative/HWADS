@@ -94,7 +94,7 @@ final class HPADS_Landing_Layout {
         return $source?self::editor_body($source['data']['description'] ?? '',$source['data']):$content;
     }
     static function draft_item($r) {
-        $d=$r['data'];$pid=HPADS_Storage::post_id($r['id']);$builder=HPADS_Divi::custom_layout($r['id']);
+        $d=$r['data'];$builder=$d['review_divi_builder']??HPADS_Divi::custom_layout($r['id']);
         [$owner_type,$owner_id]=HPADS_Workflow::owner_ref($r);$playlist=HPADS_Core::get($d['rotation_id']??0,'playlist');$location=HPADS_Core::get($playlist['parent_id']??($d['locations'][0]??0),'location');
         return ['placement_id'=>$r['id'],'location_id'=>(int)($location['id']??0),'owner_type'=>$owner_type,'owner_id'=>(int)$owner_id,'title'=>$r['title'],'url'=>wp_get_attachment_url($d['attachment_id']),'mime'=>get_post_mime_type($d['attachment_id']),'landing'=>['custom_layout'=>!empty($d['landing_layout_custom']),'description'=>$d['description'] ?? '','main_text'=>$d['landing_text'] ?? ($builder?'':($d['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$d),'show_ad'=>$d['show_ad_on_page'] ?? true,'show_title'=>$d['show_page_title'] ?? true,'show_logo'=>$d['show_logo_on_page'] ?? true,'divi_builder'=>$builder,'alt'=>$d['media_alt'] ?? '', 'caption'=>$d['caption'] ?? '', 'external_url'=>$d['link_url'] ?? '']];
     }
@@ -133,6 +133,43 @@ final class HPADS_Landing_Layout {
             }
         }
         return self::text($landing);
+    }
+
+    static function published_body($landing) {
+        // Match the native editor's treatment of historical text and placeholders.
+        $description=(string)($landing['description']??'');
+        $body=self::editor_body($description,['landing_text'=>$landing['main_text']??'']);
+        return self::without_slots($body,['title','media','content']);
+    }
+
+    static function decorate_published($content,$item,$base) {
+        $landing=$item['landing']??[];
+        $show_title=$landing['show_title']??true;
+        $show_media=($landing['show_ad']??true)&&!empty($item['url']);
+        $omit=['content'];
+        if(!$show_title)$omit[]='title';
+        if(!$show_media)$omit[]='media';
+        $shell=($show_title||$show_media)?self::without_slots($base->post_content??'',$omit):'';
+        $header=HPADS_Public_Landing_Pages::logo($item);
+        if($base&&trim($shell)!==''){
+            $original=$GLOBALS['post'];
+            $GLOBALS['post']=clone $base;
+            $GLOBALS['post']->post_content=$shell;
+            setup_postdata($GLOBALS['post']);
+            try{$header.=HPADS_Divi::render($shell);}
+            finally{$GLOBALS['post']=$original;setup_postdata($original);}
+        }
+        if($show_media){
+            if(!has_shortcode($shell,'hive_ad_media')&&!has_shortcode($shell,'hwads_ad_media')){
+                $header.='<div class="hivertise-landing-media">'.self::media().'</div>';
+            }
+            if(!empty($landing['caption']))$header.='<p class="hivertise-landing-caption">'.esc_html($landing['caption']).'</p>';
+        }
+        if(!empty($landing['external_url'])){
+            $url=HPADS_Visit_Metrics::url('landing_link',$item['placement_id'],$item['version_id'],$item['tracking_context']);
+            if($url)$content.='<p><a rel="noopener noreferrer" href="'.esc_url($url).'">Visit website</a></p>';
+        }
+        return HPADS_Landing_Links::rewrite($header.$content,$item);
     }
 
     static function render($item) {

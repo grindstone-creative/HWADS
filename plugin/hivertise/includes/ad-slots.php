@@ -122,7 +122,18 @@ final class HPADS_Ad_Slots {
         if($ok===false)return HPADS_Core::error('Could not preserve the approved creative.',503);
         return (int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::table('approvals').' WHERE ad_id=%d AND revision=%d AND location_id=%d',$ad['id'],$rev,$lid));
     }
-    static function capture_approved($ad){foreach($ad['data']['locations']??[] as $lid)if(HPADS_Workflow::approved($ad,$lid)){$ok=self::capture($ad,(int)$lid);if(is_wp_error($ok))return $ok;}if(class_exists('HPADS_Slot_Editor'))HPADS_Slot_Editor::activate_pending($ad['id']);if(class_exists('HPADS_Playlist_Manager'))HPADS_Playlist_Manager::activate_pending($ad['id']);return true;}
+    static function capture_approved($ad){
+        $submitted=HPADS_Approvals::submitted($ad);
+        $locations=array_unique(array_merge($ad['data']['locations']??[],$submitted['data']['locations']??[]));
+        foreach($locations as $lid){
+            $approved=HPADS_Approvals::approved_version($ad,(int)$lid);
+            if(!$approved)continue;
+            $ok=self::capture($approved,(int)$lid);if(is_wp_error($ok))return $ok;
+        }
+        if(class_exists('HPADS_Slot_Editor'))HPADS_Slot_Editor::activate_pending($ad['id']);
+        if(class_exists('HPADS_Playlist_Manager'))HPADS_Playlist_Manager::activate_pending($ad['id']);
+        return true;
+    }
     static function approval($id){global $wpdb;return $wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table('approvals').' WHERE id=%d',$id),ARRAY_A);}
     static function assign($reservation,$approval,$actor=true,$expected=null){
         return self::locked(function()use($reservation,$approval,$actor,$expected){

@@ -1,3 +1,10 @@
+## 0.0.64 — December 7, 2026
+
+- Apply a replacement from its **Use this ad** button. Check multiple ads to add them together from a footer that stays visible while the picker list scrolls.
+- Open per-destination engagement reports from **View links**, including when JavaScript is unavailable.
+- Keep saved drafts separate from submitted revisions. Authors can replace or withdraw a pending submission, and reviewers approve the copy they opened.
+- Keep WordPress and Divi autosaves from resetting the ad’s review state. Use native ad permalinks with shorter signed landing parameters.
+
 ## 0.0.60 — December 6, 2026
 
 - Keep saved Classic Editor landing copy visible when an older frozen ad publication has an empty legacy main-text field. Public rendering falls back only to the body stored in that same publication; it never reads draft text.

@@ -4,13 +4,13 @@ php=os.environ.get('PHP_BIN','php');script=Path(__file__).with_name('embed-attri
 for mode in ['click-store-failure','click-client','click-partner','click-unknown','click-head','click-bad','click-expired','click-limited','click-internal','landing-button','landing-page','qr-scan']:
     r=subprocess.run([php,str(script),mode],capture_output=True,text=True,check=True);data=json.loads(r.stdout)
     if mode in ['click-bad','click-expired']:assert data['status']==404 and not data['web'] and not data['visits'],data
-    elif mode=='landing-page':assert data['visits']==['landing'] and not data['web'] and 'adpoc_visit=landing_link' in data['rendered']['landing']['external_url'],data
+    elif mode=='landing-page':assert data['visits']==['landing'] and not data['web'] and data['rendered']['version_id']==41,data
     elif mode=='qr-scan':assert data['visits']==['qr'] and not data['web'] and data['target']=='https://tickets.example/event?ref=hwsite',data
     elif mode=='landing-button':assert data['visits']==['landing_link'] and not data['web'],data
     else:
         assert data['status']==302 and not data['visits'],data
         if mode=='click-internal':
-            assert data['safe'] is True and 'adpoc_ad=9' in data['target'],data
+            assert data['safe'] is True and 'pla=9' in data['target'],data
             landing=json.loads(subprocess.run([php,str(script),'follow-internal-landing',data['target']],capture_output=True,text=True,check=True).stdout)
             assert landing['visits']==['landing'] and not landing['web'],landing
             click=data['web'][0];arrival=landing['visit_rows'][0]

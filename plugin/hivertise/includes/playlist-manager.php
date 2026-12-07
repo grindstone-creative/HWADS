@@ -46,8 +46,11 @@ final class HPADS_Playlist_Manager {
             $slots[]=['number'=>$i+1,'reservation'=>$i+1,'token'=>(string)$p['revision'],'reserved'=>false,'held'=>false,'manage'=>$can,'item'=>$item,'ad_id'=>$id,'edit'=>$ad&&HPADS_Workflow::can_ad($ad,true)?HPADS_Admin::url('creative',$id):'','thumbnail'=>$item&&strpos($item['mime']??'','image/')===0?$item['url']:($ad&&$item&&(int)($ad['data']['content_revision']??1)===(int)($item['placement_revision']??0)?wp_get_attachment_image_url(get_post_thumbnail_id(HPADS_Storage::post_id($id)),'medium'):''),'pending'=>$pending&&$can?$pending['title'].' · revision '.(int)$entry['pending_revision']:'','period'=>''];
         }return ['slots'=>$slots,'reorder'=>self::can_manage($p)&&HPADS_Slot_Editor::can_reorder($p),'revision'=>(int)$p['revision'],'published'=>!empty($p['data']['published_version'])];
     }
-    static function choices($p,$orientation='horizontal'){$out=[];$selected=[];foreach(self::entries($p) as $entry){foreach(['creative_id','pending_id'] as $key)if(!empty($entry[$key]))$selected[(int)$entry[$key]]=true;}foreach(HPADS_Core::all('creative') as $ad){if(!self::can_use($ad,$p)||!HPADS_Menu_Manager::fits($ad,$orientation)||!HPADS_Workflow::approved($ad,(int)$p['parent_id']))continue;$c=HPADS_Approvals::context($ad,(int)$p['parent_id']);$approved=$c['status']==='approved';$submit=HPADS_Workflow::can_ad($ad,true);if(!$approved&&!$submit)continue;
-        $out[]=['id'=>(int)$ad['id'],'revision'=>(int)$ad['data']['content_revision'],'record_revision'=>(int)$ad['revision'],'title'=>$ad['title'],'status'=>$approved?'approved':($c['status']==='pending'?'pending':'draft'),'label'=>$c['label'],'thumbnail'=>wp_get_attachment_image_url(get_post_thumbnail_id(HPADS_Storage::post_id($ad['id']))?:($ad['data']['attachment_id']??0),'medium')?:'','can_submit'=>$submit,'selected'=>isset($selected[(int)$ad['id']])];
+    static function choices($p,$orientation='horizontal'){$out=[];$selected=[];foreach(self::entries($p) as $entry){foreach(['creative_id','pending_id'] as $key)if(!empty($entry[$key]))$selected[(int)$entry[$key]]=true;}foreach(HPADS_Core::all('creative') as $ad){
+        if(!self::can_use($ad,$p))continue;
+        $approved=HPADS_Approvals::approved_version($ad,(int)$p['parent_id'])??$ad;
+        if(!HPADS_Menu_Manager::fits($approved,$orientation)||!HPADS_Workflow::approved($approved,(int)$p['parent_id']))continue;
+        $out[]=['id'=>(int)$ad['id'],'revision'=>(int)$approved['data']['content_revision'],'record_revision'=>(int)$ad['revision'],'title'=>$approved['title'],'status'=>'approved','label'=>HPADS_Approvals::context($approved,(int)$p['parent_id'])['label'],'thumbnail'=>wp_get_attachment_image_url((int)($approved['data']['attachment_id']??0),'medium')?:'','can_submit'=>HPADS_Workflow::can_ad($ad,true),'selected'=>isset($selected[(int)$ad['id']])];
     }return $out;}
     static function save($p,$entries){$d=$p['data'];$d['items']=array_values($entries);$d['managed_editor']=1;return HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$p['id'],$p['revision']);}
     static function update($p,$in){
@@ -59,10 +62,12 @@ final class HPADS_Playlist_Manager {
                 $ads=$in['ads']??[];if(is_string($ads))$ads=json_decode($ads,true);if(!is_array($ads)||!$ads||count($ads)>HPADS_Playlist_Limits::TOTAL)return HPADS_Core::error('Select between 1 and 100 ads.');
                 $limit=max(HPADS_Playlist_Limits::cap($p),count($entries));$open=[];for($n=0;$n<$limit;$n++)if(empty($entries[$n]['creative_id'])&&empty($entries[$n]['pending_id']))$open[]=$n;
                 if(count($ads)>count($open))return HPADS_Core::error('There are only '.count($open).' open playlist positions. Remove ads or select fewer.');
-                $seen=[];$prepared=[];foreach($ads as $choice){if(!is_array($choice))return HPADS_Core::error('Reload the ad list and try again.');$ad=HPADS_Core::get(absint($choice['id']??0),'creative');if(!$ad||isset($seen[(int)$ad['id']])||!self::can_use($ad,$p)||!HPADS_Menu_Manager::fits($ad,$in['orientation']??'horizontal')||!HPADS_Workflow::approved($ad,(int)$p['parent_id']))return HPADS_Core::error('Every selected ad must be approved and available for this playlist.');
-                    if((int)$ad['revision']!==absint($choice['record_revision']??0)||(int)$ad['data']['content_revision']!==absint($choice['revision']??0))return HPADS_Core::error('An ad changed. Reload the picker and try again.',409);
+                $seen=[];$prepared=[];foreach($ads as $choice){if(!is_array($choice))return HPADS_Core::error('Reload the ad list and try again.');$ad=HPADS_Core::get(absint($choice['id']??0),'creative');if(!$ad||isset($seen[(int)$ad['id']])||!self::can_use($ad,$p))return HPADS_Core::error('Every selected ad must be approved and available for this playlist.');
+                    $approved=HPADS_Approvals::approved_version($ad,(int)$p['parent_id'])??$ad;
+                    if((int)$ad['revision']!==absint($choice['record_revision']??0)||(int)$approved['data']['content_revision']!==absint($choice['revision']??0))return HPADS_Core::error('An ad changed. Reload the picker and try again.',409);
+                    if(!HPADS_Menu_Manager::fits($approved,$in['orientation']??'horizontal')||!HPADS_Workflow::approved($approved,(int)$p['parent_id']))return HPADS_Core::error('Every selected ad must be approved and available for this playlist.');
                     foreach($entries as $entry)if((int)($entry['creative_id']??0)===(int)$ad['id']||(int)($entry['pending_id']??0)===(int)$ad['id'])return HPADS_Core::error('An ad is already selected in this playlist. Reload the picker.');
-                    $seen[(int)$ad['id']]=true;$item=self::snapshot($ad,$p);if(is_wp_error($item))return $item;$prepared[]=['creative_id'=>(int)$ad['id'],'snapshot'=>$item];
+                    $seen[(int)$ad['id']]=true;$item=self::snapshot($approved,$p);if(is_wp_error($item))return $item;$prepared[]=['creative_id'=>(int)$ad['id'],'snapshot'=>$item,'inactive'=>empty($approved['data']['active'])];
                 }
                 foreach($prepared as $n=>$entry)$entries[$open[$n]]=$entry;$saved=self::save($p,$entries);if(is_wp_error($saved))return $saved;
                 if(!empty($p['data']['published_version'])){$published=self::publish($p['id']);if(is_wp_error($published)){$new=HPADS_Core::get($p['id'],'playlist');HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$p['data'],$p['id'],$new['revision']);return $published;}}
@@ -78,11 +83,15 @@ final class HPADS_Playlist_Manager {
                 if($op==='remove')$entries[$index]=[];
                 elseif($op==='choose'){
                     $ad=HPADS_Core::get(absint($in['ad']??0),'creative');if(!self::can_use($ad,$p))return HPADS_Core::error('Ad unavailable for this location.',403);
-                    if(isset($in['orientation'])&&(!HPADS_Menu_Manager::fits($ad,$in['orientation'])||!HPADS_Workflow::approved($ad,(int)$p['parent_id'])))return HPADS_Core::error('Choose an approved ad with a matching output.',403);
-                    if((int)$ad['revision']!==absint($in['record_revision']??0)||(int)$ad['data']['content_revision']!==absint($in['revision']??0))return HPADS_Core::error('Ad changed. Reload the picker.',409);
+                    $revision=absint($in['revision']??0);
+                    if(!$revision||(int)$ad['revision']!==absint($in['record_revision']??0))return HPADS_Core::error('Ad changed. Reload the picker.',409);
+                    $approved=HPADS_Approvals::approved_version($ad,(int)$p['parent_id'],$revision);
+                    if(!$approved&&(int)$ad['data']['content_revision']===$revision&&HPADS_Workflow::approved($ad,(int)$p['parent_id']))$approved=$ad;
+                    if(isset($in['orientation'])&&(!$approved||!HPADS_Menu_Manager::fits($approved,$in['orientation'])))return HPADS_Core::error('Choose an approved ad with a matching output.',403);
                     foreach($entries as $n=>$entry)if($n!==$index&&((int)($entry['creative_id']??0)===(int)$ad['id']||(int)($entry['pending_id']??0)===(int)$ad['id']))return HPADS_Core::error('This ad is already selected elsewhere in this playlist.');
-                    if(HPADS_Workflow::approved($ad,(int)$p['parent_id'])){$item=self::snapshot($ad,$p);if(is_wp_error($item))return $item;$entries[$index]=['creative_id'=>(int)$ad['id'],'snapshot'=>$item];}
+                    if($approved){$item=self::snapshot($approved,$p);if(is_wp_error($item))return $item;$entries[$index]=['creative_id'=>(int)$ad['id'],'snapshot'=>$item,'inactive'=>empty($approved['data']['active'])];}
                     else{
+                        if((int)$ad['data']['content_revision']!==$revision)return HPADS_Core::error('Ad changed. Reload the picker.',409);
                         if(!HPADS_Ad_Slots::library($ad)||!HPADS_Workflow::can_ad($ad,true))return HPADS_Core::error('Submit this ad through its separate ad editor first.',403);
                         $d=$ad['data'];if(!in_array((int)$p['parent_id'],$d['locations']??[],true)){$d['locations'][]=(int)$p['parent_id'];$saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],$ad['revision']);if(is_wp_error($saved))return $saved;$ad=HPADS_Core::get($ad['id'],'creative');}
                         if(HPADS_Approvals::context($ad,(int)$p['parent_id'])['status']!=='pending'){$saved=HPADS_Approvals::submit($ad);if(is_wp_error($saved))return $saved;}
@@ -100,30 +109,22 @@ final class HPADS_Playlist_Manager {
         if(!is_wp_error($result)&&($in['operation']??'')==='choose')self::activate_pending(absint($in['ad']??0));
         return $result;
     }
-    private static function has_new_qr_settings($ad,$item,$playlist) {
-        $data=$ad['data'];
-        if ((int)($data['content_revision'] ?? 0)<=(int)($item['placement_revision'] ?? 0) ||
-            !self::can_use($ad,$playlist) || !HPADS_Workflow::approved($ad,(int)$playlist['parent_id']) ||
-            ($data['orientation'] ?? '')!==($item['orientation'] ?? '')) { return false; }
-        $enabled=!empty($data['qr_enabled']);
-        return $enabled!==!empty($item['qr_enabled']) ||
-            ($enabled && (!empty($data['qr_fixed']) || !empty($item['qr_fixed']))) ||
-            ($enabled && (string)($data['link_url']??'')!==(string)($item['landing']['external_url']??'')) ||
-            ($enabled && HPADS_Visuals::qr($data['qr_layout'] ?? [])!==HPADS_Visuals::qr($item['qr_layout'] ?? []));
-    }
-    static function publish($id,$refresh_qr=false){return HPADS_Playlist_Limits::locked($id,function()use($id,$refresh_qr){
+    static function publish($id,$apply_approved_revisions=false){return HPADS_Playlist_Limits::locked($id,function()use($id,$apply_approved_revisions){
         global $wpdb;$p=HPADS_Playlist_Limits::fresh($id,'playlist');if(!self::can_manage($p))return HPADS_Core::error('Publishing access required.',403);$items=[];$l=HPADS_Core::get($p['parent_id'],'location');if(!$l)return HPADS_Core::error('Location missing.');
         $entries=self::entries($p);
-        foreach($entries as $index=>$entry){$ad=HPADS_Core::get($entry['creative_id']??0,'creative');if(!$ad)continue;$item=$entry['snapshot']??null;if(!$item&&empty($ad['data']['active']))continue;
+        foreach($entries as $index=>$entry){$ad=HPADS_Core::get($entry['creative_id']??0,'creative');if(!$ad||!HPADS_Ad_Trash::available($ad)||!empty($ad['data']['archived']))continue;$item=$entry['snapshot']??null;
             if($item&&(int)($item['placement_id']??0)!==(int)$ad['id'])return HPADS_Core::error('Approved snapshot does not match its ad.');
-            // Use the full approved revision so its signed QR keeps the matching destination.
-            if(!$item||($refresh_qr&&empty($entry['pending_id'])&&self::has_new_qr_settings($ad,$item,$p))){
-                $item=self::snapshot($ad,$p);if(is_wp_error($item))return $item;
-                $entries[$index]['snapshot']=$item;
-            }
-            if((int)($item['placement_id']??0)!==(int)$ad['id'])return HPADS_Core::error('Approved snapshot does not match its ad.');
             [$type,$owner]=HPADS_Workflow::owner_ref($ad);if($type==='advertiser'&&!HPADS_Ad_Slots::location_allowed($owner,$l['id'])||$type==='company'&&(int)$owner!==(int)$l['parent_id'])continue;
-            $items[]=$item;
+            if($item&&(($item['owner_type']??$type)!==$type||(int)($item['owner_id']??$owner)!==(int)$owner))continue;
+            $approved=HPADS_Approvals::approved_version($ad,(int)$l['id']);
+            if(!$approved&&empty($ad['data']['workflow'])&&HPADS_Workflow::approved($ad,(int)$l['id']))$approved=$ad;
+            $newer=$approved&&(int)($approved['data']['content_revision']??0)>(int)($item['placement_revision']??0);
+            if($approved&&(!$item||($apply_approved_revisions&&$newer&&empty($entry['pending_id'])&&($approved['data']['orientation']??'')===($item['orientation']??'')))){
+                $item=self::snapshot($approved,$p);if(is_wp_error($item))return $item;
+                $entries[$index]['snapshot']=$item;
+                $entries[$index]['inactive']=empty($approved['data']['active']);
+            }
+            if($item&&empty($entries[$index]['inactive']))$items[]=$item;
         }if(count($items)>HPADS_Playlist_Limits::cap($p))return HPADS_Core::error('Playlist exceeds its active capacity.');
         if(class_exists('HPADS_Community_Sections')){
             $items=HPADS_Community_Sections::merge($p,$items);
@@ -144,11 +145,11 @@ final class HPADS_Playlist_Manager {
         if(count($items)>HPADS_Playlist_Limits::cap($p))return HPADS_Core::error('The included playlists exceed this playlist’s active placement limit. Raise the limit or remove a source playlist.');
         $manifest=['schema'=>1,'playlist_id'=>(int)$id,'location_id'=>(int)$l['id'],'purpose'=>$p['data']['purpose'],'published_at'=>gmdate('c'),'timezone'=>'UTC','site_timezone'=>wp_timezone_string(),'items'=>$items];
         $wpdb->query('START TRANSACTION');if(!$wpdb->insert(HPADS_Core::table(true),['playlist_id'=>$id,'manifest'=>wp_json_encode($manifest),'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>get_current_user_id()])){$wpdb->query('ROLLBACK');return HPADS_Core::error('Could not publish playlist.',503);}
-        $version=(int)$wpdb->insert_id;$d=$p['data'];$d['published_version']=$version;$d['managed_editor']=1;if($refresh_qr)$d['items']=$entries;$saved=HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$id,$p['revision']);if(is_wp_error($saved)){$wpdb->query('ROLLBACK');return $saved;}$wpdb->query('COMMIT');$writing=HPADS_Native_Editor::$writing;HPADS_Native_Editor::$writing=true;try{HPADS_Storage::mark_published($id);}finally{HPADS_Native_Editor::$writing=$writing;}return $version;
+        $version=(int)$wpdb->insert_id;$d=$p['data'];$d['published_version']=$version;$d['managed_editor']=1;if($apply_approved_revisions)$d['items']=$entries;$saved=HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$id,$p['revision']);if(is_wp_error($saved)){$wpdb->query('ROLLBACK');return $saved;}$wpdb->query('COMMIT');$writing=HPADS_Native_Editor::$writing;HPADS_Native_Editor::$writing=true;try{HPADS_Storage::mark_published($id);}finally{HPADS_Native_Editor::$writing=$writing;}return $version;
     });}
     static function activate_pending($adid){
         if(self::$activating)return;self::$activating=true;$actor=get_current_user_id();
-        try{foreach(HPADS_Core::entity_ids('playlist') as $id){$p=HPADS_Core::get($id,'playlist');if(!self::applies($p))continue;foreach(self::entries($p) as $index=>$entry){if((int)($entry['pending_id']??0)!==(int)$adid)continue;wp_set_current_user((int)$entry['pending_by']);$p=HPADS_Core::get($id,'playlist');$ad=HPADS_Core::get($adid,'creative');if(!$ad||(int)$ad['data']['content_revision']!==(int)$entry['pending_revision']||!HPADS_Workflow::approved($ad,(int)$p['parent_id']))continue;self::update($p,['operation'=>'choose','reservation'=>$index+1,'token'=>$p['revision'],'ad'=>$adid,'revision'=>$entry['pending_revision'],'record_revision'=>$ad['revision']]);}}
+        try{foreach(HPADS_Core::entity_ids('playlist') as $id){$p=HPADS_Core::get($id,'playlist');if(!self::applies($p))continue;foreach(self::entries($p) as $index=>$entry){if((int)($entry['pending_id']??0)!==(int)$adid)continue;wp_set_current_user((int)$entry['pending_by']);$p=HPADS_Core::get($id,'playlist');$ad=HPADS_Core::get($adid,'creative');if(!$ad||!HPADS_Approvals::approved_version($ad,(int)$p['parent_id'],(int)$entry['pending_revision']))continue;self::update($p,['operation'=>'choose','reservation'=>$index+1,'token'=>$p['revision'],'ad'=>$adid,'revision'=>$entry['pending_revision'],'record_revision'=>$ad['revision']]);}}
         }finally{wp_set_current_user($actor);self::$activating=false;}
     }
     static function ajax(){

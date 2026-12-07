@@ -13,8 +13,9 @@ class HPADS_View_As{static function state(){return $GLOBALS['preview'];}}
 class HPADS_Ad_Slots{static function enabled(){return true;}static function playlist($p){return !empty($p['data']['ad_slots']);}static function library($ad){return !empty($ad['data']['slot_library']);}static function location_allowed(...$args){return true;}}
 class HPADS_Placements{static function is_template($ad){return false;}}
 class HPADS_Menu_Manager{static function fits($ad,$orientation){return ($ad['data']['orientation']??'horizontal')===$orientation;}}
-class HPADS_Playlist_Limits{const TOTAL=100;static function locked($id,$fn){return $fn();}static function fresh($id,$kind){return HPADS_Core::get($id,$kind);}static function cap($p){return 2;}}
-class HPADS_Approvals{static function context($a,$lid){return ['status'=>$a['data']['approval']??'draft'];}static function submit($a){$GLOBALS['records'][$a['id']]['data']['approval']=!empty($GLOBALS['autoApprove'])?'approved':'pending';$GLOBALS['records'][$a['id']]['revision']++;return $a['id'];}}
+class HPADS_Playlist_Limits{const TOTAL=100;static function locked($id,$fn){return $fn();}static function fresh($id,$kind){return HPADS_Core::get($id,$kind);}static function cap($p){return 2;}static function sources($id,$location,$sources){return $sources;}}
+class HPADS_Ad_Trash{static function available($a){return true;}}
+class HPADS_Approvals{static function context($a,$lid){return ['status'=>$a['data']['approval']??'draft'];}static function approved_version($a,$lid,$expected=0){return (!$expected||(int)$a['data']['content_revision']===(int)$expected)&&HPADS_Workflow::approved($a,$lid)?$a:null;}static function submit($a){$GLOBALS['records'][$a['id']]['data']['approval']=!empty($GLOBALS['autoApprove'])?'approved':'pending';$GLOBALS['records'][$a['id']]['revision']++;return $a['id'];}}
 class HPADS_Landing_Links{static function snapshot($i){return [];}}
 class HPADS_Slot_Editor{static function can_reorder($p){return current_user_can('read');}}
 class HPADS_Storage{static function mark_published($id){}}

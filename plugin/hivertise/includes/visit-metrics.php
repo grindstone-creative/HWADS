@@ -78,7 +78,7 @@ final class HPADS_Visit_Metrics {
     }
     static function landing_url($id,$version,$context=[]){
         if($context&&!self::valid_context($context))return '';
-        $query=['adpoc_ad'=>(int)$id,'adpoc_publication'=>(int)$version,'adpoc_landing'=>self::token('landing',(int)$id,(int)$version,$context['source']??'',$context['partner']??'',$context['origin']??'',$context['journey']??'',$context['box_ref']??'')];
+        $query=['pla'=>(int)$id,'pub'=>(int)$version,'lan'=>self::token('landing',(int)$id,(int)$version,$context['source']??'',$context['partner']??'',$context['origin']??'',$context['journey']??'',$context['box_ref']??'')];
         // Keep the signed publication on the placement's native permalink so
         // WordPress and Divi receive the same singular page context as “View Ad”.
         $base=class_exists('HPADS_Native_Landing')?HPADS_Native_Landing::url((int)$id):home_url('/');

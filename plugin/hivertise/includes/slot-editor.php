@@ -26,7 +26,38 @@ final class HPADS_Slot_Editor {
         wp_enqueue_style('hwads-slot-editor',plugins_url('assets/slot-editor.css',HPADS_FILE),[],HPADS_VERSION);
         wp_localize_script('hwads-slot-editor','HivertiseSlots',['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('hwads_slot_editor'),'playlist'=>(int)$p['id'],'can_configure'=>HPADS_Core::can($p,true),'managed'=>$managed,'action'=>$managed?'hivertise_playlist_manager':'hwads_slot_editor']);
         $date=isset($_GET['hivertise_date'])&&HPADS_Credits::parse_date($_GET['hivertise_date'])?$_GET['hivertise_date']:wp_date('Y-m-d');
-        echo '<div id="hivertise-slot-editor"><div class="hivertise-slot-toolbar"><label>View reservations on <input type="date" data-date value="'.esc_attr($date).'"></label><button type="button" class="button" data-load>Show Ad Slots</button></div><div class="hivertise-slot-toolbar" data-playlist-tools hidden><button type="button" class="button button-primary" data-bulk-open>Add multiple ads</button></div><div class="hivertise-slot-preview" data-preview></div><p data-selection></p><div class="hivertise-slot-strip" data-strip></div><p data-capacity></p><div class="hivertise-slot-toolbar"><button type="button" class="button button-primary" data-choose hidden>Choose an ad</button><button type="button" class="button" data-move="-1" hidden>← Move</button><button type="button" class="button" data-move="1" hidden>Move →</button><button type="button" class="button" data-remove hidden>Remove ad</button><a class="button" data-edit hidden>Edit ad</a></div><p class="description" data-pending></p><p role="status" data-status>Loading Ad Slots…</p><dialog data-picker aria-labelledby="hivertise-picker-title"><div class="hivertise-slot-toolbar"><h2 id="hivertise-picker-title">Choose an Ad for this Ad Slot</h2><button type="button" class="button" data-close>Close</button></div><div class="hivertise-slot-toolbar"><label>Search ads <input type="search" data-search></label><label>Output <select data-orientation><option value="horizontal">Landscape · 16:9</option><option value="vertical">Portrait · 9:16</option></select></label><label>Approval <select data-filter><option value="approved">Approved</option><option value="all">All statuses</option></select></label><label>Sort by <select data-sort><option value="name">Name</option><option value="id">Ad ID</option></select></label></div><p data-bulk hidden><button type="button" class="button" data-select-visible>Select all visible approved ads</button> <span data-bulk-count>0 selected</span> <button type="button" class="button button-primary" data-bulk-add disabled>Add selected ads to next open positions</button></p><table class="widefat striped"><thead><tr><th>Preview</th><th>Name</th><th>ID</th><th>Location status</th><th>Select</th></tr></thead><tbody data-choices></tbody></table><p data-intent></p><button type="button" class="button button-primary" data-use disabled>Use this ad</button></dialog></div>';
+        echo '<div id="hivertise-slot-editor"><div class="hivertise-slot-toolbar"><label>View reservations on <input type="date" data-date value="'.esc_attr($date).'"></label><button type="button" class="button" data-load>Show Ad Slots</button></div><div class="hivertise-slot-toolbar" data-playlist-tools hidden><button type="button" class="button button-primary" data-bulk-open>Add multiple ads</button></div><div class="hivertise-slot-preview" data-preview></div><p data-selection></p><div class="hivertise-slot-strip" data-strip></div><p data-capacity></p><div class="hivertise-slot-toolbar"><button type="button" class="button button-primary" data-choose hidden>Choose an ad</button><button type="button" class="button" data-move="-1" hidden>← Move</button><button type="button" class="button" data-move="1" hidden>Move →</button><button type="button" class="button" data-remove hidden>Remove ad</button><a class="button" data-edit hidden>Edit ad</a></div><p class="description" data-pending></p><p role="status" data-status>Loading Ad Slots…</p>';
+        ?>
+        <dialog data-picker aria-labelledby="hivertise-picker-title">
+            <header class="hivertise-picker-header">
+                <div class="hivertise-picker-title">
+                    <h2 id="hivertise-picker-title">Choose an Ad for this Ad Slot</h2>
+                    <button type="button" class="button" data-close>Close</button>
+                </div>
+                <div class="hivertise-picker-filters">
+                    <label>Search ads <input type="search" data-search autofocus></label>
+                    <label>Output <select data-orientation><option value="horizontal">Landscape · 16:9</option><option value="vertical">Portrait · 9:16</option></select></label>
+                    <label>Approval <select data-filter><option value="approved">Approved</option><option value="all">All statuses</option></select></label>
+                    <label>Sort by <select data-sort><option value="name">Name</option><option value="id">ID</option></select></label>
+                </div>
+            </header>
+            <div class="hivertise-picker-list" role="region" aria-label="Available ads" tabindex="0">
+                <table class="widefat striped">
+                    <thead><tr><th scope="col">Preview</th><th scope="col">Name</th><th scope="col">ID</th><th scope="col">Location status</th><th scope="col">Actions</th></tr></thead>
+                    <tbody data-choices></tbody>
+                </table>
+            </div>
+            <footer class="hivertise-picker-footer">
+                <p data-picker-status role="status" hidden></p>
+                <div class="hivertise-picker-bulk" data-bulk hidden>
+                    <button type="button" class="button" data-select-visible>Select all visible approved ads</button>
+                    <span data-bulk-count aria-live="polite">0 selected</span>
+                    <button type="button" class="button button-primary" data-bulk-add disabled>Add selected ads</button>
+                </div>
+            </footer>
+        </dialog>
+        </div>
+        <?php
         if(!$managed)HPADS_Slot_Commerce::playlist_panel($p);
     }
     static function payload($p,$month){
@@ -70,7 +101,7 @@ final class HPADS_Slot_Editor {
     static function activate_pending($adid=0){
         if(self::$activating||!HPADS_Ad_Slots::enabled())return;self::$activating=true;$actor=get_current_user_id();
         try{global $wpdb;$sql='SELECT * FROM '.HPADS_Ad_Slots::table()." WHERE status='active' AND pending_ad_id>0";if($adid)$sql.=$wpdb->prepare(' AND pending_ad_id=%d',$adid);$rows=$wpdb->get_results($sql,ARRAY_A);
-            foreach($rows?:[] as $r){$user=get_userdata((int)$r['pending_by']);if(!$user)continue;wp_set_current_user($user->ID);$ad=HPADS_Core::get($r['pending_ad_id'],'creative');if(!$ad||(int)$ad['data']['content_revision']!==(int)$r['pending_revision']||!self::can_use($ad,$r)||!self::can_manage($r)||!HPADS_Workflow::approved($ad,(int)$r['location_id']))continue;
+            foreach($rows?:[] as $r){$user=get_userdata((int)$r['pending_by']);if(!$user)continue;wp_set_current_user($user->ID);$record=HPADS_Core::get($r['pending_ad_id'],'creative');if(!$record||!self::can_use($record,$r)||!self::can_manage($r))continue;$ad=HPADS_Approvals::approved_version($record,(int)$r['location_id'],(int)$r['pending_revision']);if(!$ad)continue;
                 $approval=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.HPADS_Ad_Slots::table('approvals').' WHERE ad_id=%d AND revision=%d AND location_id=%d',$r['pending_ad_id'],$r['pending_revision'],$r['location_id']));if(!$approval){$approval=HPADS_Ad_Slots::capture($ad,(int)$r['location_id']);if(is_wp_error($approval))continue;}if($approval)HPADS_Ad_Slots::assign((int)$r['id'],(int)$approval,true,self::token($r));
             }
         }finally{wp_set_current_user($actor);self::$activating=false;}

@@ -26,8 +26,9 @@ try {
  await page.waitForFunction(()=>document.querySelectorAll('.hivertise-slot-thumb').length===4);
  await page.locator('[data-choose]').click();await page.locator('[data-bulk]').waitFor({state:'visible'});
  await page.getByRole('checkbox',{name:'Add Approved alpha to the playlist'}).check();await page.getByRole('checkbox',{name:'Add Approved beta to the playlist'}).check();
- await page.getByRole('button',{name:'Add 2 ads to next open positions'}).click();
- await page.waitForFunction(()=>document.querySelector('[data-bulk-add]').disabled);
+ assert.equal(requests.filter(r=>r.get('operation')==='choose').length,0);
+ await page.getByRole('button',{name:'Add selected ads',exact:true}).click();
+ await page.getByRole('dialog').waitFor({state:'hidden'});
  assert.deepEqual(payload.slots.slice(1,3).map(s=>s.item.title),['Approved alpha','Approved beta']);
  assert.equal(requests.filter(r=>r.get('operation')==='bulk_add').length,1);
  assert.match(await page.locator('[data-status]').textContent(),/Added 2 ads/);

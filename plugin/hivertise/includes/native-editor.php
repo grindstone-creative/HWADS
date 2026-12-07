@@ -90,7 +90,7 @@ final class HPADS_Native_Editor {
         wp_enqueue_script('hwads-editor-guard',plugins_url('assets/editor-guard.js',HPADS_FILE),['hpads'],HPADS_VERSION,true);
         wp_localize_script('hwads-editor-guard','HWADSGuard',['postType'=>$s->post_type,'recovery'=>HPADS_Editor_Guard::recovery()]);
         wp_enqueue_script('hwads-native',plugins_url('assets/native-editor.js',HPADS_FILE),['hpads','hwads-editor-guard'],HPADS_VERSION,true);
-        $labels=['hpads_venue'=>'Save Venue','hpads_location'=>'Save Location','hpads_device'=>'Save Device','hpads_advertiser'=>'Save Advertiser'];wp_localize_script('hwads-native','HWADSNative',['saveLabel'=>$labels[$s->post_type] ?? (in_array($s->post_type,['hpads_placement','hpads_template'],true)?'Save Changes':'Save Draft'),'postType'=>$s->post_type]);
+        $labels=['hpads_venue'=>'Save Venue','hpads_location'=>'Save Location','hpads_device'=>'Save Device','hpads_advertiser'=>'Save Advertiser','hpads_template'=>'Save Changes'];wp_localize_script('hwads-native','HWADSNative',['saveLabel'=>$labels[$s->post_type] ?? 'Save Draft','postType'=>$s->post_type]);
     }
     static function boxes($type) {
         if (!self::supports($type)) { return; }
@@ -106,7 +106,7 @@ final class HPADS_Native_Editor {
         $r=self::record($post->ID);
         if (!$r) { echo '<p>Save this placement before submitting it for approval.</p>';return; }
         if (!HPADS_Workflow::can_ad($r)) { return; }
-        echo '<p><strong>'.esc_html(HPADS_Workflow::summary($r)).'</strong> · Content revision '.(int)($r['data']['content_revision'] ?? 1).'</p><p class="description">Review actions apply to the last saved revision. Save your edits before submitting or reviewing. Approval does not publish a playlist.</p>';
+        echo '<p><strong>Saved draft '.(int)($r['data']['content_revision'] ?? 1).'</strong> · '.esc_html(HPADS_Workflow::summary($r)).'</p><p class="description">Save your edits before submitting. Reviewers see the submitted version even if you keep editing your draft.</p>';
         ob_start();HPADS_Ads::controls($r);$html=ob_get_clean();
         $html=preg_replace_callback('~<form\b([^>]*)>(.*?)</form>~s',function($m) {
             $id='hwads-review-'.(count(self::$review_forms)+1);
@@ -229,9 +229,12 @@ final class HPADS_Native_Editor {
         $in['single_landing_editor']=1;
         return array_merge($in,['title'=>$raw['post_title'] ?? $post->post_title,'description'=>$raw['content'] ?? $raw['post_content'] ?? $post->post_content,'record_type'=>$post->post_type==='hpads_template'?'template':'placement','_local_dates'=>1,'id'=>$r['id'] ?? 0,'revision'=>absint($raw['hwads_revision'] ?? 0)]);
     }
-    static function preview_request(){return ($_POST['wp-preview']??'')==='dopreview';}
+    static function working_copy_request(){
+        // WordPress and Divi can autosave directly to the original draft post ID.
+        return (defined('DOING_AUTOSAVE')&&DOING_AUTOSAVE)||($_POST['wp-preview']??'')==='dopreview';
+    }
     static function validate($data,$postarr,$raw,$update) {
-        if(self::preview_request()&&in_array($data['post_type']??'',['hpads_placement','hpads_template'],true))return $data;
+        if(self::working_copy_request()&&in_array($data['post_type']??'',HPADS_Divi::types(),true))return $data;
         if(!self::$writing && $update && ($data['post_type']??'')==='hpads_playlist' && class_exists('HPADS_Ad_Slots')){$record=self::record((int)($postarr['ID']??$raw['ID']??0));if(HPADS_Ad_Slots::playlist($record)&&!HPADS_Core::can($record,true))wp_die('You may manage authorized Ad Slots, but cannot change this playlist configuration.','Hivertise',['response'=>403]);}
         if (self::$writing || !self::supports($data['post_type'] ?? '') || empty($_POST['hwads_native_nonce'])) { return $data; }
         if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['hwads_native_nonce'])),'hwads_native_save')) { wp_die('Invalid editor nonce.','HIVE',['response'=>403]); }
@@ -245,7 +248,7 @@ final class HPADS_Native_Editor {
         $data['post_status']=isset(self::CONFIG[$post->post_type])?($post->post_type==='hpads_venue' && empty($input['venue_active'])?'draft':'publish'):($post->post_type==='hpads_playlist'?(self::publishing($input)?'publish':(!empty($r['data']['published_version'])?'publish':'draft')):$data['post_status']);return $data;
     }
     static function save($pid,$post,$update) {
-        if(self::preview_request()&&in_array($post->post_type,['hpads_placement','hpads_template'],true))return;
+        if(self::working_copy_request()&&in_array($post->post_type,HPADS_Divi::types(),true))return;
         if (self::$writing || !self::supports($post->post_type) || empty($_POST['hwads_native_nonce']) || wp_is_post_revision($pid) || wp_is_post_autosave($pid)) { return; }
         if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['hwads_native_nonce'])),'hwads_native_save') || !current_user_can('edit_post',$pid)) { return; }
         self::$writing=true;
@@ -349,7 +352,7 @@ final class HPADS_Native_Editor {
         if (!self::supports($post->post_type)) { return; }$r=self::record($post->ID);
         if (isset(self::CONFIG[$post->post_type])) { echo '<div class="misc-pub-section">Save makes this record available immediately. No approval or player-publication step is required.</div>';if ($r && $post->post_type==='hpads_device') { echo '<div class="misc-pub-section"><strong>Device status</strong><p>'.HPADS_Admin::status($r['id'],true).'</p></div>'; }return; }
         if (in_array($post->post_type,['hpads_placement','hpads_template'],true)) { [, $d]=self::context($post);echo '<div class="misc-pub-section hwads-external-url">';HPADS_Admin::field('External URL (optional)','hwads[link_url]',$d['link_url'] ?? '','url');echo '<input type="hidden" name="hwads[landing_options]" value="1">';HPADS_Admin::check('Show ad placement on page','hwads[show_ad_on_page]',$d['show_ad_on_page'] ?? true);HPADS_Admin::check('Show page title','hwads[show_page_title]',$d['show_page_title'] ?? true);HPADS_Admin::check('Show company or advertiser logo','hwads[show_logo_on_page]',$d['show_logo_on_page'] ?? true);echo '</div>'; }
-        if ($post->post_type!=='hpads_playlist') { echo '<div class="misc-pub-section">Changes go live when you publish or update the playlist.</div>'; }
+        if ($post->post_type==='hpads_placement') { echo '<div class="misc-pub-section">Save Draft keeps changes private. Use Ad Approvals when you’re ready to submit.</div>'; }
 
         if($r&&$post->post_type==='hpads_placement'&&HPADS_Placements::published_item($r['id']))echo '<div class="misc-pub-section"><a target="_blank" rel="noopener" href="'.esc_url(HPADS_Placements::public_url($r['id'])).'">View Ad</a></div>';
         if ($r && $post->post_type==='hpads_template') { echo '<div class="misc-pub-section"><a class="button" target="_blank" rel="noopener" href="'.esc_url(HPADS_Placements::preview_url($r['id'])).'">Preview Ad Template</a><p>Private preview of the last saved template.</p></div>'; }

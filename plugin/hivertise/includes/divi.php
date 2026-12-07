@@ -18,6 +18,7 @@ final class HPADS_Divi {
     }
     static function editor_url($pid) { return HIVE_URLs::query('et_fb','1',get_preview_post_link($pid)); }
     static function sync($pid,$post,$update) {
+        if (HPADS_Native_Editor::working_copy_request()) { return; }
         if (!self::editor_enabled() || self::$syncing || HPADS_Native_Editor::$writing || !in_array($post->post_type,self::types(),true) || !empty($_POST['hwads_native_nonce']) || wp_is_post_revision($pid) || wp_is_post_autosave($pid) || !current_user_can('edit_post',$pid) || HPADS_View_As::state()) { return; }
         $r=HPADS_Post_Types::record($pid);
         if (!$r || !HPADS_Workflow::can_ad($r,true) || (($r['data']['description'] ?? '')===$post->post_content && $r['title']===$post->post_title)) { return; }
@@ -50,8 +51,8 @@ final class HPADS_Divi {
         foreach (['_et_pb_use_builder','_et_pb_page_layout','_et_pb_side_nav','_hwads_divi_starter'] as $key) { $value=self::stored_meta($source,$key);if ($value!=='') { update_post_meta($destination,$key,$value); } }
     }
     static function prepare_modules($content) {
-        // The public ?adpoc_ad route is not a normal singular builder query.
-        // Divi can therefore skip registering its modules even though this frozen body needs them.
+        // Divi may defer module registration on requests whose published body
+        // uses the builder but whose editable post currently uses plain text.
         if (!preg_match('/\[et_pb_[a-z0-9_]+(?:\s|\])/', $content) || shortcode_exists('et_pb_section')) { return; }
         if (function_exists('et_builder_init_global_settings')) { et_builder_init_global_settings(); }
         if (function_exists('et_builder_add_main_elements')) { et_builder_add_main_elements(); }

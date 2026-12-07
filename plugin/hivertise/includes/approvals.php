@@ -3,6 +3,77 @@ if (!defined('ABSPATH')) { exit; }
 /** Venue policy and per-reviewer votes. Published manifests remain immutable. */
 final class HPADS_Approvals {
     static function placement($ad) { return ($ad['data']['record_type'] ?? '')==='placement'; }
+    private static function snapshot($ad) {
+        $data=$ad['data'];
+        unset($data['review_submission'],$data['approved_revisions'],$data['review_history']);
+        if(!array_key_exists('review_divi_builder',$data))$data['review_divi_builder']=HPADS_Divi::custom_layout($ad['id']);
+        return ['title'=>$ad['title'],'parent_id'=>$ad['parent_id'],'data'=>$data];
+    }
+    static function submitted($ad) {
+        $snapshot=$ad['data']['review_submission']??null;
+        if(is_array($snapshot))return array_replace($ad,$snapshot);
+        // Existing submissions remain valid. Freeze them when the next edit or vote occurs.
+        return !empty($ad['data']['submission_revision'])&&(int)$ad['data']['submission_revision']===(int)($ad['data']['content_revision']??1)?$ad:null;
+    }
+    static function submission_token($ad) {
+        $d=$ad['data'];
+        return (string)($d['review_token']??hash('sha256',$ad['id'].'|'.$d['submission_revision'].'|'.($d['submitted_at']??'')));
+    }
+    private static function pending($submitted) {
+        if(!$submitted)return false;
+        foreach($submitted['data']['locations']??[] as $lid)if(self::context($submitted,$lid)['status']==='pending')return true;
+        return false;
+    }
+    private static function in_scope($ad,$revision) {
+        return empty($ad['data']['archived'])&&HPADS_Ad_Trash::available($ad)&&HPADS_Workflow::owner_ref($ad)===HPADS_Workflow::owner_ref($revision);
+    }
+    static function can_inspect($ad) {
+        $revision=self::submitted($ad);
+        if(!$revision||!self::in_scope($ad,$revision)||!current_user_can('hpads_access'))return false;
+        if(HPADS_Workflow::can_ad($ad,true)||HPADS_Workflow::global_staff())return true;
+        return self::visible($revision);
+    }
+    static function review_target($ad,$revision,$token) {
+        $submitted=self::submitted($ad);
+        return $submitted&&self::can_inspect($ad)&&(int)$submitted['data']['content_revision']===(int)$revision&&hash_equals(self::submission_token($submitted),$token)?$submitted:null;
+    }
+    static function approved_version($ad,$lid,$expected=0) {
+        if(empty($ad['data']['workflow'])||!self::placement($ad)||!empty($ad['data']['archived']))return null;
+        $candidates=[self::submitted($ad)];
+        foreach($ad['data']['approved_revisions']??[] as $snapshot){
+            if(in_array((int)$lid,$snapshot['data']['approved_locations']??[],true))$candidates[]=array_replace($ad,$snapshot);
+        }
+        $candidates[]=$ad;
+        usort($candidates,fn($a,$b)=>(int)($b['data']['content_revision']??0)<=>(int)($a['data']['content_revision']??0));
+        foreach($candidates as $candidate){
+            if(!$candidate||$expected&&(int)$candidate['data']['content_revision']!==(int)$expected||!self::in_scope($ad,$candidate))continue;
+            if(self::context($candidate,$lid)['status']==='approved')return $candidate;
+        }
+        return null;
+    }
+    static function media_matches($ad) {
+        $d=$ad['data'];
+        if(empty($d['review_media_hash']))return true;
+        $path=get_attached_file((int)$d['attachment_id']);
+        return $path&&is_readable($path)&&hash_file('sha256',$path)===$d['review_media_hash'];
+    }
+    private static function remember_approved($data,$candidate) {
+        $approved=[];
+        foreach($candidate['data']['locations']??[] as $lid)if(self::context($candidate,$lid)['status']==='approved')$approved[]=(int)$lid;
+        if(!$approved)return $data;
+        $snapshot=self::snapshot($candidate);$snapshot['data']['approved_locations']=$approved;
+        $revision=(int)$snapshot['data']['content_revision'];$versions=$data['approved_revisions']??[];
+        $versions[$revision]=$snapshot;
+        // Keep the most recent approved revision for each destination. A newer
+        // submission does not replace a still-approved version at another venue.
+        krsort($versions,SORT_NUMERIC);$seen=[];$retained=[];
+        foreach($versions as $number=>$version){
+            $locations=$version['data']['approved_locations']??[];
+            if(array_diff($locations,$seen)){$retained[$number]=$version;$seen=array_merge($seen,$locations);}
+        }
+        $data['approved_revisions']=$retained;
+        return $data;
+    }
     static function candidates($venue) {
         $out=[];
         foreach (get_users(['orderby'=>'display_name']) as $u) {
@@ -32,7 +103,7 @@ final class HPADS_Approvals {
         foreach (['any'=>'Any one selected reviewer','all'=>'Every selected reviewer'] as $key=>$label) { echo '<p><label><input type="radio" name="ad_approval_mode" value="'.esc_attr($key).'" '.checked($p['mode'],$key,false).'> '.esc_html($label).'</label></p>'; }
         HPADS_Admin::multi('Selected reviewers','ad_approval_reviewers',$choices,$p['reviewers']);
         if (!$id) { echo '<p>Save this venue, assign its staff in HIVE → Users, then select reviewers here.</p>'; }
-        echo '<p class="description">Only selected authorized staff can approve. Every selected reviewer means this list, not all venue users. Changes require pending ads to be resubmitted; already published versions keep playing. SuperAdmin-authored revisions have a separate audited bypass.</p>';
+        echo '<p class="description">Only selected authorized staff can approve. Every selected reviewer means this list, not all venue users. New draft changes require a separate submission. Published ads keep playing. SuperAdmin-authored revisions have a separate audited bypass.</p>';
     }
     static function save_policy($in,$r,$d) {
         if (empty($in['ad_approval_settings'])) { return $d; }
@@ -44,8 +115,14 @@ final class HPADS_Approvals {
     }
     static function authored($d,$previous=null,$title=null) {
         if ($previous && ($title===null || $title===$previous['title'])) {
-            $ignore=array_fill_keys(['workflow','content_revision','state','submission_revision','submitted_at','submitted_by','reviews','manager_review','approved_locations','review_history','approval_override'],true);
+            $ignore=array_fill_keys(['workflow','content_revision','state','submission_revision','submitted_at','submitted_by','reviews','manager_review','approved_locations','review_history','approval_override','review_submission','approved_revisions','review_token'],true);
             if (array_diff_key($d,$ignore)==array_diff_key($previous['data'],$ignore)) { return $previous['data']; }
+        }
+        if($previous&&self::placement($previous)){
+            $submitted=self::submitted($previous);
+            if($submitted&&!isset($d['review_submission']))$d['review_submission']=self::snapshot($submitted);
+            if($submitted)$d=self::remember_approved($d,$submitted);
+            unset($d['submitted_at'],$d['submitted_by'],$d['review_token']);
         }
         unset($d['approval_override']);
         if (($d['record_type'] ?? '')==='placement' && HPADS_Core::owner() && !HPADS_View_As::state()) {
@@ -78,14 +155,15 @@ final class HPADS_Approvals {
         return false;
     }
     static function can_review($ad,$lid) {
-        if (HPADS_View_As::state() || !self::placement($ad)) { return false; }
-        $c=self::context($ad,$lid);
+        $submitted=self::submitted($ad);
+        if (HPADS_View_As::state() || !self::placement($ad)||!$submitted||!self::in_scope($ad,$submitted)) { return false; }
+        $c=self::context($submitted,$lid);
         return $c['status']==='pending' && in_array(get_current_user_id(),$c['reviewers'],true);
     }
     static function needs_me($ad,$lid) {
         if (!self::can_review($ad,$lid)) { return false; }
-        $c=self::context($ad,$lid);$vote=$c['votes'][(string)get_current_user_id()] ?? [];
-        return ($vote['status'] ?? '')!=='approved' || (int)($vote['revision'] ?? 0)!==(int)$ad['data']['content_revision'];
+        $submitted=self::submitted($ad);$c=self::context($submitted,$lid);$vote=$c['votes'][(string)get_current_user_id()] ?? [];
+        return ($vote['status'] ?? '')!=='approved' || (int)($vote['revision'] ?? 0)!==(int)$submitted['data']['content_revision'];
     }
     static function submit($ad) {
         if (HPADS_View_As::state() || !HPADS_Workflow::can_ad($ad,true)) { return HPADS_Core::error('Only the ad owner team or a producer can submit it.',403); }
@@ -95,21 +173,59 @@ final class HPADS_Approvals {
         if($library){if(empty($d['attachment_id'])||empty($d['locations']))return HPADS_Core::error('Choose eligible media and authorized locations before submitting.');foreach($d['locations'] as $lid)if(!HPADS_Ad_Slots::owner_location_allowed($type,$oid,$lid))return HPADS_Core::error('Advertiser location access is required.',403);}
         if (!$library && (!$rotation || (!HPADS_Placements::can_bind($type,$oid,$rotation) && !HPADS_Content_Access::grant($ad,true)) || empty($d['attachment_id']) || ($d['locations'] ?? [])!==[(int)$rotation['parent_id']])) { return HPADS_Core::error('Choose eligible media and a playlist destination before submitting.'); }
         $needed=false;
+        $submitted=self::submitted($ad);$media_changed=$submitted&&!self::media_matches($submitted);
         foreach ($d['locations'] as $lid) { $c=self::context($ad,$lid);if ($c['status']==='setup' || $c['status']==='unavailable') { return HPADS_Core::error($c['label']); }if (in_array($c['status'],['draft','rejected'],true)) { $needed=true; } }
+        if($media_changed&&(int)$d['content_revision']===(int)$submitted['data']['content_revision'])return HPADS_Core::error('Save a new draft with the replacement media before submitting.');
         if (!$needed && (!$library || array_filter($d['locations'],function($lid)use($ad){return self::context($ad,$lid)['status']==='pending';}))) { return HPADS_Core::error('This revision is already approved or submitted.'); }
-        $d['submission_revision']=(int)$d['content_revision'];$d['submitted_by']=get_current_user_id();$d['submitted_at']=gmdate('c');$d['state']='venue_review';$d['manager_review']=[];$d['approved_locations']=[];$d['reviews']=[];
+        $d['submission_revision']=(int)$d['content_revision'];$d['submitted_by']=get_current_user_id();$d['submitted_at']=gmdate('c');$d['review_token']=wp_generate_uuid4();$d['state']='venue_review';$d['manager_review']=[];$d['approved_locations']=[];$d['reviews']=[];
         foreach ($d['locations'] as $lid) { $l=HPADS_Core::get($lid,'location');$d['reviews'][(string)$lid]=['policy_hash'=>self::policy($l['parent_id'])['hash'],'votes'=>[],'status'=>'pending','revision'=>$d['content_revision']]; }
         $d['review_history'][]=['stage'=>'submitted','revision'=>$d['content_revision'],'by'=>get_current_user_id(),'at'=>gmdate('c')];$d['review_history']=array_slice($d['review_history'],-100);
+        $path=get_attached_file((int)$d['attachment_id']);
+        $hash=$path&&is_readable($path)?hash_file('sha256',$path):false;
+        if(!$hash)return HPADS_Core::error('The ad media could not be read. Re-upload it before submitting.');
+        $candidate=$ad;$candidate['data']=$d;$candidate['data']['review_media_hash']=$hash;
+        $d['review_submission']=self::snapshot($candidate);
+        $d=self::remember_approved($d,$candidate);
         $saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}if(!is_wp_error($saved))do_action('hivertise_ad_approval_changed',$ad['id']);return $saved;
     }
-    static function review($ad,$lid,$decision,$note) {
+    static function withdraw($ad,$token) {
+        if(HPADS_View_As::state()||!self::can_inspect($ad)||!HPADS_Workflow::can_ad($ad,true))return HPADS_Core::error('Only the ad owner team or a producer can withdraw it.',403);
+        $submitted=self::submitted($ad);
+        if(!self::pending($submitted)||!hash_equals(self::submission_token($submitted),$token))return HPADS_Core::error('This submission is no longer awaiting review. Reload the ad.',409);
+        $d=self::remember_approved($ad['data'],$submitted);
+        $revision=(int)$submitted['data']['content_revision'];
+        unset($d['review_submission']);
+        if($revision===(int)$d['content_revision']){
+            $d['submission_revision']=0;$d['state']='draft';$d['reviews']=[];$d['approved_locations']=[];
+            unset($d['submitted_at'],$d['submitted_by'],$d['review_token']);
+        }
+        $d['review_history'][]=['stage'=>'withdrawn','revision'=>$revision,'by'=>get_current_user_id(),'at'=>gmdate('c')];
+        $d['review_history']=array_slice($d['review_history'],-100);
+        $saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);
+        if(!is_wp_error($saved))do_action('hivertise_ad_approval_changed',$ad['id']);
+        return $saved;
+    }
+    static function review($ad,$lid,$decision,$note,$expected=0,$token='') {
         if (!self::can_review($ad,$lid)) { return HPADS_Core::error('You are not an authorized pending reviewer for this revision and venue.',403); }
         if (!in_array($decision,['approved','rejected','denied'],true)) { return HPADS_Core::error('Choose approve, request changes or deny.'); }
-        $d=$ad['data'];$entry=['status'=>$decision,'by'=>get_current_user_id(),'at'=>gmdate('c'),'revision'=>(int)$d['content_revision'],'note'=>substr(sanitize_textarea_field($note),0,1000)];
-        $d['reviews'][(string)$lid]['votes'][(string)get_current_user_id()]=$entry;$d['review_history'][]=array_merge(['stage'=>'venue','location_id'=>(int)$lid],$entry);$d['review_history']=array_slice($d['review_history'],-100);
-        $candidate=$ad;$candidate['data']=$d;$c=self::context($candidate,$lid);$d['reviews'][(string)$lid]['status']=$c['status'];$d['approved_locations']=[];
-        foreach ($d['locations'] as $target) { if (self::context($candidate,$target)['status']==='approved') { $d['approved_locations'][]=(int)$target; } }
-        if ($decision==='rejected') { $d['state']='changes_requested'; }if($decision==='denied'){$d['state']='denied';}
+        $candidate=self::submitted($ad);$revision=(int)$candidate['data']['content_revision'];
+        if($expected&&($revision!==$expected||!hash_equals(self::submission_token($candidate),$token)))return HPADS_Core::error('The submission changed. Open the current submission before reviewing.',409);
+        if($decision==='approved'&&!self::media_matches($candidate))return HPADS_Core::error('The submitted media changed. Ask the author to submit the saved draft again.',409);
+        $entry=['status'=>$decision,'by'=>get_current_user_id(),'at'=>gmdate('c'),'revision'=>$revision,'note'=>substr(sanitize_textarea_field($note),0,1000)];
+        $candidate['data']['reviews'][(string)$lid]['votes'][(string)get_current_user_id()]=$entry;
+        $candidate['data']['reviews'][(string)$lid]['status']=self::context($candidate,$lid)['status'];
+        $candidate['data']['approved_locations']=[];
+        foreach($candidate['data']['locations'] as $target)if(self::context($candidate,$target)['status']==='approved')$candidate['data']['approved_locations'][]=(int)$target;
+        if($decision==='rejected')$candidate['data']['state']='changes_requested';
+        if($decision==='denied')$candidate['data']['state']='denied';
+        $d=$ad['data'];
+        if($revision===(int)$d['content_revision']){
+            foreach(['reviews','approved_locations','state'] as $field)$d[$field]=$candidate['data'][$field];
+        }
+        $d['review_submission']=self::snapshot($candidate);
+        $d=self::remember_approved($d,$candidate);
+        $d['review_history'][]=array_merge(['stage'=>'venue','location_id'=>(int)$lid],$entry);
+        $d['review_history']=array_slice($d['review_history'],-100);
         $saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}if(!is_wp_error($saved))do_action('hivertise_ad_approval_changed',$ad['id']);return $saved;
     }
     static function summary($ad) {
@@ -119,42 +235,64 @@ final class HPADS_Approvals {
         if (!HPADS_Core::owner() || HPADS_View_As::state() || !self::placement($ad)) { return HPADS_Core::error('Only SuperAdmin can bypass review.',403); }
         $d=self::authored($ad['data']);$saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}if(!is_wp_error($saved))do_action('hivertise_ad_approval_changed',$ad['id']);return $saved;
     }
-    static function controls($ad) {
-        if (!HPADS_Workflow::can_ad($ad)) { return; }
+    static function controls($ad,$review_screen=false) {
+        if($review_screen?!self::can_inspect($ad):!HPADS_Workflow::can_ad($ad))return;
+        $submitted=self::submitted($ad);
+        $record=$review_screen?$submitted:$ad;
         $resubmit=false;
-        foreach ($ad['data']['locations'] ?? [] as $lid) {
-            $c=self::context($ad,$lid);$l=HPADS_Core::get($lid,'location');if (!$l) { continue; }
+        foreach ($record['data']['locations'] ?? [] as $lid) {
+            $c=self::context($record,$lid);$l=HPADS_Core::get($lid,'location');if (!$l) { continue; }
             echo '<h3>'.esc_html($l['title']).'</h3><p><strong>'.esc_html($c['label']).'</strong></p>';
             if (isset($c['mode']) && in_array($c['status'],['pending','rejected','approved'],true) && isset($c['votes'])) {
                 echo '<p>'.($c['mode']==='all'?'Every selected reviewer':'Any one selected reviewer').'</p><ul>';
                 foreach ($c['reviewers'] as $uid) { $u=get_user_by('id',$uid);$v=$c['votes'][(string)$uid] ?? [];echo '<li>'.esc_html(($u?$u->display_name:'Unavailable reviewer').' · '.ucfirst($v['status'] ?? 'pending')).(!empty($v['note'])?' — '.esc_html($v['note']):'').'</li>'; }echo '</ul>';
             }
             if (in_array($c['status'],['draft','rejected'],true)) { $resubmit=true; }
-            if (self::can_review($ad,$lid)) {
-                HPADS_Admin::begin('creative',$ad,'venue_review');echo '<input type="hidden" name="location_id" value="'.(int)$lid.'"><p><label>Review note (optional)<br><textarea name="review_note" rows="3" class="widefat"></textarea></label></p><p><button type="submit" class="button button-primary" name="decision" value="approved">Approve Ad</button> <button type="submit" class="button" name="decision" value="rejected">Request Changes</button> <button type="submit" class="button" name="decision" value="denied">Deny Ad</button></p></form>';
+            if ($review_screen&&self::can_review($ad,$lid)) {
+                HPADS_Admin::begin('creative',$ad,'venue_review');echo '<input type="hidden" name="location_id" value="'.(int)$lid.'"><input type="hidden" name="review_revision" value="'.(int)$submitted['data']['content_revision'].'"><input type="hidden" name="review_token" value="'.esc_attr(self::submission_token($submitted)).'"><p><label>Review note (optional)<br><textarea name="review_note" rows="3" class="widefat"></textarea></label></p><p><button type="submit" class="button button-primary" name="decision" value="approved">Approve Revision</button> <button type="submit" class="button" name="decision" value="rejected">Request Changes</button> <button type="submit" class="button" name="decision" value="denied">Deny Ad</button></p></form>';
             }
         }
-        if ($resubmit && HPADS_Workflow::can_ad($ad,true) && !HPADS_View_As::state()) { HPADS_Admin::begin('creative',$ad,'submit_ad');echo '<p>Submit the last saved revision. Edits reset approvals.</p>';submit_button('Submit for Approval','primary','submit',false);echo '</form>'; }
-        if (HPADS_Core::owner() && !HPADS_View_As::state() && empty($ad['data']['approval_override'])) { HPADS_Admin::begin('creative',$ad,'superadmin_approve');submit_button('Approve This Revision as SuperAdmin','secondary','submit',false);echo '<p class="description">Records an explicit SuperAdmin bypass for this saved revision only.</p></form>'; }
+        if(!$review_screen&&$submitted&&self::can_inspect($ad)){
+            echo '<p>Submitted revision '.(int)$submitted['data']['content_revision'].'. <a href="'.esc_url(self::url($ad)).'">View submitted revision</a></p>';
+            if(self::pending($submitted)&&HPADS_Workflow::can_ad($ad,true)&&!HPADS_View_As::state()){
+                HPADS_Admin::begin('creative',$ad,'withdraw_submission');
+                echo '<input type="hidden" name="review_token" value="'.esc_attr(self::submission_token($submitted)).'">';
+                submit_button('Withdraw Submission','secondary','submit',false);
+                echo '<p class="description">Cancel pending review and keep the saved draft.</p></form>';
+            }
+        }
+        if (!$review_screen&&$resubmit && HPADS_Workflow::can_ad($ad,true) && !HPADS_View_As::state()) {
+            $replacing=self::pending($submitted);
+            HPADS_Admin::begin('creative',$ad,'submit_ad');
+            echo '<p>'.($replacing?'Send the last saved draft and restart review. Reviewers will need to approve the new revision.':'Send the last saved draft to reviewers.').'</p>';
+            submit_button($replacing?'Replace Submission':'Submit for Review','primary','submit',false);echo '</form>';
+        }
+        if (!$review_screen&&HPADS_Core::owner() && !HPADS_View_As::state() && empty($ad['data']['approval_override'])) { HPADS_Admin::begin('creative',$ad,'superadmin_approve');submit_button('Approve This Revision as SuperAdmin','secondary','submit',false);echo '<p class="description">Records an explicit SuperAdmin bypass for this saved revision only.</p></form>'; }
         echo '<p class="description">The published version stays live while changes are reviewed. Approval alone does not publish a playlist.</p>';
     }
     static function rows($mine=false) {
-        $rows=[];foreach (HPADS_Core::all('creative') as $ad) { if (!self::placement($ad) || empty($ad['data']['submitted_at']) || empty($ad['data']['submission_revision'])) { continue; }
-            foreach ($ad['data']['locations'] ?? [] as $lid) { $l=HPADS_Core::get($lid,'location');if (!$l) { continue; }
+        $rows=[];foreach (HPADS_Core::entity_ids('creative') as $id) {
+            $ad=HPADS_Core::get($id,'creative');if(!self::placement($ad)||!self::can_inspect($ad))continue;
+            $submitted=self::submitted($ad);if(empty($submitted['data']['submitted_at']))continue;
+            foreach ($submitted['data']['locations'] ?? [] as $lid) { $l=HPADS_Core::get($lid,'location');if (!$l) { continue; }
                 $scoped=HPADS_Workflow::global_staff() || in_array((int)$l['parent_id'],HPADS_Core::assigned('companies'),true);
-                if (!$scoped || $mine && !self::needs_me($ad,$lid)) { continue; }$rows[]=['ad'=>$ad,'location'=>$l,'context'=>self::context($ad,$lid)];
+                if (!$scoped || $mine && !self::needs_me($ad,$lid)) { continue; }$rows[]=['ad'=>$submitted,'location'=>$l,'context'=>self::context($submitted,$lid)];
             }
         }usort($rows,function($a,$b){return strcmp($b['ad']['data']['submitted_at'],$a['ad']['data']['submitted_at']);});return $rows;
     }
-    static function url($ad) { return HPADS_Core::can($ad,true)?HPADS_Admin::url('creative',$ad['id']).'#hwads-approvals':add_query_arg('review',$ad['id'],HPADS_Admin::url('approvals')); }
+    static function url($ad) { return HIVE_URLs::query('review',$ad['id'],HPADS_Admin::url('approvals')); }
     static function page() {
         if (!current_user_can('hpads_access')) { HPADS_Admin::fail('Access denied.'); }
         if (!empty($_GET['review'])) {
-            $ad=HPADS_Core::get(absint($_GET['review']),'creative');if (!$ad || !self::placement($ad) || !HPADS_Workflow::can_ad($ad)) { HPADS_Admin::fail('Placement unavailable.'); }
-            echo '<p><a href="'.esc_url(HPADS_Admin::url('approvals')).'">← Approvals</a></p><h2>'.esc_html($ad['title']).'</h2><p>Reviewing saved content revision '.(int)$ad['data']['content_revision'].'. Review access does not grant editing access.</p>';
-            $preview=HIVE_URLs::query(['action'=>'hpads_ad_review_preview','id'=>$ad['id']],admin_url('admin-post.php'));
-            echo '<iframe title="Saved placement preview" style="width:100%;max-width:900px;aspect-ratio:'.(int)($ad['data']['width'] ?? 1920).'/'.(int)($ad['data']['height'] ?? 1080).';border:0" src="'.esc_url($preview).'"></iframe>';
-            echo '<p><a class="button" target="_blank" rel="noopener" href="'.esc_url(HPADS_Placements::preview_url($ad['id'])).'">Preview Landing Page</a></p><p>External link: '.esc_html($ad['data']['link_url'] ?? 'None').'</p>';self::controls($ad);return;
+            $ad=HPADS_Core::get(absint($_GET['review']),'creative');if (!$ad || !self::placement($ad) || !self::can_inspect($ad)) { HPADS_Admin::fail('Submitted revision unavailable.'); }
+            $submitted=self::submitted($ad);$data=$submitted['data'];$revision=(int)$data['content_revision'];
+            echo '<p><a href="'.esc_url(HPADS_Admin::url('approvals')).'">← Approvals</a></p><h2>'.esc_html($submitted['title']).'</h2><p>Reviewing submitted revision '.(int)$revision.'. Later draft changes are kept separate.</p>';
+            $preview=HIVE_URLs::query(['action'=>'hpads_ad_review_preview','id'=>$ad['id'],'review_revision'=>$revision,'review_token'=>self::submission_token($submitted)],admin_url('admin-post.php'));
+            echo '<iframe title="Submitted ad preview" style="width:100%;max-width:900px;aspect-ratio:'.max(1,(int)($data['width']??1920)).'/'.max(1,(int)($data['height']??1080)).';border:0" src="'.esc_url($preview).'"></iframe>';
+            $landing=HIVE_URLs::query(['adpoc_review_landing'=>$ad['id'],'review_revision'=>$revision,'review_token'=>self::submission_token($submitted)],home_url('/'));
+            echo '<p><a class="button" target="_blank" rel="noopener" href="'.esc_url($landing).'">Preview Submitted Landing Page</a>';
+            if(HPADS_Placements::published_item($ad['id']))echo ' <a class="button" target="_blank" rel="noopener" href="'.esc_url(HPADS_Placements::public_url($ad['id'])).'">View Live Landing Page</a>';
+            echo '</p><p>External link: '.esc_html($data['link_url'] ?? 'None').'</p>';self::controls($ad,true);return;
         }
         $mine=($_GET['view'] ?? 'mine')!=='all';$all=self::rows(false);$needs=self::rows(true);
         echo '<p>Review ads submitted to your venues.</p><nav class="nav-tab-wrapper">';

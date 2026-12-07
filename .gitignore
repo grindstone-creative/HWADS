@@ -31,3 +31,4 @@ tests/**/*.png
 !dist/hivertise-0.0.59.zip
 !dist/hivertise-0.0.60.zip
 !dist/hivertise-0.0.62.zip
+!dist/hivertise-0.0.64.zip

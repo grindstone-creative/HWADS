@@ -56,7 +56,7 @@ final class HPADS_Placements {
         if (is_wp_error($id)) { wp_send_json_error(['message'=>$id->get_error_message()],400); }
         wp_send_json_success(['id'=>(int)$id,'title'=>HPADS_Core::get($id)['title'],'edit'=>HPADS_Admin::url('templates',$id)]);
     }
-    static function public_url($id) { return class_exists('HPADS_Native_Landing')?HPADS_Native_Landing::url($id):add_query_arg('adpoc_ad',(int)$id,home_url('/')); }
+    static function public_url($id) { return class_exists('HPADS_Native_Landing')?HPADS_Native_Landing::url($id):add_query_arg('pla',(int)$id,home_url('/')); }
     /** Editor QR codes target the published snapshot, never an untracked landing URL. */
     static function qr_url($id) {
         $item=self::published_item($id);
@@ -94,14 +94,25 @@ final class HPADS_Placements {
     static function public_page() {
         if(class_exists('HPADS_Native_Landing')&&HPADS_Native_Landing::builder_request())return;
         $native=class_exists('HPADS_Native_Landing')&&HPADS_Native_Landing::$native_request;
-        if (!isset($_GET['adpoc_ad'])&&!$native) { return; }
-        $id=isset($_GET['adpoc_ad'])?absint($_GET['adpoc_ad']):HPADS_Native_Landing::$requested;$signed=isset($_GET['adpoc_publication'])||isset($_GET['adpoc_landing']);
-        if($signed){$item=HPADS_Visit_Metrics::resolve('landing',$id,absint($_GET['adpoc_publication']??0),$_GET['adpoc_landing']??'',HPADS_Visit_Metrics::query_context($_GET));}
-        else{$item=self::published_item($id);}
+        $placement=$_GET['pla']??$_GET['adpoc_ad']??null;
+        if ($placement===null&&!$native) { return; }
+        $requested=$native?HPADS_Native_Landing::$requested:0;
+        $id=$placement===null?$requested:(is_scalar($placement)&&ctype_digit((string)$placement)?(int)$placement:0);
+        $publication=$_GET['pub']??$_GET['adpoc_publication']??null;
+        $grant=$_GET['lan']??$_GET['adpoc_landing']??null;
+        $signed=$publication!==null||$grant!==null;
+        $item=null;
+        if($id&&(!$native||$requested===$id)){
+            if($signed){
+                $version=is_scalar($publication)&&ctype_digit((string)$publication)?(int)$publication:0;
+                $item=HPADS_Visit_Metrics::resolve('landing',$id,$version,$grant,HPADS_Visit_Metrics::query_context($_GET));
+            }else{
+                $item=self::published_item($id);
+            }
+        }
 
         if (!$item) { status_header(404);nocache_headers();wp_die('This ad is not published.','HIVE',['response'=>404]); }
         if($native&&HPADS_Native_Landing::$old_slug&&!$signed){wp_safe_redirect(self::public_url($id),301);exit;}
-        if($native)HPADS_Native_Landing::public_context($item);
         nocache_headers();
         if(($_GET['adpoc_source']??'')==='qr'&&!$signed){
             HPADS_Visit_Metrics::record('qr_legacy',['placement_id'=>$id]);
@@ -109,36 +120,30 @@ final class HPADS_Placements {
             if($external){header('X-Robots-Tag: noindex, nofollow');wp_redirect($external,302,'HIVE');exit;}
         }
         $item['tracking_context']=HPADS_Event_Ledger::journey($item);
+        if(!HPADS_Native_Landing::public_context($item)){
+            wp_die('This ad is unavailable.','HIVE',['response'=>404]);
+        }
         HPADS_Visit_Metrics::record('landing',$item);
         header('Referrer-Policy: no-referrer');
         wp_enqueue_script('hwads-action-links',plugins_url('assets/action-links.js',HPADS_FILE),[],HPADS_VERSION,true);
-        $item['landing']['links']=['schema'=>1,'items'=>HPADS_Landing_Links::catalog($item)];
-        $item['landing']['main_text']=HPADS_Landing_Links::rewrite(HPADS_Landing_Layout::text($item['landing']),$item);
-        $item['landing']['description']=HPADS_Landing_Links::rewrite($item['landing']['description']??'',$item);
-        if(!empty($item['landing']['external_url']))$item['landing']['external_url']=HPADS_Visit_Metrics::url('landing_link',$id,$item['version_id'],$item['tracking_context']);
-        status_header(200); header('Content-Type: text/html; charset=UTF-8');header('X-Robots-Tag: noindex, follow');
-        $d=$item['landing'] ?? [];
-        if (HPADS_Landing_Layout::render($item)) { exit; }
-        $pid=HPADS_Storage::post_id($item['placement_id']);$GLOBALS['post']=get_post($pid);if ($GLOBALS['post']) { $GLOBALS['post']=clone $GLOBALS['post'];$GLOBALS['post']->post_title=$item['title'];$GLOBALS['post']->post_content=$d['description'] ?? '';setup_postdata($GLOBALS['post']); }
-        if (HPADS_Divi::available() && !empty($d['divi_builder'])) { get_header();echo '<div id="main-content"><div class="entry-content">'.HPADS_Public_Landing_Pages::logo($item).HPADS_Landing_Links::rewrite(HPADS_Divi::render($d['description'] ?? '',$item['placement_id']),$item).'</div></div>';get_footer();exit; }
-        echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc_html($item['title']).'</title><style>body{font:18px/1.5 system-ui;max-width:900px;margin:30px auto;padding:0 20px}img,video{max-width:100%;height:auto}a{color:#17558a}</style>';wp_head();echo '</head><body>'.HPADS_Public_Landing_Pages::logo($item);if ($d['show_title'] ?? true) { echo '<h1>'.esc_html($item['title']).'</h1>'; }echo '';
-        if (($d['show_ad'] ?? true) && strpos($item['mime'],'video/')===0) { echo '<video controls src="'.esc_url($item['url']).'"></video>'; }
-        elseif ($d['show_ad'] ?? true) { echo '<img src="'.esc_url($item['url']).'" alt="'.esc_attr($d['alt'] ?? '').'">'; }
-        if (($d['show_ad'] ?? $d['show_ad_on_page'] ?? true) && !empty($d['caption'])) { echo '<p>'.esc_html($d['caption']).'</p>'; }
-        echo HPADS_Landing_Layout::simple_content($d);
-        if (!empty($d['external_url'])) { echo '<p><a rel="noopener noreferrer" href="'.esc_url($d['external_url']).'">Visit website</a></p>'; }
-        wp_footer();echo '</body></html>';exit;
+        status_header(200);
+        header('X-Robots-Tag: noindex, follow');
     }
     static function preview_url($id) { $pid=HPADS_Storage::post_id($id);if($pid&&get_post_type($pid)==='hpads_placement')return get_preview_post_link($pid);return HIVE_URLs::query('adpoc_landing_preview',(int)$id,home_url('/')); }
     static function front_preview() {
+        if(isset($_GET['adpoc_review_landing'])){
+            self::preview_record(absint($_GET['adpoc_review_landing']),null,absint($_GET['review_revision']??0));
+        }
         if(class_exists('HPADS_Native_Landing'))HPADS_Native_Landing::preview();
         if (!isset($_GET['adpoc_landing_preview'])) { return; }
         self::preview_record(absint($_GET['adpoc_landing_preview']));
     }
     static function preview() { self::preview_record(absint($_GET['id'] ?? 0)); }
-    static function preview_record($id,$autosave=null) {
+    static function preview_record($id,$autosave=null,$submitted_revision=null) {
         $r=HPADS_Core::get(absint($id),'creative');
-        if (!$r || !is_user_logged_in() || !HPADS_Workflow::can_ad($r)) { wp_die('Preview unavailable.','HIVE',['response'=>403]); }
+        if($submitted_revision!==null)$r=$r?HPADS_Approvals::review_target($r,$submitted_revision,sanitize_text_field(wp_unslash($_GET['review_token']??''))):null;
+        if (!$r || !is_user_logged_in() || ($submitted_revision===null&&!HPADS_Workflow::can_ad($r))) { wp_die('Preview unavailable.','HIVE',['response'=>403]); }
+        if($submitted_revision!==null&&!HPADS_Approvals::media_matches($r))wp_die('The submitted media changed. Submit the draft again.','HIVE',['response'=>409]);
         if($autosave){$r['title']=$autosave->post_title;$r['data']['description']=$autosave->post_content;$r['data']['landing_layout_custom']=true;$r['data']['landing_text']='';}
         nocache_headers();header('Cache-Control: private, no-store');header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
         // Legacy admin-post links authenticate here, then use a real front-end theme request.
@@ -194,7 +199,7 @@ final class HPADS_Placements {
     static function fresh_data($source,$mode,$rotation=null) {
         $d=$source['data'];
         // Copy authored content/media, not destination-specific state or approval history.
-        foreach (['menu_binding','approval_override','reviews','manager_review','review_history','approved_locations','submitted_at','submitted_by','submission_revision','published_version','invoice_id','billed_at','billing_history','rotation_id','locations','target_mode','start','end','active','copied_from','source_template_id'] as $key) { unset($d[$key]); }
+        foreach (['menu_binding','approval_override','reviews','manager_review','review_history','review_submission','approved_revisions','review_divi_builder','review_media_hash','review_token','approved_locations','submitted_at','submitted_by','submission_revision','published_version','invoice_id','billed_at','billing_history','rotation_id','locations','target_mode','start','end','active','copied_from','source_template_id'] as $key) { unset($d[$key]); }
         $d['record_type']=$mode; $d['qr_enabled']=!empty($d['qr_enabled']); $d['workflow']=2; $d['state']='draft'; $d['content_revision']=1;
         $d['submission_revision']=0; $d['reviews']=[]; $d['manager_review']=[]; $d['approved_locations']=[]; $d['review_history']=[];
         $d['rotation_id']=$rotation?(int)$rotation['id']:0; $d['locations']=$rotation?[(int)$rotation['parent_id']]:[]; $d['location_id']=0;

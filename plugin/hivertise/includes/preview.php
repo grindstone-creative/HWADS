@@ -20,7 +20,9 @@ final class HPADS_Preview {
     }
     static function ad_route() {
         $ad=HPADS_Core::get(absint($_GET['id'] ?? 0),'creative');
-        if (!is_user_logged_in() || !$ad || !HPADS_Approvals::placement($ad) || !HPADS_Workflow::can_ad($ad)) { wp_die('Placement unavailable.','HIVE',['response'=>403]); }
+        $ad=$ad?HPADS_Approvals::review_target($ad,absint($_GET['review_revision']??0),sanitize_text_field(wp_unslash($_GET['review_token']??''))):null;
+        if (!is_user_logged_in() || !$ad) { wp_die('Submitted revision unavailable.','HIVE',['response'=>403]); }
+        if(!HPADS_Approvals::media_matches($ad))wp_die('The submitted media changed. Submit the draft again.','HIVE',['response'=>409]);
         nocache_headers();header('Cache-Control: private, no-store');header('Referrer-Policy: no-referrer');header('X-Robots-Tag: noindex, nofollow');
         $d=$ad['data'];$item=array_merge(HPADS_Visuals::payload($d),['id'=>$ad['id'],'title'=>$ad['title'],'url'=>wp_get_attachment_url($d['attachment_id']),'video'=>strpos((string)get_post_mime_type($d['attachment_id']),'video/')===0,'width'=>$d['width'] ?? 1920,'height'=>$d['height'] ?? 1080,'seconds'=>$d['duration'] ?? HPADS_Core::inherited_duration($ad),'qr_url'=>HPADS_Placements::qr_url($ad['id']),'entrance'=>$d['transition_in'] ?? 'none','exit'=>$d['transition_out'] ?? 'none']);
         self::render([$item],$ad['title']);

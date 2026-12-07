@@ -2,12 +2,13 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.61**, **USB Writer 1.0.18**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.62**, **USB Writer 1.0.18**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
+- [Hivertise 0.0.62](dist/hivertise-0.0.62.zip) — prevents approval/status-only updates from causing false ad-save conflicts while still detecting newer authored content. [Release notes and validation](docs/HIVERTISE-0.0.62.md). SHA-256: `ffb38a43aa0339e0226af842aef1593f540729b1a12212991af98cf0fbed03a2`.
 - [Hivertise 0.0.59](dist/hivertise-0.0.59.zip) — Divi Theme Builder templates for company and location profile pages, with Hivertise profile shortcodes and privacy safeguards. [Release notes and validation](docs/HIVERTISE-0.0.59.md). SHA-256: `a6e377967c86f2b88f5c6d5d765d828913590be570afe541a78cb89651f5b0bc`.
 - [Hivertise 0.0.60](dist/hivertise-0.0.60.zip) — restores saved Classic Editor copy on ad landing pages when a legacy publication has a blank text field, without leaking drafts. [Release notes and validation](docs/HIVERTISE-0.0.60.md).
 - [Hivertise 0.0.61](dist/hivertise-0.0.61.zip) — keeps signed, version-pinned landing links on the ad’s native permalink and renders plain editor copy outside Divi’s builder-only filters. [Release notes and validation](docs/HIVERTISE-0.0.61.md). SHA-256: `02aa864444a81042fd64b1ce64c315517dcc5100b2499b8118a84ccc8444d9d7`.

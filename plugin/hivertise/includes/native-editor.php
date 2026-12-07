@@ -159,6 +159,12 @@ final class HPADS_Native_Editor {
         [$r,$d,$source]=self::context($post);
         wp_nonce_field('hwads_native_save','hwads_native_nonce');
         echo '<input type="hidden" name="hwads_revision" value="'.(int)($r['revision'] ?? 0).'"><input type="hidden" name="id" value="'.(int)($r['id'] ?? 0).'">';
+        if ($r && in_array($post->post_type,['hpads_placement','hpads_template'],true)) {
+            // Approval/status updates can advance the storage revision without changing
+            // the authored ad. Use the content revision for the editor's stale-form
+            // check; the final storage write still uses the latest CAS revision.
+            echo '<input type="hidden" name="hwads_content_revision" value="'.(int)($r['data']['content_revision'] ?? 1).'">';
+        }
         if (isset(self::CONFIG[$post->post_type])) {
             $kind=self::CONFIG[$post->post_type];if ($r && in_array($kind,['location','device'],true) && !HPADS_USB_Writer::is_writer($r)) { HPADS_Update_Policy::render($r); }ob_start();HPADS_Admin::editor($kind,(int)($r['id'] ?? 0));$html=ob_get_clean();
             if (preg_match('~<fieldset[^>]*>(.*?)</fieldset></form>~s',$html,$m)) { $body=preg_replace('~<p><label><strong>Name</strong>.*?</p>~s','',$m[1],1);$body=preg_replace('~<p class="submit">.*?</p>~s','',$body);echo $body; }
@@ -232,7 +238,7 @@ final class HPADS_Native_Editor {
         $pid=absint($_POST['post_ID'] ?? 0);$post=get_post($pid);
         if (!$post || $data['post_type']!==$post->post_type || !current_user_can('edit_post',$pid)) { wp_die('Entry unavailable.','HIVE',['response'=>403]); }
         $r=self::record($pid);$input=wp_unslash($_POST);
-        if ($r && (int)($input['hwads_revision'] ?? 0)!==(int)$r['revision']) { HPADS_Editor_Guard::fail($pid,HPADS_Core::error('This entry changed. Reload before saving.'),$input); }
+        if (self::stale($r,$input)) { HPADS_Editor_Guard::fail($pid,HPADS_Core::error('The ad content changed in another edit. Reload and review the newer content before saving.'),$input); }
         if (isset(self::CONFIG[$post->post_type])) { $check=self::prepare_config(self::CONFIG[$post->post_type],$input,$r);if (is_wp_error($check)) { HPADS_Editor_Guard::fail($pid,$check,$input); } }
         elseif ($post->post_type==='hpads_playlist') { $check=HPADS_Editor_Guard::playlist_check($input,$r);if(is_wp_error($check))HPADS_Editor_Guard::fail($pid,$check,$input); }
         elseif ($post->post_type!=='hpads_playlist') { $in=self::input($post,$input);$check=HPADS_Placements::prepare($in,$r);if (is_wp_error($check)) { HPADS_Editor_Guard::fail($pid,$check,$input); } }
@@ -249,7 +255,7 @@ final class HPADS_Native_Editor {
     static function save_record($pid,$raw) {
         $post=get_post($pid);if (!$post || !self::supports($post->post_type) || !current_user_can('edit_post',$pid)) { return HPADS_Core::error('Entry unavailable.',403); }
         $r=self::record($pid);
-        if ($r && (int)($raw['hwads_revision'] ?? 0)!==(int)$r['revision']) { return HPADS_Core::error('This entry changed. Reload before saving.'); }
+        if (self::stale($r,$raw)) { return HPADS_Core::error('The ad content changed in another edit. Reload and review the newer content before saving.'); }
         if (isset(self::CONFIG[$post->post_type])) {
             $kind=self::CONFIG[$post->post_type];$values=self::prepare_config($kind,$raw,$r);if (is_wp_error($values)) { return $values; }$key='';
             if ($kind==='device' && (!$r || !empty($raw['rotate_key']))) { $key=rtrim(strtr(base64_encode(random_bytes(32)),'+/','-_'),'=');$values['data']['key_hash']=hash('sha256',$key); }
@@ -291,6 +297,14 @@ final class HPADS_Native_Editor {
         if (!is_wp_error($result) && !$r && !empty($in['source_template_id'])) { HPADS_Divi::copy_meta(absint($in['source_template_id']),$result); }
         if (!is_wp_error($result) && ($raw['hwads_copy'] ?? '')==='template') { $copy=HPADS_Placements::copy(HPADS_Core::get($result),'template');if (!is_wp_error($copy)) { self::$redirect=HPADS_Native_Editor::url('hpads_template',$copy); } }
         return $result;
+    }
+    /** Detect content changes while allowing review/status-only updates to be rebased. */
+    static function stale($record,$raw) {
+        if (!$record) { return false; }
+        if (in_array($record['kind']??'',['creative'],true) && array_key_exists('hwads_content_revision',$raw)) {
+            return (int)$raw['hwads_content_revision']!==(int)($record['data']['content_revision']??1);
+        }
+        return (int)($raw['hwads_revision']??0)!==(int)$record['revision'];
     }
     static function publishing($raw) { return !empty($raw['hwads_publish']) || (!empty($raw['publish']) && empty($raw['save'])) || (!empty($raw['save']) && ($raw['original_post_status'] ?? '')==='publish' && ($raw['post_status'] ?? '')==='publish'); }
     static function prepare_config($kind,$in,$r) {

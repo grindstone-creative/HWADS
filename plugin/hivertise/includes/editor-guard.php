@@ -6,7 +6,7 @@ final class HPADS_Editor_Guard {
     static function fields($raw){
         $out=[];
         foreach($raw as $key=>$value){
-            if(preg_match('/nonce|password|secret|token|rotate_key|device_key/i',(string)$key) || in_array($key,['hwads_revision','revision','action','save','publish','delete','hwads_publish','hwads_copy','post_status','original_post_status','post_ID','post_type','user_ID','_wp_http_referer'],true))continue;
+            if(preg_match('/nonce|password|secret|token|rotate_key|device_key/i',(string)$key) || in_array($key,['hwads_revision','hwads_content_revision','revision','action','save','publish','delete','hwads_publish','hwads_copy','post_status','original_post_status','post_ID','post_type','user_ID','_wp_http_referer'],true))continue;
             if(is_array($value))$out[$key]=self::fields($value);
             elseif(is_scalar($value))$out[$key]=(string)$value;
         }

@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const form=document.getElementById('post'),config=window.HWADSGuard;if(!form||!config)return;
-const ignore=name=>/nonce|password|secret|token|rotate_key|device_key/i.test(name)||['hwads_revision','revision','action','save','publish','delete','hwads_publish','hwads_copy','post_status','original_post_status','post_ID','post_type','user_ID','_wp_http_referer'].includes(name);
+const ignore=name=>/nonce|password|secret|token|rotate_key|device_key/i.test(name)||['hwads_revision','hwads_content_revision','revision','action','save','publish','delete','hwads_publish','hwads_copy','post_status','original_post_status','post_ID','post_type','user_ID','_wp_http_referer'].includes(name);
 const get=name=>Array.from(form.elements).find(x=>x.name===name);
 // Save the independent ad-text editor even when another builder handles the main post body.
 function syncLandingText(data){const field=get('hwads[landing_text]'),editor=window.tinymce?.get('hwads_landing_text');if(!field||field.disabled||!editor||editor.isHidden?.())return;editor.save();if(data)data.set(field.name,field.value);}

@@ -149,9 +149,11 @@ final class HPADS_Native_Editor {
         $base=HPADS_Landing_Layout::base();if ($base && empty($d['landing_layout_custom']) && !HPADS_Divi::uses_builder($post->ID)) { echo '<p>Landing-page layout: <strong>'.esc_html($base->post_title).'</strong>. Add ad text in the editor below; the shared page supplies its design.</p>'; }
         echo '</div></div>';
         if($r&&$post->post_type==='hpads_placement'){
+            $refresh_error=get_post_meta($post->ID,'_hivertise_playlist_refresh_error',true);
+            if($refresh_error)echo '<div class="notice notice-warning inline"><p>Could not update the published playlists. '.esc_html($refresh_error).'</p></div>';
             $published=HPADS_Placements::published_item($r['id']);
             $saved_text=$d['landing_text']??(HPADS_Divi::uses_builder($post->ID)?'':($d['description']??''));
-            if($published&&(($d['description']??'')!==($published['landing']['description']??'')||$saved_text!==HPADS_Landing_Layout::text($published['landing']??[])))echo '<div class="notice notice-warning inline"><p>Saved landing page differs from the published version. Update the containing playlist after any required approval to make it public. Existing QR links may still refer to an older publication until the Hive device syncs.</p></div>';
+            if($published&&(($d['description']??'')!==($published['landing']['description']??'')||$saved_text!==HPADS_Landing_Layout::text($published['landing']??[])))echo '<div class="notice notice-warning inline"><p>The saved landing page differs from the live version. The playlist updates after approval. Earlier signed links open the publication they were issued for.</p></div>';
         }
 
     }
@@ -298,6 +300,7 @@ final class HPADS_Native_Editor {
         if (!is_wp_error($result)) { HPADS_Featured_Image::mode($pid,$raw);if(!empty($raw['hwads_featured_warning']))set_transient('hwads_featured_error_'.get_current_user_id(),sanitize_text_field($raw['hwads_featured_warning']),120); }
         if (!is_wp_error($result) && !empty($raw['hwads_featured_image'])) { $featured=HPADS_Featured_Image::save($pid,$raw['hwads_featured_image']);if(is_wp_error($featured))set_transient('hwads_featured_error_'.get_current_user_id(),$featured->get_error_message(),120); }
         if (!is_wp_error($result) && !$r && !empty($in['source_template_id'])) { HPADS_Divi::copy_meta(absint($in['source_template_id']),$result); }
+        if (!is_wp_error($result)) { HPADS_Approved_Playlist_Refresh::saved($result,$r,$values['data']); }
         if (!is_wp_error($result) && ($raw['hwads_copy'] ?? '')==='template') { $copy=HPADS_Placements::copy(HPADS_Core::get($result),'template');if (!is_wp_error($copy)) { self::$redirect=HPADS_Native_Editor::url('hpads_template',$copy); } }
         return $result;
     }

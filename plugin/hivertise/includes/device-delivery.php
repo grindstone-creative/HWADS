@@ -18,6 +18,7 @@ final class HIVE_Device_Delivery {
             wp_enqueue_script('hwads-overlays',plugins_url('assets/overlays.js',HPADS_FILE),['hpads-qr-library'],HPADS_VERSION,true);
             wp_enqueue_script('hive-export-renderer',plugins_url('assets/export-renderer.js',HPADS_FILE),['hpads-qr-library','hwads-overlays'],HPADS_VERSION,true);
             wp_enqueue_script('hive-device-delivery',plugins_url('assets/device-delivery.js',HPADS_FILE),['hive-export-renderer'],HPADS_VERSION,true);
+            wp_enqueue_style('hive-device-delivery',plugins_url('assets/device-delivery.css',HPADS_FILE),[],HPADS_VERSION);
             wp_localize_script('hive-device-delivery','HIVEDelivery',['url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('hive_delivery')]);
         });
         add_action('wp_ajax_hive_delivery',[self::class,'ajax']);
@@ -158,9 +159,19 @@ final class HIVE_Device_Delivery {
             $usb=self::device_state('hive_usb_delivery_',$device);$installed=$usb['installed']??[];$known=array_column($rows,'id');
             $needs=!$present || !$version || ($rows[0]['export_version']??'')!==$version;
             $status=!empty($installed['export'])&&!in_array($installed['export'],$known,true)?'Installed version unavailable':(!$rows||!$present?'Export required':($needs?'Update available':(($installed['published_playlist_fingerprint']??'')===($plan['published_playlist_fingerprint']??'')?'Current':'Update available')));
-            return ['device'=>$id,'title'=>$device['title'],'content_version'=>self::version($device),'published_playlist_fingerprint'=>$plan['published_playlist_fingerprint']??'','published_playlists'=>$plan['published_playlists']??[],'current_published_playlists'=>self::published_playlist_versions($device),'placement_ids'=>$plan['placement_ids']??[],'filters'=>$plan['filters']??[],'latest_export_id'=>$rows[0]['id']??'','installed_export_id'=>$installed['export']??'','status'=>$status,'export_version'=>$version,
+            $current=self::published_playlist_versions($device);
+            $catalog=['device'=>$id,'title'=>$device['title'],'content_version'=>self::version($device),'published_playlist_fingerprint'=>$plan['published_playlist_fingerprint']??'','published_playlists'=>$plan['published_playlists']??[],'current_published_playlists'=>$current,'placement_ids'=>$plan['placement_ids']??[],'filters'=>$plan['filters']??[],'latest_export_id'=>$rows[0]['id']??'','installed_export_id'=>$installed['export']??'','status'=>$status,'export_version'=>$version,
                 'usb_delivery'=>$usb,'box_delivery'=>self::device_state('hive_delivery_state_',$device),'needs_generation'=>$needs,'error'=>$error,
                 'history'=>array_map(function($row)use($id,$actor){unset($row['file']);if(isset($actor['user']))$row['download_nonce']=wp_create_nonce('hive_export_'.$id);return $row;},$rows)];
+            if (isset($actor['user'])) {
+                $ids=array_column($current,'playlist_id');
+                foreach ($rows as $row) { $ids=array_merge($ids,array_column($row['published_playlists']??[],'playlist_id')); }
+                foreach (HPADS_Core::ids($ids) as $playlist_id) {
+                    $playlist=HPADS_Core::get($playlist_id,'playlist');
+                    if (HPADS_Core::can($playlist)) { $catalog['playlist_names'][$playlist_id]=$playlist['title']; }
+                }
+            }
+            return $catalog;
         }
         if ($action==='plan') {
             $plan=self::export_plan($device);

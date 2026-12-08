@@ -29,6 +29,8 @@ blueprint['steps'].append({'step':'runPHP','code':(root/'device-delivery-fixture
 blueprint['steps'].append({'step':'writeFile','path':'/wordpress/device-delivery-fixture.php','data':'''<?php
 require '/wordpress/wp-load.php';if(!current_user_can('manage_options')){status_header(403);exit;}
 $_SERVER['DOCUMENT_ROOT']='/wordpress';$f=get_option('usb_writer_qr_fixture');$d=HPADS_Core::get($f['tv'],'device');
-header('Content-Type: application/json');echo wp_json_encode(['device'=>$f['tv'],'writer'=>$f['writer'],'location'=>$d['parent_id'],'url'=>HIVE_Device_Delivery::url($f['tv']),'writer_url'=>HIVE_Device_Delivery::url($f['writer']),'nonce'=>wp_create_nonce('hive_delivery')]);
+$historical=json_decode(file_get_contents('/wordpress/wp-content/delivery-tests.json'),true);
+$exports=HIVE_Device_Delivery::history($historical['device']);
+header('Content-Type: application/json');echo wp_json_encode(['device'=>$f['tv'],'writer'=>$f['writer'],'location'=>$d['parent_id'],'url'=>HIVE_Device_Delivery::url($f['tv']),'writer_url'=>HIVE_Device_Delivery::url($f['writer']),'nonce'=>wp_create_nonce('hive_delivery'),'history_url'=>HIVE_Device_Delivery::url($historical['device']),'latest_id'=>$exports[0]['id'],'oldest_id'=>end($exports)['id'],'older_count'=>count($exports)-1]);
 '''})
 Path(sys.argv[1]).write_text(json.dumps(blueprint))

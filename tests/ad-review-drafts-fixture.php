@@ -30,10 +30,14 @@ if($playlist){
     $id=absint($_GET['ad']??0);
     $ad=HPADS_Core::get($id,'creative');
     if(!$ad||$ad['title']!=='Draft workflow ad')wp_die('Fixture ad unavailable.');
-    if(isset($_GET['publish']))review_fixture_check(HPADS_Core::publish($playlist));
     $submitted=HPADS_Approvals::submitted($ad);
+    $version=current_version($playlist);
+    $website=(int)(get_option('hive_location_defaults_'.$version['location_id'])['website']??0);
+    $reservation=HPADS_Ad_Slots::get((int)get_option('fixture_reservation_'.$playlist));
     echo wp_json_encode(['draft'=>$ad['data']['description'],'submitted'=>$submitted['data']['description']??null,
-        'revision'=>$ad['data']['content_revision'],'version'=>current_version($playlist)]);
+        'revision'=>$ad['data']['content_revision'],'version'=>$version,'website'=>current_version($website),
+        'paid'=>$reservation?current_version($reservation['playlist_id']):null,
+        'landing'=>HPADS_Visit_Metrics::landing_url($id,$version['version_id'])]);
     exit;
 }
 
@@ -72,4 +76,24 @@ if($mode==='managed')$entry['snapshot']=review_fixture_check(HPADS_Playlist_Mana
 $data['items']=[$entry];
 review_fixture_check(HPADS_Core::put('playlist',$p['title'],$location,$data,$playlist,$p['revision']));
 review_fixture_check(HPADS_Core::publish($playlist));
-echo wp_json_encode(compact('id','author','reviewer','outsider','owner','location','playlist','attachment')+['pid'=>HPADS_Storage::post_id($id)]);
+$website=(int)(get_option('hive_location_defaults_'.$location)['website']??0);
+$destination=HPADS_Core::get($location,'location');$destination_data=$destination['data'];$destination_data['primary_playlist']=$playlist;
+review_fixture_check(HPADS_Core::put('location',$destination['title'],$venue,$destination_data,$location,$destination['revision']));
+$p=HPADS_Core::get($website,'playlist');$data=$p['data'];$data['sources']=[$playlist];
+review_fixture_check(HPADS_Core::put('playlist',$p['title'],$location,$data,$p['id'],$p['revision']));
+review_fixture_check(HPADS_Core::publish($website));
+if ($mode==='managed') {
+    global $wpdb;
+    $paid=review_fixture_check(HPADS_Core::put('playlist','Paid draft workflow playlist',$location,['purpose'=>'primary','ad_slots'=>true]));
+    $approval=review_fixture_check(HPADS_Ad_Slots::capture($ad,$location));
+    if (!$wpdb->insert(HPADS_Ad_Slots::table(),[
+        'playlist_id'=>$paid,'location_id'=>$location,'advertiser_id'=>$owner,'month_key'=>wp_date('Y-m'),'slot_no'=>1,
+        'status'=>'active','approval_id'=>$approval,'assignment_id'=>wp_generate_uuid4(),
+        'starts_at'=>time()-600,'ends_at'=>time()+3600,'created_at'=>gmdate('Y-m-d H:i:s'),
+    ])) wp_die('Could not seed paid reservation.');
+    update_option('fixture_reservation_'.$playlist,(int)$wpdb->insert_id);
+    review_fixture_check(HPADS_Ad_Slots::publish($paid));
+}
+echo wp_json_encode(compact('id','author','reviewer','outsider','owner','location','playlist','attachment')+[
+    'pid'=>HPADS_Storage::post_id($id),'iframe'=>HPADS_Website_Playlists::frame($website,['source'=>'client']),
+]);

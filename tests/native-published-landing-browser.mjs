@@ -41,6 +41,40 @@ try {
     const page = await guest.newPage({ viewport: { width: 1366, height: 900 } });
     const reviewDir = process.env.HWADS_UI_REVIEW_DIR;
 
+    const ads = await admin.newPage({viewport:{width:1366,height:900}});
+    await ads.goto(base+'/wp-admin/edit.php?post_type=hpads_placement&adpoc_ads=all');
+    const list = ads.locator('.wp-list-table');
+    const adRow = title => list.getByRole('row').filter({has:ads.locator('.row-title').filter({hasText:new RegExp('^'+title+'$')})});
+    const status = adRow('Public Placement').locator('.column-hpads_state');
+    assert.equal(await list.getByRole('columnheader',{name:'Record type',exact:true}).count(),0);
+    const filter = ads.getByRole('button',{name:'Filter',exact:true});
+    const owner = ads.getByRole('combobox',{name:'Ad owner',exact:true});
+    const destination = ads.getByRole('combobox',{name:'Venue or location',exact:true});
+    for (const name of ['Work','Approval']) {
+        assert(await ads.getByRole('combobox',{name,exact:true}).isVisible());
+        assert(await ads.locator('label.screen-reader-text').filter({hasText:new RegExp('^'+name+'$')}).evaluate(el=>el.getBoundingClientRect().width===1));
+    }
+    if (reviewDir) await ads.screenshot({path:reviewDir+'/ads-filters-desktop.png'});
+    await destination.selectOption('location:'+f.location);
+    await filter.click();
+    await ads.waitForLoadState('domcontentloaded');
+    if (reviewDir) await ads.screenshot({path:reviewDir+'/ads-filters-location.png'});
+    assert.equal(new URL(ads.url()).searchParams.get('adpoc_ads_destination'),'location:'+f.location);
+    assert.equal(await adRow('Guest Ad').count(),1,JSON.stringify(await list.locator('.row-title').allTextContents()));
+    assert.equal(await adRow('Other Ad').count(),0);
+    await owner.selectOption('company:'+f.venue);
+    await filter.click();
+    await status.waitFor();
+    assert.match(await status.textContent(),/Last updated .+Last approved .+revision 1/);
+    assert.equal(await adRow('Guest Ad').count(),0);
+    await ads.setViewportSize({width:390,height:844});
+    assert(await filter.isVisible());
+    assert(await owner.isVisible());
+    assert(await destination.isVisible());
+    if (reviewDir) await ads.screenshot({path:reviewDir+'/ads-filters-mobile.png'});
+    await ads.close();
+    console.log('PASS Ads update and approval dates, accessible filter labels, and combined owner and location filters');
+
     const show = async (url, body, { media = false, title = false, divi = false } = {}) => {
         const r = await page.goto(url);
         assert.equal(r.status(), 200, page.url());
@@ -102,11 +136,23 @@ try {
     const report=await admin.newPage({viewport:{width:1280,height:850}});
     const reportErrors=[];
     report.on('pageerror',error=>reportErrors.push(error.message));
-    await report.goto(base+'/wp-admin/admin.php?page=hwads-engagement&tab=visits&placement='+f.placement,{waitUntil:'domcontentloaded'});
+    await report.goto(base+'/wp-admin/admin.php?page=hwads-engagement&tab=visits&paged=2',{waitUntil:'domcontentloaded'});
+    for(const tab of ['playback','web','visits']){
+        const rows=report.locator('[data-engagement-panel="'+tab+'"] table > tbody > tr');
+        assert.equal(await rows.count(),35);
+        assert.match(await rows.first().textContent(),/Placement 01/);
+        assert.match(await rows.last().textContent(),/Public Placement/);
+    }
+    const placementReport=report.locator('.hwads-engagement-placement');
+    assert(await placementReport.getByText('35 placements',{exact:true}).isVisible());
+    assert.equal(await placementReport.locator('.tablenav').count(),0);
+    const visibleTable=report.locator('[data-engagement-panel="visits"] .hwads-engagement-tablewrap');
+    assert(await visibleTable.evaluate(el=>el.clientHeight===el.scrollHeight));
     const breakdown=report.getByRole('region',{name:'Landing-page link breakdown'});
     const control=report.getByRole('link',{name:'View links',exact:true});
     const direct=await control.getAttribute('href');
     assert.equal(new URL(direct).searchParams.get('link_details'),String(f.placement));
+    assert.equal(new URL(direct).searchParams.has('paged'),false);
     assert.equal(await control.getAttribute('aria-expanded'),'false');
     await control.click();
     await breakdown.waitFor();
@@ -123,6 +169,7 @@ try {
     if(reviewDir)await breakdown.screenshot({path:reviewDir+'/engagement-links-desktop.png'});
     await report.setViewportSize({width:390,height:844});
     assert(await report.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert(await visibleTable.evaluate(el=>el.clientHeight===el.scrollHeight));
     if(reviewDir)await breakdown.screenshot({path:reviewDir+'/engagement-links-mobile.png'});
     const mobile=await breakdown.locator('.hwads-engagement-tablewrap').evaluate(el=>({width:el.clientWidth,content:el.scrollWidth}));
     assert(mobile.content<=mobile.width+2,JSON.stringify(mobile));
@@ -133,7 +180,7 @@ try {
     await directReport.goto(direct,{waitUntil:'domcontentloaded'});
     assert(await directReport.getByRole('region',{name:'Landing-page link breakdown'}).isVisible());
     await noScript.close();
-    console.log('PASS recorded landing clicks reconcile to destination and venue source counts in Engagement, with a working direct link and mobile layout');
+    console.log('PASS all 35 placements display in each Engagement tab without pagination or nested vertical scrolling, with recorded click details and direct links intact');
 
     const qr = await guest.request.get(f.qr, { maxRedirects: 0 });
     assert.equal(qr.status(), 302);

@@ -110,7 +110,6 @@ final class HPADS_Post_Types {
         $out=['cb'=>$columns['cb'] ?? '<input type="checkbox" />','title'=>'Name'];
         if (in_array(current_filter(),['manage_hpads_template_posts_columns','manage_hpads_placement_posts_columns'],true)) { $out['hpads_preview']='Preview';$out['hive_placement_type']='Placement type'; }
         if (current_filter()==='manage_hpads_device_posts_columns') { $out['hpads_device_type']='Device type'; }
-        if(current_filter()==='manage_hpads_playlist_posts_columns')$out['hive_published_at']='Current version published';
         return $out+['hpads_id'=>'ID','hpads_parent'=>current_filter()==='manage_hpads_venue_posts_columns'?'Locations':'Owner / location','hpads_state'=>'Hivertise status','date'=>'Date'];
     }
     static function preview($record) {
@@ -128,7 +127,6 @@ final class HPADS_Post_Types {
     static function column($column,$pid) {
         $r=self::record($pid);if (!$r || !HPADS_Core::can($r)) { return; }
         if($column==='hive_placement_type'){echo esc_html(HPADS_Placements::TYPES[$r['data']['placement_type']??'advertising']??'Advertising');return;}
-        if($column==='hive_published_at'){$version=(int)($r['data']['published_version']??0);$manifest=$version?HPADS_Core::version($version):null;$stamp=$manifest?strtotime($manifest['published_at']??''):false;echo $stamp?esc_html(HPADS_Core::display_datetime($stamp,true)).'<br>Version #'.$version:'Never published';return;}
         if ($column==='hpads_preview') { echo self::preview($r);return; }
         if ($column==='hpads_device_type' && $r['kind']==='device') {
             echo esc_html(HPADS_Core::TYPES[$r['data']['type']??'mixed']??'Playback');
@@ -140,7 +138,29 @@ final class HPADS_Post_Types {
         if ($column==='hpads_parent') { $p=$r['kind']==='creative'?HPADS_Workflow::owner_record($r):HPADS_Core::get($r['parent_id']);$venue=$r['kind']==='device' && $p?HPADS_Core::get($p['parent_id'],'company'):null;echo esc_html(($venue?$venue['title'].' / ':'').($p['title'] ?? '')); }
         if ($column==='hpads_state' && $r['kind']==='device') { echo (empty($r['data']['enabled'])?'Disabled · ':'').HPADS_Admin::status($r['id'],true);return; }
         if ($column==='hpads_state' && $r['kind']==='company') { echo empty($r['data']['active']) && isset($r['data']['active'])?'Inactive':'Active';return; }
-        if ($column==='hpads_state') { echo esc_html($r['kind']==='creative'?(HPADS_Placements::is_template($r)?'Template':HPADS_Workflow::summary($r)):(!empty($r['data']['published_version'])?'Published version #'.$r['data']['published_version']:'')); }
+        if ($column==='hpads_state' && $r['kind']==='creative') {
+            $template=HPADS_Placements::is_template($r);
+            echo esc_html($template?'Template':HPADS_Workflow::summary($r));
+            $updated=!empty($r['updated_at'])?HPADS_Core::display_datetime($r['updated_at'],true):'';
+            if($updated!=='')echo '<br><small class="description">Last updated '.esc_html($updated).'</small>';
+            $approval=$template?null:HPADS_Approvals::last_approval($r);
+            if($approval){
+                $previous=$approval['revision']!==(int)($r['data']['content_revision']??1);
+                $date=HPADS_Core::display_datetime($approval['time'],true);
+                echo '<br><small class="description">Last approved '.esc_html($date).($previous?' · revision '.(int)$approval['revision']:'').'</small>';
+            }
+            return;
+        }
+        if ($column==='hpads_state' && $r['kind']==='playlist') {
+            $version=(int)($r['data']['published_version']??0);
+            if (!$version) { echo 'Never published';return; }
+            echo 'Published version #'.$version;
+            $manifest=HPADS_Core::version($version);
+            $stamp=strtotime($manifest['published_at']??'');
+            if ($stamp!==false) {
+                echo '<br><time class="description" datetime="'.esc_attr(gmdate('c',$stamp)).'">'.esc_html(HPADS_Core::display_datetime($stamp,true)).'</time>';
+            }
+        }
     }
     static function template_upload($views) {
         if (HPADS_Storage::active()) { HPADS_Placements::template_upload_panel(); }
@@ -149,9 +169,8 @@ final class HPADS_Post_Types {
     static function upload_panel($type,$which='top') {
         if ($which!=='top') { return; }
         if ($type==='hpads_playlist') { echo '<a class="button" href="'.esc_url(HPADS_Ad_Library::url()).'">Ads</a> '; }
-        if ($type==='hpads_placement' && HPADS_Ad_Library::active()) { echo '<input type="hidden" name="adpoc_ads" value="'.esc_attr(HPADS_Ad_Library::tab()).'">'; }
-        if ($type==='hpads_placement' && HPADS_Ad_Library::active()) { echo '<label>Work <select name="work_status"><option value="">All work</option>';foreach(['draft'=>'Unpublished changes','pending'=>'Awaiting venue review','rejected'=>'Changes requested','approved'=>'Published revision'] as $key=>$label)echo '<option value="'.esc_attr($key).'" '.selected(sanitize_key($_GET['work_status']??''),$key,false).'>'.esc_html($label).'</option>';echo '</select></label> '; }
-        if ($type==='hpads_placement') { echo '<label>Approval <select name="approval_filter"><option value="">All approval statuses</option>';foreach (['pending'=>'Pending approval','approved'=>'Approved','rejected'=>'Changes requested','draft'=>'Not submitted / resubmit','setup'=>'Venue setup needed'] as $key=>$label) { echo '<option value="'.esc_attr($key).'" '.selected(sanitize_key($_GET['approval_filter'] ?? ''),$key,false).'>'.esc_html($label).'</option>'; }echo '</select></label> ';if (!HPADS_Ad_Library::active()) echo '<label><input type="checkbox" name="show_past" value="1" '.checked(!empty($_GET['show_past']),true,false).'> Include past/inactive placements</label>'; }
+        if ($type==='hpads_placement' && HPADS_Ad_Library::active()) { echo '<label class="screen-reader-text" for="adpoc_work_status">Work</label><select id="adpoc_work_status" name="work_status"><option value="">All work</option>';foreach(['draft'=>'Unpublished changes','pending'=>'Awaiting venue review','rejected'=>'Changes requested','approved'=>'Published revision'] as $key=>$label)echo '<option value="'.esc_attr($key).'" '.selected(sanitize_key($_GET['work_status']??''),$key,false).'>'.esc_html($label).'</option>';echo '</select> '; }
+        if ($type==='hpads_placement') { echo '<label class="screen-reader-text" for="adpoc_approval_filter">Approval</label><select id="adpoc_approval_filter" name="approval_filter"><option value="">All approval statuses</option>';foreach (['pending'=>'Pending approval','approved'=>'Approved','rejected'=>'Changes requested','draft'=>'Not submitted / resubmit','setup'=>'Venue setup needed'] as $key=>$label) { echo '<option value="'.esc_attr($key).'" '.selected(sanitize_key($_GET['approval_filter'] ?? ''),$key,false).'>'.esc_html($label).'</option>'; }echo '</select> ';if (!HPADS_Ad_Library::active()) echo '<label><input type="checkbox" name="show_past" value="1" '.checked(!empty($_GET['show_past']),true,false).'> Include past/inactive placements</label>'; }
     }
     static function notice() {
         if (HPADS_Storage::active() || !HPADS_Workflow::global_admin()) { return; }

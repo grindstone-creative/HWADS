@@ -23,4 +23,23 @@
 
 .hwads-venue-editor-layout #hwads-venue-dashboard>h1[hidden]{display:none!important}
 
+#posts-filter .tablenav.top .actions:has(#adpoc_ads_owner) {
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    align-items:center;
+    float:none;
+    padding:0 0 6px;
+}
+#posts-filter .tablenav.top .actions:has(#adpoc_ads_owner) select {
+    float:none;
+    margin:0;
+    max-width:100%;
+}
+.post-type-hpads_placement .tablenav.top:has(#adpoc_ads_owner) {height:auto;min-height:30px}
+@media(max-width:782px){
+    #posts-filter .tablenav.top .actions:has(#adpoc_ads_owner) {clear:both}
+    #posts-filter .tablenav.top .actions:has(#adpoc_ads_owner) select {flex:1 1 140px;min-width:0}
+}
+
 .hwads-role-dashboard{max-width:1200px}.hwads-work-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}.hwads-work-panel{background:#fff;border:1px solid #c3c4c7;padding:20px;margin:16px 0}.hwads-work-grid .hwads-work-panel{margin:0}.hwads-work-panel h2{margin-top:0}.hwads-work-count{display:block;font-size:32px;line-height:1.3}.hwads-work-panel summary{font-weight:600;cursor:pointer}.hwads-work-actions{display:flex;flex-wrap:wrap;gap:8px}@media(max-width:600px){.hwads-work-panel{padding:14px}.hwads-work-grid{grid-template-columns:1fr}}

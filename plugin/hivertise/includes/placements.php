@@ -348,7 +348,10 @@ final class HPADS_Placements {
             return HPADS_Core::put('creative',$title,$values['parent'],$values['data'],$id,(int)($r['revision'] ?? 0));
         });
         if (!is_wp_error($result) && !$r && !empty($in['source_template_id'])) { HPADS_Divi::copy_meta(absint($in['source_template_id']),$result); }
-        if (!is_wp_error($result)) { update_post_meta($values['data']['attachment_id'],'_hpads_advertiser_id',$values['parent']); }
+        if (!is_wp_error($result)) {
+            update_post_meta($values['data']['attachment_id'],'_hpads_advertiser_id',$values['parent']);
+            if (!self::$batch_playlist) { HPADS_Approved_Playlist_Refresh::saved($result,$r,$values['data']); }
+        }
         return $result;
     }
     static function page($templates=false) {

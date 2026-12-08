@@ -231,6 +231,31 @@ final class HPADS_Approvals {
     static function summary($ad) {
         $labels=[];foreach ($ad['data']['locations'] ?? [] as $lid) { $labels[]=self::context($ad,$lid)['label']; }return $labels?implode(' · ',array_unique($labels)):'Choose a playlist destination';
     }
+    /** Report recorded approvals and their revision, including while a newer draft is open. */
+    static function last_approval($ad) {
+        $current=$ad['data'];
+        $revisions=[$current,self::submitted($ad)['data']??[]];
+        foreach($current['approved_revisions']??[] as $snapshot)$revisions[]=$snapshot['data'];
+        $latest=null;
+        foreach($revisions as $data){
+            $revision=(int)($data['content_revision']??1);
+            $override=$data['approval_override']??[];
+            $dates=[];
+            if(!empty($override['by'])&&(int)($override['revision']??0)===$revision)$dates[]=$override['at']??'';
+            foreach($data['reviews']??[] as $review){
+                if(($review['status']??'')!=='approved'||(int)($review['revision']??0)!==$revision)continue;
+                $dates[]=$review['at']??'';
+                foreach($review['votes']??[] as $vote){
+                    if(($vote['status']??'')==='approved'&&(int)($vote['revision']??0)===$revision)$dates[]=$vote['at']??'';
+                }
+            }
+            foreach($dates as $date){
+                $time=$date?strtotime($date):false;
+                if($time&&[$time,$revision]>[($latest['time']??0),($latest['revision']??0)])$latest=['time'=>$time,'revision'=>$revision];
+            }
+        }
+        return $latest;
+    }
     static function override($ad) {
         if (!HPADS_Core::owner() || HPADS_View_As::state() || !self::placement($ad)) { return HPADS_Core::error('Only SuperAdmin can bypass review.',403); }
         $d=self::authored($ad['data']);$saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}if(!is_wp_error($saved))do_action('hivertise_ad_approval_changed',$ad['id']);return $saved;

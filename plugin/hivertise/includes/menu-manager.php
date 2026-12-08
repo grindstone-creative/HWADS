@@ -5,7 +5,6 @@ final class HPADS_Menu_Manager {
     static $updating=false;
     static function init() {
         add_action('init',function(){if(!wp_next_scheduled('hivertise_menu_refresh'))wp_schedule_event(time()+3600,'hourly','hivertise_menu_refresh');});
-        add_action('hivertise_ad_approval_changed',[__CLASS__,'approved']);
         add_action('hivertise_menu_refresh',[__CLASS__,'refresh']);
         add_action('hpm_menu_published',[__CLASS__,'published'],10,2);
         add_action('wp_ajax_hivertise_menu_block',[__CLASS__,'ajax']);
@@ -45,21 +44,12 @@ final class HPADS_Menu_Manager {
         $data['menu_binding']=['menu_id'=>$menu,'output'=>$output,'revision'=>$source['revision'],'by'=>get_current_user_id()];return $data;
     }
     static function approved($id) {
-        $ad=HPADS_Core::get($id,'creative');if(!$ad||empty($ad['data']['menu_binding'])||!empty($ad['data']['slot_library']))return;
-        $actor=get_current_user_id();wp_set_current_user((int)$ad['data']['menu_binding']['by']);
+        $ad=HPADS_Core::get($id,'creative');$binding=$ad['data']['menu_binding']??null;
+        if (!$binding || !get_userdata((int)$binding['by'])) { return; }
+        $actor=get_current_user_id();wp_set_current_user((int)$binding['by']);
         try {
-            $pid=(int)($ad['data']['rotation_id']??0);if(!$pid||!HPADS_Workflow::can_ad($ad,true)||HPADS_View_As::state())return;
-            HPADS_Playlist_Limits::locked($pid,function()use($pid,$ad){
-                global $wpdb;$p=HPADS_Core::get($pid,'playlist');if(!$p||!HPADS_Core::can($p,true)||empty($p['data']['published_version'])||!HPADS_Workflow::approved($ad,(int)$p['parent_id']))return;
-                $manifest=HPADS_Core::version($p['data']['published_version']);if(!$manifest)return;$changed=false;
-                foreach($manifest['items'] as &$item){if((int)($item['placement_id']??0)!==(int)$ad['id']||(int)($item['placement_revision']??0)===(int)$ad['data']['content_revision'])continue;
-                    $d=$ad['data'];$replacement=HPADS_Core::publication_item($ad,['duration'=>$d['duration']??null,'start'=>$d['start']??'','end'=>$d['end']??''],$p,HPADS_Core::get($p['parent_id'],'location'));if(is_wp_error($replacement))return;
-                    $replacement['landing']['links']=HPADS_Landing_Links::snapshot($replacement);$item=$replacement;$changed=true;
-                }unset($item);if(!$changed)return;unset($manifest['version_id']);$manifest['published_at']=gmdate('c');
-                $wpdb->query('START TRANSACTION');if(!$wpdb->insert(HPADS_Core::table(true),['playlist_id'=>$pid,'manifest'=>wp_json_encode($manifest),'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>get_current_user_id()])){$wpdb->query('ROLLBACK');return;}
-                $d=$p['data'];$d['published_version']=(int)$wpdb->insert_id;$result=HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$pid,$p['revision']);$wpdb->query(is_wp_error($result)?'ROLLBACK':'COMMIT');
-            });
-        } finally {wp_set_current_user($actor);}
+            if (HPADS_Workflow::can_ad($ad,true)) { HPADS_Approved_Playlist_Refresh::refresh($id); }
+        } finally { wp_set_current_user($actor); }
     }
     static function refresh() {
         foreach(HPADS_Core::entity_ids('creative') as $id)self::approved($id);

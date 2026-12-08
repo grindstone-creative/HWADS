@@ -117,6 +117,7 @@ final class HPADS_Ad_Slots {
         global $wpdb;$rev=(int)$ad['data']['content_revision'];$existing=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::table('approvals').' WHERE ad_id=%d AND revision=%d AND location_id=%d',$ad['id'],$rev,$lid));if($existing)return (int)$existing;
         $l=HPADS_Core::get($lid,'location');$p=['id'=>0,'parent_id'=>$lid,'data'=>[]];$d=$ad['data'];
         $item=HPADS_Core::publication_item($ad,['duration'=>$d['duration']??null,'start'=>$d['start']??'','end'=>$d['end']??''],$p,$l);if(is_wp_error($item))return $item;
+        $item['placement_active']=!isset($d['active'])||!empty($d['active']);
         $item['landing']['links']=HPADS_Landing_Links::snapshot($item);$item['approved_owner_type']=$type;$item['approved_owner_id']=(int)$owner;
         $ok=$wpdb->query($wpdb->prepare('INSERT IGNORE INTO '.self::table('approvals').' (ad_id,revision,location_id,manifest,approved_at,approved_by) VALUES (%d,%d,%d,%s,%s,%d)',$ad['id'],$rev,$lid,wp_json_encode($item),gmdate('Y-m-d H:i:s'),get_current_user_id()));
         if($ok===false)return HPADS_Core::error('Could not preserve the approved creative.',503);
@@ -135,6 +136,49 @@ final class HPADS_Ad_Slots {
         return true;
     }
     static function approval($id){global $wpdb;return $wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table('approvals').' WHERE id=%d',$id),ARRAY_A);}
+
+    /** Refresh only the approved creative already assigned to each reservation. */
+    static function refresh_assigned_ad($ad,$approved) {
+        if (!self::library($ad)) { return true; }
+        return self::locked(function()use($ad,$approved) {
+            global $wpdb;
+            $rows=$wpdb->get_results($wpdb->prepare('SELECT s.*, a.revision AS installed_revision FROM '.self::table().' s JOIN '.self::table('approvals')." a ON s.approval_id=a.id WHERE a.ad_id=%d AND s.status='active' AND s.pending_ad_id=0",$ad['id']),ARRAY_A);
+            if ($rows===null) { return HPADS_Core::error('Could not check the assigned Ad Slots.',503); }
+            $error=true;$changes=[];
+            $current=HPADS_Playlist_Limits::fresh($ad['id'],'creative');
+            if (!$current) { return true; }
+            foreach ($rows as $row) {
+                $location=(int)$row['location_id'];
+                $candidate=isset($approved[$location])?HPADS_Approvals::approved_version($current,$location):null;
+                if (!$candidate || (int)$candidate['data']['content_revision']<=(int)$row['installed_revision']) { continue; }
+                $playlist=HPADS_Core::get($row['playlist_id'],'playlist');
+                $period=HPADS_Credits::bounds($row);
+                if (!self::playlist($playlist) || empty($playlist['data']['published_version']) || !$period ||
+                    $period['end']<=time() || !self::location_allowed($row['advertiser_id'],$location)) { continue; }
+                $prior=self::approval((int)$row['approval_id']);
+                $old=$prior?json_decode($prior['manifest'],true):null;
+                if (!$old || ($old['orientation']??'')!==($candidate['data']['orientation']??'')) { continue; }
+                $approval=self::capture($candidate,$location);
+                if (is_wp_error($approval)) { $error=$approval;continue; }
+                if (!$approval) { continue; }
+                $new=self::approval($approval);
+                if (!$new || (class_exists('HIVE_Credit_Pilot') && !HIVE_Credit_Pilot::creative_allowed($row,json_decode($new['manifest'],true)?:[]))) { continue; }
+                $expected=['id'=>$row['id'],'status'=>'active','approval_id'=>$row['approval_id'],'assignment_id'=>$row['assignment_id'],'pending_ad_id'=>0];
+                $changes[(int)$row['playlist_id']][(int)$row['id']]=['approval_id'=>$approval,'expected'=>$expected];
+            }
+            foreach ($changes as $playlist=>$updates) {
+                $version=self::publish($playlist,$updates);
+                if (is_wp_error($version)) { $error=$version;continue; }
+                foreach ($updates as $reservation=>$update) {
+                    self::audit($reservation,'approved_revision_published',[
+                        'previous_approval'=>(int)$update['expected']['approval_id'],
+                        'approval_id'=>$update['approval_id'],'publication'=>$version,
+                    ]);
+                }
+            }
+            return $error;
+        });
+    }
     static function assign($reservation,$approval,$actor=true,$expected=null){
         return self::locked(function()use($reservation,$approval,$actor,$expected){
             global $wpdb;$r=self::get((int)$reservation);$m=$r?HPADS_Credits::bounds($r):null;
@@ -153,11 +197,12 @@ final class HPADS_Ad_Slots {
             self::audit($r['id'],$approval?'assigned':'emptied',['previous_approval'=>(int)$r['approval_id'],'approval_id'=>(int)$approval,'assignment_id'=>$assignment,'publication'=>$published]);return true;
         });
     }
-    static function publish($playlist){
-        return HPADS_Playlist_Limits::locked($playlist,function()use($playlist){
+    static function publish($playlist,$updates=[]){
+        return HPADS_Playlist_Limits::locked($playlist,function()use($playlist,$updates){
             global $wpdb;$p=HPADS_Playlist_Limits::fresh($playlist,'playlist');if(!self::playlist($p))return HPADS_Core::error('Ad Slot playlist unavailable.');$l=HPADS_Core::get($p['parent_id'],'location');
             $rows=$wpdb->get_results($wpdb->prepare('SELECT * FROM '.self::table()." WHERE playlist_id=%d AND status='active' AND approval_id>0 ORDER BY month_key,CASE WHEN sort_order=0 THEN slot_no ELSE sort_order END,slot_no",$playlist),ARRAY_A);if($rows===null)return HPADS_Core::error('Ad Slot assignments unavailable.',503);
-            $items=[];foreach($rows as $r){$m=HPADS_Credits::bounds($r);if(!$m||$m['end']<=time()||!self::location_allowed($r['advertiser_id'],$l['id']))continue;$a=self::approval((int)$r['approval_id']);if(!$a||(int)$a['location_id']!==(int)$l['id'])continue;$item=json_decode($a['manifest'],true);if(!is_array($item))return HPADS_Core::error('Approved creative is unreadable.',503);
+            $items=[];foreach($rows as $r){$m=HPADS_Credits::bounds($r);if(!$m||$m['end']<=time()||!self::location_allowed($r['advertiser_id'],$l['id']))continue;$a=self::approval((int)($updates[$r['id']]['approval_id']??$r['approval_id']));if(!$a||(int)$a['location_id']!==(int)$l['id'])continue;$item=json_decode($a['manifest'],true);if(!is_array($item))return HPADS_Core::error('Approved creative is unreadable.',503);
+                if(isset($item['placement_active'])&&!$item['placement_active'])continue;
                 if(class_exists('HIVE_Credit_Pilot')&&!HIVE_Credit_Pilot::creative_allowed($r,$item))return HPADS_Core::error('Assigned ad exceeds its reserved duration allowance.',409);
                 $ad=HPADS_Core::get((int)$a['ad_id'],'creative');if(!$ad)continue;[$type,$owner]=HPADS_Workflow::owner_ref($ad);if(isset($item['approved_owner_id'])&&($type!==$item['approved_owner_type']||(int)$owner!==(int)$item['approved_owner_id']))continue;if($type==='advertiser'&&!self::location_allowed($owner,$l['id'])||$type==='company'&&(int)$owner!==(int)$l['parent_id'])continue;
                 $item['start_utc']=gmdate('Y-m-d\TH:i:s\Z',max($m['start'],!empty($item['start_utc'])?strtotime($item['start_utc']):0));$item['end_utc']=gmdate('Y-m-d\TH:i:s\Z',min($m['end'],!empty($item['end_utc'])?strtotime($item['end_utc']):PHP_INT_MAX));
@@ -165,7 +210,14 @@ final class HPADS_Ad_Slots {
                 $item['slot_reservation_id']=(int)$r['id'];$item['slot_assignment_id']=$r['assignment_id'];$item['slot_no']=(int)$r['slot_no'];$item['play_rule']=HPADS_Play_Rules::resolve($ad,$p,$l);$items[]=$item;
             }
             $manifest=['schema'=>1,'playlist_id'=>(int)$p['id'],'location_id'=>(int)$l['id'],'purpose'=>$p['data']['purpose'],'published_at'=>gmdate('c'),'timezone'=>'UTC','site_timezone'=>wp_timezone_string(),'items'=>$items];
-            $wpdb->query('START TRANSACTION');if(!$wpdb->insert(HPADS_Core::table(true),['playlist_id'=>$playlist,'manifest'=>wp_json_encode($manifest),'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>get_current_user_id()])){$wpdb->query('ROLLBACK');return HPADS_Core::error('Could not publish Ad Slot assignments.',503);}$version=(int)$wpdb->insert_id;$d=$p['data'];$d['published_version']=$version;$d['published_revision']=$p['revision'];$ok=HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$p['id'],$p['revision']);if(is_wp_error($ok)){$wpdb->query('ROLLBACK');return $ok;}$wpdb->query('COMMIT');$writing=HPADS_Native_Editor::$writing;HPADS_Native_Editor::$writing=true;try{HPADS_Storage::mark_published($p['id']);}finally{HPADS_Native_Editor::$writing=$writing;}return $version;
+            $wpdb->query('START TRANSACTION');
+            foreach ($updates as $update) {
+                if ($wpdb->update(self::table(),['approval_id'=>$update['approval_id']],$update['expected'])!==1) {
+                    $wpdb->query('ROLLBACK');
+                    return HPADS_Core::error('An assigned Ad Slot changed during publication.',409);
+                }
+            }
+            if(!$wpdb->insert(HPADS_Core::table(true),['playlist_id'=>$playlist,'manifest'=>wp_json_encode($manifest),'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>get_current_user_id()])){$wpdb->query('ROLLBACK');return HPADS_Core::error('Could not publish Ad Slot assignments.',503);}$version=(int)$wpdb->insert_id;$d=$p['data'];$d['published_version']=$version;$d['published_revision']=$p['revision'];$ok=HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$p['id'],$p['revision']);if(is_wp_error($ok)){$wpdb->query('ROLLBACK');return $ok;}$wpdb->query('COMMIT');$writing=HPADS_Native_Editor::$writing;HPADS_Native_Editor::$writing=true;try{HPADS_Storage::mark_published($p['id']);}finally{HPADS_Native_Editor::$writing=$writing;}return $version;
         });
     }
     static function cancel($id){return self::locked(function()use($id){global $wpdb;$r=self::get($id);$p=$r?HPADS_Core::get($r['playlist_id'],'playlist'):null;if(!$r||!self::staff()||!HPADS_Core::can($p,true)||HPADS_View_As::state())return HPADS_Core::error('Staff access for this location is required.',403);$old=$r['status'];$wpdb->update(self::table(),['status'=>'cancelled'],['id'=>$id]);$result=self::publish((int)$r['playlist_id']);if(is_wp_error($result)){$wpdb->update(self::table(),['status'=>$old],['id'=>$id]);return $result;}$wpdb->delete(self::table('inventory'),['reservation_id'=>$id]);self::audit($id,'cancelled');return true;});}

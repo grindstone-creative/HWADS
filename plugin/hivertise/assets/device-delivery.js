@@ -11,20 +11,73 @@ async function request(data){
 }
 function choices(){return [...select.options].filter(o=>o.value!=='all'&&(!location||o.dataset.location===location.value)&&(select.value==='all'||o.value===select.value));}
 function locations(){if(location){for(const o of select.options)if(o.value!=='all')o.hidden=o.dataset.location!==location.value;if(select.selectedOptions[0]?.hidden)select.value='all';}return refresh();}
+function versions(list,names={},fallback='No published playlists') {
+ const rows=document.createElement('ul');rows.className='hive-export-versions';
+ for(const version of list||[]){
+  const item=document.createElement('li'),title=names[version.playlist_id];
+  item.textContent=(title?title+' ':'')+'v'+version.published_version_id;
+  rows.append(item);
+ }
+ if(!rows.childElementCount){const item=document.createElement('li');item.textContent=fallback;rows.append(item);}
+ return rows;
+}
+function shortId(value,fallback){
+ if(!value)return fallback;
+ const id=document.createElement('code');id.textContent=value.slice(0,12);id.title=value;return id;
+}
+function exportPlaylists(row,names){
+ const content=document.createDocumentFragment();
+ if(row.published_playlists?.length)content.append(versions(row.published_playlists,names));
+ const identifier=document.createElement('small');identifier.className='hive-export-playlist-id';
+ identifier.append('Playlist ID ',shortId(row.content_version,'unavailable'));content.append(identifier);
+ return content;
+}
+function deliverySummary(entry){
+ const summary=document.createElement('dl');summary.className='hive-export-summary';
+ for(const [label,value] of [
+  ['Status',entry.status],['Current published playlists',versions(entry.current_published_playlists,entry.playlist_names)],
+  ['Latest generated export',shortId(entry.latest_export_id,'None')],['Installed export',shortId(entry.installed_export_id,'Unknown')],
+ ]){const term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=label;detail.append(value);summary.append(term,detail);}
+ return summary;
+}
+const columns=['Generated','Published playlist version','Export ID','Drive','Size','Download'];
+function exportTable(entry,rows,latest){
+ const table=document.createElement('table');table.className='widefat fixed striped hive-export-table';
+ table.setAttribute('role','table');table.setAttribute('aria-label',entry.title+(latest?' latest export':' older exports'));
+ const header=table.createTHead(),headerRow=header.insertRow();
+ for(const label of columns){const th=document.createElement('th');th.scope='col';th.textContent=label;headerRow.append(th);}
+ const body=table.createTBody();
+ for(const row of rows){
+  const date=new Date(row.created_at).toLocaleString(),generated=document.createElement('div');generated.textContent=date;
+  const recommended=latest&&!entry.needs_generation;
+  if(latest){const label=document.createElement('small');label.textContent=recommended?'Latest · Recommended':'Latest saved export';label.className='hive-export-latest';generated.append(label);}
+  const link=document.createElement('a'),url=new URL(HIVEDelivery.url.replace('admin-ajax.php','admin-post.php'));
+  url.search=new URLSearchParams({action:'hive_export_download',device:entry.device,export:row.id,_wpnonce:row.download_nonce});
+  link.href=url;link.textContent='Download ZIP';link.setAttribute('aria-label','Download '+(recommended?'latest recommended export':'export from '+date));
+  const cells=[generated,exportPlaylists(row,entry.playlist_names),shortId(row.id,'Unknown'),row.folder,(row.bytes/1048576).toFixed(1)+' MB',link];
+  const tr=body.insertRow();tr.setAttribute('role','row');
+  cells.forEach((value,i)=>{const td=tr.insertCell(),content=document.createElement('div');td.dataset.label=columns[i];td.setAttribute('role','cell');content.append(value);td.append(content);});
+ }
+ return table;
+}
 async function refresh(){if(busy)return;generate.disabled=true;history.replaceChildren();catalog=[];status.textContent='Checking saved exports…';try{
  for(const option of choices())catalog.push(await request({device:Number(option.value),operation:'catalog'}));
- for(const entry of catalog){const section=document.createElement('section'),title=document.createElement('h2');title.textContent=entry.title;section.append(title);const current=(entry.current_published_playlists||[]).map(x=>'Playlist '+x.playlist_id+' · version '+x.published_version_id).join(' / ')||'No published playlist';const note=document.createElement('p');note.textContent='Status: '+entry.status+' · Current: '+current+' · Latest export: '+(entry.latest_export_id||'None')+' · Installed: '+(entry.installed_export_id||'Unknown');section.append(note);
- const table=document.createElement('table');table.className='wp-list-table widefat fixed striped';table.setAttribute('aria-label',entry.title+' export history');
- const header=document.createElement('thead'),headerRow=document.createElement('tr');for(const label of ['Generated','Published playlist version','Export ID','Drive','Size','Download']){const th=document.createElement('th');th.scope='col';th.textContent=label;headerRow.append(th);}header.append(headerRow);table.append(header);
- const tbody=document.createElement('tbody');
- for(const [i,row] of entry.history.entries()){const tr=document.createElement('tr');
- const versions=(row.published_playlists||[]).map(x=>'Playlist '+x.playlist_id+' · version '+x.published_version_id).join(' / ')||row.content_version.slice(0,12);
- for(const value of [new Date(row.created_at).toLocaleString(),versions+(i===0?' · Latest—recommended':''),row.id,row.folder,(row.bytes/1048576).toFixed(1)+' MB']){const td=document.createElement('td');td.textContent=value;tr.append(td);}
- const td=document.createElement('td'),a=document.createElement('a');const url=new URL(HIVEDelivery.url.replace('admin-ajax.php','admin-post.php'));url.search=new URLSearchParams({action:'hive_export_download',device:entry.device,export:row.id,_wpnonce:row.download_nonce});a.href=url;a.textContent='Download ZIP';a.setAttribute('aria-label','Download '+(i===0?'latest recommended export':'export from '+new Date(row.created_at).toLocaleString()));td.append(a);tr.append(td);tbody.append(tr);}
- if(!entry.history.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='No completed export yet.';tr.append(td);tbody.append(tr);}table.append(tbody);section.append(table);
- history.append(section);}
+ for(const entry of catalog){
+  const section=document.createElement('section'),title=document.createElement('h2');title.textContent=entry.title;section.append(title,deliverySummary(entry));
+  const [latest,...older]=entry.history;
+  if(latest)formatHistory(section,entry,latest,older);
+  else{const empty=document.createElement('p');empty.textContent='No completed export yet.';section.append(empty);}
+  history.append(section);
+ }
  generate.disabled=!catalog.some(x=>x.needs_generation&&!x.error);status.textContent='Saved exports can be downloaded without generating again.';
  }catch(e){status.textContent=e.message;}}
+function formatHistory(section,entry,latest,older){
+ section.append(exportTable(entry,[latest],true));
+ if(!older.length)return;
+ const details=document.createElement('details'),summary=document.createElement('summary');
+ details.className='hive-export-older';summary.textContent='Older exports ('+older.length+')';
+ details.append(summary,exportTable(entry,older,false));section.append(details);
+}
 async function publish(device){const current=await request({device,operation:'catalog'});if(!current.needs_generation)return;
  const data=await request({device,operation:'plan'}),plan=data.plan;let raw;
  if(prepared?.export_id===plan.export_id&&prepared.device===device){raw=prepared.raw;}else{const entries=[],rendered=new Map();

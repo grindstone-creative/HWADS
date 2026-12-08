@@ -28,10 +28,12 @@ final class HPADS_Venue_Workspace {
         if (empty($_GET['adpoc_location'])) { return null; }
         $l=HPADS_Core::get(absint($_GET['adpoc_location']),'location');return $l && HPADS_Core::can($l)?$l:null;
     }
-    static function matches_context($r) {
-        $lid=absint($_GET['adpoc_location'] ?? 0);$vid=absint($_GET['adpoc_venue'] ?? 0);
-        if (!$lid && !$vid) { return true; }$l=self::context_location();$v=self::context_venue();
-        if (($lid && !$l) || ($vid && !$v) || ($l && $vid && (int)$l['parent_id']!==$vid)) { return false; }
+    static function matches_context($r,$scope=null) {
+        $scope=$scope??$_GET;
+        $lid=absint($scope['adpoc_location'] ?? 0);$vid=absint($scope['adpoc_venue'] ?? 0);
+        if (!$lid && !$vid) { return true; }
+        $l=$lid?HPADS_Core::get($lid,'location'):null;$v=$vid?HPADS_Core::get($vid,'company'):null;
+        if (($lid && !HPADS_Core::can($l)) || ($vid && !HPADS_Core::can($v)) || ($l && $vid && (int)$l['parent_id']!==$vid)) { return false; }
         if ($r['kind']==='creative') {
             if ($l) { return HPADS_Placements::is_template($r)?(bool)self::group($r,$l):in_array($lid,HPADS_Core::ids($r['data']['locations'] ?? []),true); }
             foreach (HPADS_Core::all('location') as $location) { if ((int)$location['parent_id']===$vid && (HPADS_Placements::is_template($r)?(bool)self::group($r,$location):in_array((int)$location['id'],HPADS_Core::ids($r['data']['locations'] ?? []),true))) { return true; } }return false;

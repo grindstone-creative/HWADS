@@ -7,7 +7,6 @@ try{
  await page.goto(base+'/wp-admin/');const f=await(await page.request.get(base+'/device-delivery-fixture.php')).json();
  await page.goto(f.url);await page.waitForFunction(()=>document.querySelector('#hive-delivery-status')?.textContent.includes('Saved exports'));
  if(await page.locator('#hive-generate').isEnabled()){await page.locator('#hive-generate').click();await page.waitForFunction(()=>document.querySelector('#hive-delivery-status').textContent.includes('Saved exports'),{},{timeout:120000});}
- console.log(await page.locator('#hive-export-history').innerText());
  assert.equal(await page.locator('#hive-generate').isDisabled(),true);
  const link=page.getByRole('link',{name:'Download latest recommended export'});await link.waitFor();
  const [download]=await Promise.all([page.waitForEvent('download'),link.click()]);assert.match(download.suggestedFilename(),/^TV-\d{2}-[a-f0-9]+\.zip$/);
@@ -18,6 +17,14 @@ try{
  const endpoint=base+'/?rest_route=/adpoc/v1/usb-writers/'+f.writer+'/locations/'+f.location+'/delivery';
  const headers={Authorization:'Bearer '+'A'.repeat(43)};
  let r=await anon.request.post(endpoint,{headers,data:{operation:'catalog',device:f.device}});assert.equal(r.status(),200);const catalog=await r.json();assert.equal(catalog.needs_generation,false);assert.ok(catalog.history.length>=1);assert.ok(!catalog.history[0].file);assert.ok(catalog.history[0].published_playlists.length>0);assert.ok(catalog.history[0].placement_ids.length>0);
+ assert.ok(!catalog.playlist_names,'The Writer catalog should keep the original response shape.');
+ const current=page.locator('.hive-export-summary .hive-export-versions li');
+ const shown=page.locator('.hive-export-table tbody tr').first().locator('.hive-export-versions li');
+ assert.equal(await current.count(),catalog.current_published_playlists.length);
+ assert.equal(await shown.count(),catalog.history[0].published_playlists.length);
+ assert.match(await current.first().textContent(),/USB QR release fixture v\d+/);
+ assert.match(await shown.first().textContent(),/USB QR release fixture v\d+/);
+ assert.equal(await page.locator('.hive-export-playlist-id code').first().textContent(),catalog.history[0].content_version.slice(0,12));
  r=await anon.request.post(endpoint,{headers,data:{operation:'download',device:f.device,export:catalog.history[0].id}});assert.equal(r.status(),200);assert.deepEqual(await r.body(),await before.body());
  r=await anon.request.post(endpoint,{headers,data:{operation:'plan',device:999999}});assert.equal(r.status(),400);
  r=await anon.request.post(endpoint,{headers,data:{operation:'chunk',device:f.device,ticket:'forged',offset:0,data:'eA=='}});assert.equal(r.status(),400);
@@ -31,5 +38,34 @@ try{
  assert.equal(shownPlaylistId.split('\n')[0],catalog.content_version.slice(0,12),'Devices list does not show the Writer playlist ID as its primary value.');
  await devices.close();
  await page.screenshot({path:'/private/tmp/device-delivery-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('#hive-generate').isVisible());
+ assert(await current.first().isVisible());
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await page.screenshot({path:'/private/tmp/device-delivery-mobile.png',fullPage:true});
+ await page.goto(f.history_url);
+ const older=page.locator('.hive-export-older');
+ const summary=older.locator('summary');
+ await summary.waitFor();
+ assert.equal(await summary.textContent(),'Older exports ('+f.older_count+')');
+ assert.equal(await older.getAttribute('open'),null);
+ const latest=page.getByRole('table',{name:/latest export$/});
+ assert.equal(await latest.locator('tbody tr').count(),1);
+ const latestId=latest.locator('code[title="'+f.latest_id+'"]');
+ assert(await latestId.isVisible());
+ assert.equal(await latestId.textContent(),f.latest_id.slice(0,12));
+ assert(await latest.getByRole('link',{name:/Download/}).isVisible());
+ const historic=older.locator('code[title="'+f.oldest_id+'"]');
+ assert.equal(await historic.isVisible(),false);
+ await summary.click();
+ assert(await historic.isVisible());
+ const oldLink=older.getByRole('row').filter({has:page.locator('code[title="'+f.oldest_id+'"]')}).getByRole('link',{name:/Download/});
+ const historical=await page.request.get(await oldLink.getAttribute('href'));
+ assert.equal(historical.status(),200);
+ assert.equal((await historical.body()).subarray(0,2).toString(),'PK');
+ await page.screenshot({path:'/private/tmp/device-delivery-history-mobile.png',fullPage:true});
+ await page.setViewportSize({width:1280,height:900});
+ assert((await latest.getByRole('columnheader',{name:'Download',exact:true}).boundingBox()).width>=90);
+ assert((await latest.getByRole('columnheader',{name:'Published playlist version',exact:true}).boundingBox()).width>=260);
+ await page.evaluate(()=>scrollTo(0,0));
+ await page.screenshot({path:'/private/tmp/device-delivery-history-desktop.png',fullPage:true});
  assert.deepEqual(errors,[]);await anon.close();console.log('PASS device tab, generate-save-download, unchanged reuse, Writer retrieval byte parity, matching Devices list ID, scoped authorization, forged ticket rejection, mobile controls');
 }finally{await browser.close();}

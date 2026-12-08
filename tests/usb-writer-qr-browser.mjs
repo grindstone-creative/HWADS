@@ -20,26 +20,30 @@ function jpgEntries(zip) {
         const nameLength=zip.readUInt16LE(i+26);
         const extraLength=zip.readUInt16LE(i+28);
         const start=i+30+nameLength+extraLength;
-        files.push(zip.subarray(start,start+length).toString('base64'));
+        if (zip.subarray(i+30,i+30+nameLength).toString().endsWith('.jpg')) {
+            files.push(zip.subarray(start,start+length).toString('base64'));
+        }
         i=start+length;
     }
     return files;
 }
 
-async function plan(fixture, exportJpegs=false) {
-    await page.goto(admin+'admin.php?page=hpads-usb-export');
-    await page.locator('[name="mode"]').selectOption('once');
-    await page.locator('[name^="tv["]').evaluateAll(selects => selects.forEach(select => select.value=''));
-    await page.locator('[name="tv[1]"]').selectOption(String(fixture.tv));
-    const response = page.waitForResponse(req => req.url().endsWith('admin-ajax.php') &&
-        new URLSearchParams(req.request().postData() || '').get('action')==='hpads_usb_plan');
-    await page.getByRole('button',{name:'Preview export'}).click();
+async function generate(fixture) {
+    await page.goto(admin+'admin.php?page=hpads-device-exports&device='+fixture.tv);
+    await page.waitForFunction(()=>document.querySelector('#hive-delivery-status')?.textContent.includes('Saved exports'));
+    const response = page.waitForResponse(req => {
+        if (!req.url().endsWith('admin-ajax.php')) return false;
+        const body=new URLSearchParams(req.request().postData() || '');
+        return body.get('action')==='hive_delivery' && JSON.parse(body.get('request')||'{}').operation==='plan';
+    });
+    await page.getByRole('button',{name:'Generate updated export'}).click();
     const payload=await (await response).json();
     assert.equal(payload.success,true,JSON.stringify(payload));
-    const slides=payload.data.tvs['TV-01'].slides;
-    if (!exportJpegs) return slides;
+    const slides=payload.data.plan.slides;
+    const link=page.getByRole('link',{name:'Download latest recommended export'});
+    await link.waitFor({timeout:120000});
     const download=page.waitForEvent('download');
-    await page.getByRole('button',{name:'Download ZIP'}).click();
+    await link.click();
     const jpegs=jpgEntries(await fs.readFile(await (await download).path()));
     assert.equal(jpegs.length,slides.length);
     const matches=await page.evaluate(async ({slides,jpegs}) => {
@@ -97,18 +101,11 @@ try {
     await page.getByRole('button',{name:'Save ad',exact:true}).click();
     const result=await (await saved).json();
     assert.equal(result.success,true,JSON.stringify(result));
-    const draft=await status();
-    assert.equal(draft.draftHasQR,true);
-    assert.equal(draft.current,fixture.before);
-    assert.deepEqual((await plan(fixture)).map(item=>!!item.qr_enabled),[true,false,false]);
-
-    await page.goto(admin+'post.php?post='+fixture.playlistPost+'&action=edit');
-    await page.locator('#publish').click();
-    await page.waitForLoadState('domcontentloaded');
     const live=await status();
+    assert.equal(live.draftHasQR,true);
     assert.notEqual(live.current,fixture.before);
     assert.deepEqual(live.historicalFlags,[true,false,false]);
-    const slides=await plan(fixture,true);
+    const slides=await generate(fixture);
     assert.deepEqual(slides.map(item=>!!item.qr_enabled),[true,true,false]);
     for (const [index,slide] of slides.entries()) {
         const url=new URL(slide.qr_url);

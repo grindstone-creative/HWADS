@@ -86,7 +86,6 @@ final class HPADS_Engagement {
             $f['compare_from']=$cf;$f['compare_to']=$ct;
         }
         $f['tab']=in_array($in['tab']??'',['playback','web','visits'],true)?$in['tab']:'playback';
-        $f['paged']=max(1,min(100000,(int)(is_scalar($in['paged']??1)?($in['paged']??1):1)));
         return $f;
     }
     static function ids($values) { return implode(',',array_map('intval',array_keys($values)))?:'0'; }
@@ -205,7 +204,7 @@ final class HPADS_Engagement {
         }
         if(is_wp_error($f)){echo '<div class="notice notice-error"><p>'.esc_html($f->get_error_message()).'</p></div></div>';return;}
         $title=$f['placement']?$catalog['placements'][$f['placement']]['title']:'';
-        if($title)echo '<h2>'.esc_html($title).'</h2><p><a href="'.esc_url(self::url($f,['placement'=>0,'record'=>'','id'=>0,'paged'=>1])).'">← All accessible placements</a></p>';
+        if($title)echo '<h2>'.esc_html($title).'</h2><p><a href="'.esc_url(self::url($f,['placement'=>0,'record'=>'','id'=>0])).'">← All accessible placements</a></p>';
         echo '<form method="get" class="hwads-engagement-filters"><input type="hidden" name="page" value="'.esc_attr(self::report_page()).'"><input type="hidden" name="tab" value="'.esc_attr($f['tab']).'"><div class="hwads-engagement-filter-grid">';
         self::select('Venue','venue',$catalog['venues'],$f['venue'],'All accessible venues');
         $locations=array_filter($catalog['locations'],function($r)use($f){return !$f['venue']||(int)$r['parent_id']===$f['venue'];});
@@ -246,17 +245,26 @@ final class HPADS_Engagement {
         $defs=['playback'=>['Plays'=>'plays','Screen-minutes'=>'elapsed_ms'],'web'=>['Venue website impressions'=>'client','Venue website ad clicks'=>'client_clicks','Third-party impressions'=>'third_party','Third-party clicks'=>'third_party_clicks'],'visits'=>['Total QR arrivals'=>'qr','Hive device QR arrivals'=>'qr_box','Venue website QR arrivals'=>'qr_client','Third-party QR arrivals'=>'qr_third_party','Unknown QR arrivals'=>'qr_unknown','Landing loads'=>'landing','Landing-page link clicks'=>'landing_clicks']];
         echo '<section class="hwads-engagement-placement"><h2>Engagement by placement</h2><nav class="nav-tab-wrapper hwads-engagement-tabs" aria-label="Placement metrics">';
         foreach(['playback'=>'Playback','web'=>'Website embeds','visits'=>'QR & landing'] as $key=>$label)echo '<a id="hwads-engagement-tab-'.$key.'" class="nav-tab '.($f['tab']===$key?'nav-tab-active':'').'" href="'.esc_url(self::url($f,['tab'=>$key])).'" data-engagement-tab="'.$key.'">'.esc_html($label).'</a>';
-        echo '</nav>';$union=$data['rows'];if($comparison)foreach($comparison['rows'] as $id=>$prior)if(!isset($union[$id]))$union[$id]=array_merge($prior,self::blank());uasort($union,function($a,$b){return strcasecmp($a['title'],$b['title']);});$rows=array_values($union);$pages=max(1,(int)ceil(count($rows)/25));$page=min($pages,$f['paged']);$slice=array_slice($rows,($page-1)*25,25);
+        echo '</nav>';
+        $rows=$data['rows'];
+        if($comparison)foreach($comparison['rows'] as $id=>$prior)if(!isset($rows[$id]))$rows[$id]=array_merge($prior,self::blank());
+        uasort($rows,function($a,$b){return strcasecmp($a['title'],$b['title']);});
+        $thumbnails=[];
+        foreach($rows as $id=>$r){
+            $preview=self::snapshot()?'—':HPADS_Post_Types::preview($r['record']);
+            $thumbnails[$id]=preg_replace('~^<a[^>]*>(.*)</a>$~s','$1',$preview);
+        }
         foreach($defs as $key=>$columns){echo '<div id="hwads-engagement-panel-'.$key.'" data-engagement-panel="'.$key.'" '.($f['tab']!==$key?'hidden':'').'><div class="hwads-engagement-tablewrap"><table class="widefat striped"><caption class="screen-reader-text">'.esc_html($key).' metrics by placement</caption><thead><tr><th scope="col">Placement</th><th scope="col" class="hwads-engagement-thumbnail">Thumbnail</th>';foreach($columns as $label=>$metric)echo '<th scope="col" class="hwads-engagement-numeric">'.esc_html($label).'</th>';echo '</tr></thead><tbody>';
-            foreach($slice as $r){echo '<tr><td><a href="'.esc_url(self::url($f,['placement'=>$r['id'],'record'=>'','id'=>0,'paged'=>1,'tab'=>$key])).'">'.esc_html($r['title']).'</a><br><small class="description">Placement ID: #'.(int)$r['id'].'</small></td><td class="hwads-engagement-thumbnail">';$thumb=self::snapshot()?'—':HPADS_Post_Types::preview($r['record']);$thumb=preg_replace('~^<a[^>]*>(.*)</a>$~s','$1',$thumb);echo '<a href="'.esc_url(self::url($f,['placement'=>$r['id'],'record'=>'','id'=>0,'paged'=>1,'tab'=>$key])).'" aria-label="'.esc_attr('View metrics for '.$r['title']).'">'.$thumb.'</a></td>';foreach($columns as $label=>$metric){$ready=$key==='playback'?$data['screen_ready']:($key==='web'?$data['web_ready']:$data['visit_ready']);$value=$metric==='elapsed_ms'?$r[$metric]/60000:$r[$metric];echo '<td class="hwads-engagement-numeric">'.esc_html(self::metric($value,$ready,$metric==='elapsed_ms'?1:0));if($metric==='landing_clicks'&&self::has_link_details($r['id'],$data,$comparison)){
+            foreach($rows as $r){echo '<tr><td><a href="'.esc_url(self::url($f,['placement'=>$r['id'],'record'=>'','id'=>0,'tab'=>$key])).'">'.esc_html($r['title']).'</a><br><small class="description">Placement ID: #'.(int)$r['id'].'</small></td><td class="hwads-engagement-thumbnail">';$thumb=$thumbnails[$r['id']];echo '<a href="'.esc_url(self::url($f,['placement'=>$r['id'],'record'=>'','id'=>0,'tab'=>$key])).'" aria-label="'.esc_attr('View metrics for '.$r['title']).'">'.$thumb.'</a></td>';foreach($columns as $label=>$metric){$ready=$key==='playback'?$data['screen_ready']:($key==='web'?$data['web_ready']:$data['visit_ready']);$value=$metric==='elapsed_ms'?$r[$metric]/60000:$r[$metric];echo '<td class="hwads-engagement-numeric">'.esc_html(self::metric($value,$ready,$metric==='elapsed_ms'?1:0));if($metric==='landing_clicks'&&self::has_link_details($r['id'],$data,$comparison)){
                     $id=(int)$r['id'];$open=$f['tab']==='visits'&&$open_details===$id;
-                    $url=self::url($f,['tab'=>'visits','paged'=>$page,'link_details'=>$id]).'#hwads-links-'.$id;
+                    $url=self::url($f,['tab'=>'visits','link_details'=>$id]).'#hwads-links-'.$id;
                     echo ' <a class="hwads-view-links" href="'.esc_url($url).'" data-link-placement="'.$id.'" aria-controls="hwads-links-'.$id.'" aria-expanded="'.($open?'true':'false').'">View links</a>';
                 }if($comparison){$before=$comparison['rows'][$r['id']][$metric]??0;if($metric==='elapsed_ms')$before/=60000;echo '<small class="hwads-widget-comparison">'.esc_html(($ready&&($key==='playback'?$comparison['screen_ready']:($key==='web'?$comparison['web_ready']:$comparison['visit_ready'])))?HPADS_Engagement_Widgets::delta($value,$before,$metric==='elapsed_ms'?1:0):'Unavailable').' vs comparison</small>';}echo '</td>';}echo '</tr>';}
-            if(!$slice)echo '<tr><td colspan="'.(count($columns)+2).'">No observations reported for these filters.</td></tr>';echo '</tbody></table></div></div>';
+            if(!$rows)echo '<tr><td colspan="'.(count($columns)+2).'">No observations reported for these filters.</td></tr>';echo '</tbody></table></div></div>';
         }
-        foreach($slice as $r)if(self::has_link_details($r['id'],$data,$comparison))self::link_details($r,$data,$comparison,$f['tab']==='visits'&&$open_details===(int)$r['id']);
-        echo '<div class="tablenav bottom"><div class="tablenav-pages"><span class="displaying-num">'.number_format_i18n(count($rows)).' placements</span> ';if($page>1)echo '<a class="button" href="'.esc_url(self::url($f,['paged'=>$page-1])).'">Previous</a> ';echo '<span>Page '.$page.' of '.$pages.'</span> ';if($page<$pages)echo '<a class="button" href="'.esc_url(self::url($f,['paged'=>$page+1])).'">Next</a>';echo '</div></div></section>';
+        foreach($rows as $r)if(self::has_link_details($r['id'],$data,$comparison))self::link_details($r,$data,$comparison,$f['tab']==='visits'&&$open_details===(int)$r['id']);
+        $count=count($rows);
+        echo '<p class="description">'.number_format_i18n($count).($count===1?' placement':' placements').'</p></section>';
     }
     private static function has_link_details($id,$data,$comparison) {
         return !empty($data['links'][$id])||!empty($comparison['links'][$id]);

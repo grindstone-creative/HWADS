@@ -1,3 +1,10 @@
+## 0.0.65 — December 7, 2026
+
+- Publish approved ad revisions into their existing live playlists after approval. Live embeds use the new publication. Previously issued signed links still open their original publication.
+- Keep the newest USB export visible and put previous ZIPs under **Older exports**. Show playlist titles and versions on separate lines and use the same short Playlist ID as USB Writer.
+- Show when the current version went live under **Hivertise status** in Playlists. Filter Ads by owner, venue or location and show update and recorded approval dates.
+- Show all placements in each Engagement tab on one page.
+
 ## 0.0.64 — December 7, 2026
 
 - Apply a replacement from its **Use this ad** button. Check multiple ads to add them together from a footer that stays visible while the picker list scrolls.

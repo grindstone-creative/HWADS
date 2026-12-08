@@ -27,8 +27,8 @@ try {
         assert(text.trim().startsWith('{'), text.split('{')[0].slice(0, 1000));
         return JSON.parse(text);
     };
-    const { id, pid, owner, location, playlist, attachment, author, reviewer, outsider } = await json(await admin.request.get(fixture + '?mode=' + mode, { timeout: 20000 }));
-    const state = async (publish = false) => json(await admin.request.get(fixture + '?ad=' + id + '&playlist=' + playlist + (publish ? '&publish=1' : ''), { timeout: 15000 }));
+    const { id, pid, owner, location, playlist, attachment, author, reviewer, outsider, iframe } = await json(await admin.request.get(fixture + '?mode=' + mode, { timeout: 20000 }));
+    const state = async () => json(await admin.request.get(fixture + '?ad=' + id + '&playlist=' + playlist, { timeout: 15000 }));
     const live = record => record.version.items[0].landing.description;
     const initial = await state();
     assert.match(live(initial), /First public landing/);
@@ -48,20 +48,20 @@ try {
     const queue = base + '/wp-admin/admin.php?page=hpads-approvals';
     const reviewUrl = queue + '&review=' + id;
     const view = async (page, url) => page.goto(url, { waitUntil: 'domcontentloaded' });
-    const save = async content => {
-        await view(edit, editor);
-        await edit.getByRole('button', { name: 'Save Draft', exact: true }).waitFor();
-        const form = await edit.locator('#post').evaluate(node => Object.fromEntries(new FormData(node)));
+    const save = async (content,page=edit) => {
+        await view(page, editor);
+        await page.locator('#post').waitFor();
+        const form = await page.locator('#post').evaluate(node => Object.fromEntries(new FormData(node)));
         delete form._wp_http_referer;
         Object.assign(form, {
             action: 'editpost', post_ID: String(pid), post_title: 'Draft workflow ad', content: '<p>' + content + '</p>',
             save: 'Save Draft', 'hwads[owner]': 'advertiser:' + owner, 'hwads[locations][]': String(location),
             'hwads[attachment_id]': String(attachment), 'hwads[orientation]': 'horizontal', 'hwads[active]': '1',
         });
-        const response = await edit.request.post(base + '/wp-admin/post.php', { form, maxRedirects: 0 });
+        const response = await page.request.post(base + '/wp-admin/post.php', { form, maxRedirects: 0 });
         assert.equal(response.status(), 302, (await response.text()).slice(0, 1800));
         assert.doesNotMatch(response.headers().location, /editor_error/);
-        await view(edit, editor);
+        await view(page, editor);
     };
     const click = async (page, name) => {
         const form = await page.getByRole('button', { name, exact: true }).evaluate(button => ({
@@ -93,7 +93,8 @@ try {
     assert.match(pending.submitted, /Offer submitted for review/);
     assert.match(pending.draft, /Private newer offer/);
     assert.equal(pending.version.version_id, initial.version.version_id);
-    assert.match(live(await state(true)), /First public landing/);
+    assert.equal(pending.paid?.version_id,initial.paid?.version_id);
+    assert.match(live(await state()), /First public landing/);
     assert(await edit.getByRole('button', { name: 'Replace Submission' }).isVisible());
     assert(await edit.getByRole('button', { name: 'Withdraw Submission' }).isVisible());
     await edit.screenshot({ path: resolve(screenshots, mode + '-draft-desktop.png'), fullPage: true });
@@ -102,11 +103,29 @@ try {
 
     await click(review, 'Approve Revision');
     assert.match(await review.locator('body').innerText(), /Approved/);
-    assert.match(live(await state()), /First public landing/);
-    const published = await state(true);
+    const published = await state();
     assert.match(live(published), /Offer submitted for review/);
+    assert.notEqual(published.version.version_id,initial.version.version_id);
+    assert.notEqual(published.website.version_id,initial.website.version_id);
+    assert.equal(published.website.items[0].source_version_id,published.version.version_id);
+    if (mode==='managed') {
+        const oldPaid=initial.paid.items[0], paid=published.paid.items[0];
+        assert.match(paid.landing.description,/Offer submitted for review/);
+        for (const field of ['start_utc','end_utc','slot_reservation_id','slot_assignment_id']) {
+            assert.equal(paid[field],oldPaid[field],field);
+        }
+    }
     assert.match(published.draft, /Private newer offer/);
     assert(published.version.items[0].placement_revision < published.revision);
+    const visitor = await userPage({cookies:{}},{width:1280,height:800});
+    assert.match(await (await visitor.request.get(initial.landing)).text(),/First public landing/);
+    await visitor.route(base+'/venue-test.html',route=>route.fulfill({contentType:'text/html',body:iframe}));
+    await view(visitor,base+'/venue-test.html');
+    const [landing]=await Promise.all([
+        visitor.waitForEvent('popup'),visitor.frameLocator('iframe').locator('a[href*="adpoc_embed_click"]').first().click(),
+    ]);
+    await landing.getByText('Offer submitted for review',{exact:true}).waitFor();
+    assert.equal(new URL(landing.url()).searchParams.get('pub'),String(published.version.version_id));
 
     await view(edit, editor);
     await click(edit, 'Submit for Review');
@@ -133,6 +152,22 @@ try {
     assert.notEqual(replacement.body.review_revision, resubmitted.body.review_revision);
     assert.match((await state()).submitted, /Replacement offer/);
     assert.match(live(await state()), /Offer submitted for review/);
+    const superadmin=await admin.newPage();
+    await save('Automatically approved landing',superadmin);
+    assert.match(live(await state()),/Automatically approved landing/);
+
+    const list=await admin.newPage({viewport:{width:1280,height:800}});
+    await view(list,base+'/wp-admin/edit.php?post_type=hpads_playlist');
+    const current=(await state()).version;
+    const row=list.locator('.wp-list-table tbody tr').filter({has:list.locator('.row-title').filter({hasText:/^Draft workflow playlist$/})});
+    const status=row.locator('.column-hpads_state');
+    assert.match(await status.textContent(),new RegExp('Published version #'+current.version_id));
+    assert.equal(await status.locator('time').getAttribute('datetime'),current.published_at);
+    await list.screenshot({path:resolve(screenshots,mode+'-published-playlists-desktop.png')});
+    await list.setViewportSize({width:390,height:844});
+    await row.getByRole('button',{name:/Show more details/}).click();
+    assert(await status.locator('time').isVisible());
+    await list.screenshot({path:resolve(screenshots,mode+'-published-playlists-mobile.png')});
     console.log('PASS ' + mode + ' WordPress draft, review, publish, withdraw, resubmit, replacement, stale-review protection, and desktop/mobile controls');
 } finally {
     await browser?.close();

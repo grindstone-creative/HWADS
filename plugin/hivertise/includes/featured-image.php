@@ -4,7 +4,49 @@ if(!defined('ABSPATH'))exit;
 final class HPADS_Featured_Image {
     static function init(){
         add_filter('admin_post_thumbnail_html',[__CLASS__,'controls'],20,2);
+        add_action('wp_ajax_hivertise_refresh_featured_qr',[__CLASS__,'refresh_qr']);
     }
+
+    /** Use the newly published QR once the editor reopens after saving. */
+    private static function published_qr($pid) {
+        if (get_post_type($pid)!=='hpads_placement' || !self::automatic($pid) || !current_user_can('edit_post',$pid)) { return null; }
+        $ad=HPADS_Post_Types::record($pid);
+        if (!$ad || empty($ad['data']['qr_enabled'])) { return null; }
+        $revision=(int)($ad['data']['content_revision']??0);
+        $item=HPADS_Placements::published_item($ad['id']);
+        if (empty($item['qr_enabled']) || (int)($item['placement_revision']??0)!==$revision) { return null; }
+        $qr=HPADS_Visit_Metrics::qr_url($item,$item['version_id'],$item['playlist_id'],['source'=>'unknown']);
+        if (!$qr) { return null; }
+        $item['preview']=$item['url'];
+        $item['qr_url']=$qr;
+        $item['video']=strpos($item['mime'],'video/')===0;
+        if ($item['video']) { $item['video_thumbnail_url']=wp_get_attachment_image_url((int)($ad['data']['video_thumbnail_id']??0),'full')?:''; }
+        return ['revision'=>$revision,'item'=>$item];
+    }
+
+    static function qr_config($pid) {
+        $published=self::published_qr($pid);
+        if (!$published) { return null; }
+        $thumbnail=(int)get_post_thumbnail_id($pid);
+        if ($thumbnail && get_post_meta($pid,'_hivertise_featured_qr',true)===$published['revision'].':'.$thumbnail) { return null; }
+        return $published+['pid'=>$pid,'url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('hivertise_featured_qr_'.$pid)];
+    }
+
+    static function refresh_qr() {
+        $pid=absint($_POST['post_id']??0);
+        check_ajax_referer('hivertise_featured_qr_'.$pid,'nonce');
+        $published=self::published_qr($pid);
+        if (!$published || $published['revision']!==absint($_POST['revision']??0)) {
+            wp_send_json_error(['message'=>'The featured image or published ad changed. Reload to refresh it.'],409);
+        }
+        $result=self::save($pid,wp_unslash($_POST['image']??''));
+        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); }
+        $thumbnail=(int)get_post_thumbnail_id($pid);
+        update_post_meta($pid,'_hivertise_featured_qr',$published['revision'].':'.$thumbnail);
+        require_once ABSPATH.'wp-admin/includes/post.php';
+        wp_send_json_success(['html'=>_wp_post_thumbnail_html($thumbnail,$pid)]);
+    }
+
     static function automatic($pid){
         if(get_post_meta($pid,'_hwads_featured_mode',true)==='custom')return false;
         $current=(int)get_post_thumbnail_id($pid);if(!$current)return true;

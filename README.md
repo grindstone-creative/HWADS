@@ -2,12 +2,13 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.65**, **USB Writer 1.0.18**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.66**, **USB Writer 1.0.18**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
+- [Hivertise 0.0.66](dist/hivertise-0.0.66.zip). Saves QR changes without interference from retired Menu Block fields. Refreshes automatically generated featured images and shows published QR codes on landing-page ad artwork. [Checksum](dist/hivertise-0.0.66.zip.sha256) · [Release notes and validation](docs/HIVERTISE-0.0.66.md).
 - [Hivertise 0.0.65](dist/hivertise-0.0.65.zip). Approved ad changes update live playlists automatically. USB exports show actual playlist names, matching Writer playlist IDs, and collapsible history. The Ads, Playlists, and Engagement lists are easier to scan. [Checksum](dist/hivertise-0.0.65.zip.sha256) · [Release notes and validation](docs/HIVERTISE-0.0.65.md).
 - [Hivertise 0.0.64](dist/hivertise-0.0.64.zip). Apply a single replacement directly, add multiple ads from the fixed picker footer, and open landing-page link details from Engagement. [Checksum](dist/hivertise-0.0.64.zip.sha256) · [Release notes and validation](docs/HIVERTISE-0.0.64.md).
 - [Hivertise 0.0.62](dist/hivertise-0.0.62.zip) — prevents approval/status-only updates from causing false ad-save conflicts while still detecting newer authored content. [Release notes and validation](docs/HIVERTISE-0.0.62.md). SHA-256: `ffb38a43aa0339e0226af842aef1593f540729b1a12212991af98cf0fbed03a2`.

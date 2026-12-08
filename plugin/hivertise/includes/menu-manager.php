@@ -7,8 +7,6 @@ final class HPADS_Menu_Manager {
         add_action('init',function(){if(!wp_next_scheduled('hivertise_menu_refresh'))wp_schedule_event(time()+3600,'hourly','hivertise_menu_refresh');});
         add_action('hivertise_menu_refresh',[__CLASS__,'refresh']);
         add_action('hpm_menu_published',[__CLASS__,'published'],10,2);
-        add_action('wp_ajax_hivertise_menu_block',[__CLASS__,'ajax']);
-        add_action('admin_enqueue_scripts',function(){if(!function_exists('get_current_screen')||!get_current_screen()||get_current_screen()->post_type!=='hpads_placement')return;wp_enqueue_script('hivertise-menu-block',plugins_url('assets/menu-manager.js',HPADS_FILE),['hwads-native'],HPADS_VERSION,true);wp_localize_script('hivertise-menu-block','HivertiseMenu',['url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('hivertise_menu_block')]);});
     }
     static function menus() {
         if(!function_exists('hpm_published_tv_asset')||!function_exists('hpm_raw_state'))return [];
@@ -35,7 +33,19 @@ final class HPADS_Menu_Manager {
         } finally { delete_option('hivertise_menu_copy_'.$identity);if(is_wp_error($attachment)&&!empty($file['file']))wp_delete_file($file['file']); }
     }
     static function prepare($in,$record,$data) {
-        if(!array_key_exists('menu_id',$in)) { if($record&&!empty($data['menu_binding'])&&(int)$data['attachment_id']!==(int)$record['data']['attachment_id'])unset($data['menu_binding']);return $data; }
+        if(!array_key_exists('menu_id',$in)) {
+            $binding=$data['menu_binding']??null;
+            if ($binding) {
+                $source=get_post_meta($data['attachment_id'],'_hivertise_menu_source',true);
+                $owner=$data['owner_type'].':'.$data['owner_id'];
+                if (($record && (int)$data['attachment_id']!==(int)$record['data']['attachment_id']) ||
+                    !is_array($source) || ($source['menu_id']??null)!==($binding['menu_id']??null) ||
+                    ($source['output']??null)!==($binding['output']??null) || ($source['owner']??null)!==$owner) {
+                    unset($data['menu_binding']);
+                }
+            }
+            return $data;
+        }
         $menu=is_string($in['menu_id'])?sanitize_key($in['menu_id']):'';
         if(!$menu){unset($data['menu_binding']);return $data;}
         $output=$in['menu_output']??'';if(!in_array($output,['landscape','portrait'],true))return HPADS_Core::error('Choose a menu output.');
@@ -70,7 +80,7 @@ final class HPADS_Menu_Manager {
             global $wpdb;$rows=$wpdb->get_results($wpdb->prepare('SELECT r.* FROM '.HPADS_Ad_Slots::table().' r INNER JOIN '.HPADS_Ad_Slots::table('approvals').' a ON r.approval_id=a.id WHERE a.ad_id=%d AND r.status=%s',$id,'active'),ARRAY_A);
             foreach($rows??[] as $row)if(HPADS_Slot_Editor::can_manage($row)){$fresh=HPADS_Core::get($id,'creative');HPADS_Slot_Editor::choose((int)$row['id'],$id,(int)$fresh['data']['content_revision'],(int)$fresh['revision'],HPADS_Slot_Editor::token($row));}
             $ad=HPADS_Core::get($id,'creative');$submitted=HPADS_Approvals::submit($ad);if(!is_wp_error($submitted))$ad=HPADS_Core::get($id,'creative');HPADS_Ad_Slots::capture_approved($ad);self::approved($id);
-        } } catch(Throwable $error) { /* Menu publication remains valid even when delivery needs retry. */ update_option('hivertise_menu_bridge_error','Menu delivery could not complete. Reconnect the menu in its placement editor.',false); }
+        } } catch(Throwable $error) { /* Menu publication remains valid even when delivery needs retry. */ update_option('hivertise_menu_bridge_error','Menu delivery could not complete. Check the linked menu in Menu Manager.',false); }
         finally {wp_set_current_user($actor);self::$updating=false;}
     }
     static function orientation($value='') {return in_array($value,['horizontal','vertical'],true)?$value:'horizontal';}
@@ -78,17 +88,5 @@ final class HPADS_Menu_Manager {
         $d=$ad['data'];$orientation=self::orientation($orientation);if(($d['orientation']??'')!==$orientation||empty($d['attachment_id']))return false;
         if(!empty($d['menu_binding'])&&function_exists('hpm_published_tv_asset')&&!hpm_published_tv_asset($d['menu_binding']['menu_id'],$d['menu_binding']['output']))return false;
         return $orientation==='vertical'?($d['height']??0)>($d['width']??0):($d['width']??0)>($d['height']??0);
-    }
-    static function ajax() {
-        check_ajax_referer('hivertise_menu_block','nonce');$id=absint($_POST['id']??0);$ad=$id?HPADS_Core::get($id,'creative'):null;
-        if(!current_user_can('hpads_access')||!current_user_can('upload_files')||HPADS_View_As::state()||($id?!$ad||!HPADS_Workflow::can_ad($ad,true):!HPADS_Admin::can_add('creative')))wp_send_json_error(['message'=>'Placement access required.'],403);
-        $owner=sanitize_text_field(wp_unslash($_POST['owner']??''));$owners=HPADS_Ads::owners(true);if(!isset($owners[$owner]))wp_send_json_error(['message'=>'Choose an authorized owner.'],403);
-        $result=self::ingest(sanitize_key(wp_unslash($_POST['menu']??'')),sanitize_key(wp_unslash($_POST['output']??'')),$owner);if(is_wp_error($result))wp_send_json_error(['message'=>$result->get_error_message()],400);
-        $result['url']=wp_get_attachment_url($result['attachment_id']);$result['width']=$result['output']==='portrait'?1080:1920;$result['height']=$result['output']==='portrait'?1920:1080;wp_send_json_success($result);
-    }
-    static function box($post) {
-        $ad=HPADS_Post_Types::record($post->ID);if($ad&&!HPADS_Workflow::can_ad($ad,true))return;$binding=$ad['data']['menu_binding']??[];$menus=self::menus();
-        if($ad&&($error=get_post_meta($post->ID,'_hivertise_menu_error',true)))echo '<p class="notice notice-warning inline">'.esc_html($error).' The last approved slide is retained. Failed imports retry through WordPress scheduled tasks.</p>';
-        echo '<div id="hivertise-menu-block" data-record="'.(int)($ad['id']??0).'"><button type="button" class="button" data-menu-open>+ Menu Block</button><div data-menu-controls hidden><p><label>Published menu <select data-menu-select>';foreach($menus as $m)echo '<option value="'.esc_attr($m['id']).'" data-outputs="'.esc_attr(wp_json_encode($m['outputs'])).'">'.esc_html($m['name']).'</option>';echo '</select></label></p><p><label>Menu output <select data-menu-output><option value="landscape">1920 × 1080 landscape</option><option value="portrait">1080 × 1920 portrait</option></select></label></p><button type="button" class="button" data-menu-use>Use published menu image</button></div><input type="hidden" name="hwads[menu_id]" value="'.esc_attr($binding['menu_id']??'').'"><input type="hidden" name="hwads[menu_output]" value="'.esc_attr($binding['output']??'landscape').'"><p data-menu-status role="status">'.esc_html($binding?'Linked to '.$binding['menu_id'].' · '.$binding['output'].' · '.$binding['revision']:'Choose a published menu; Save Draft only changes this placement draft.').'</p><button type="button" class="button-link" data-menu-disconnect>Disconnect menu updates</button><p>Published menu revisions follow Hivertise approval rules. The last approved slide keeps playing while a replacement is pending.</p></div>';
     }
 }

@@ -86,7 +86,26 @@ final class HPADS_Landing_Layout {
     }
     static function media() {
         if (!self::$context) { return self::placeholder('Ad image or video will appear here.'); }
-        $i=self::$context;if (!($i['landing']['show_ad'] ?? true)) { return ''; }return strpos($i['mime'] ?? '','video/')===0?'<video controls playsinline style="max-width:100%;height:auto" src="'.esc_url($i['url']).'"></video>':'<img style="max-width:100%;height:auto" src="'.esc_url($i['url'] ?? '').'" alt="'.esc_attr($i['landing']['alt'] ?? $i['title'] ?? '').'">';
+        $item=self::$context;
+        if (!($item['landing']['show_ad']??true)) { return ''; }
+        $url=esc_url($item['url']??'');
+        if (strpos($item['mime']??'','video/')===0) {
+            return '<video controls playsinline style="max-width:100%;height:auto" src="'.$url.'"></video>';
+        }
+        $alt=esc_attr($item['landing']['alt']??$item['title']??'');
+        $image='<img style="max-width:100%;height:auto" src="'.$url.'" alt="'.$alt.'">';
+        if (empty($item['qr_enabled']) || empty($item['version_id'])) { return $image; }
+
+        $qr_url=HPADS_Visit_Metrics::qr_url($item,(int)$item['version_id'],(int)($item['playlist_id']??0),['source'=>'unknown']);
+        if (!$qr_url) { return $image; }
+        wp_enqueue_style('hwads-overlays',plugins_url('assets/overlays.css',HPADS_FILE),[],HPADS_VERSION);
+        wp_enqueue_script('hpads-qr-library',plugins_url('assets/vendor/qrcodegen.js',HPADS_FILE),[],HPADS_VERSION,true);
+        wp_enqueue_script('hwads-overlays',plugins_url('assets/overlays.js',HPADS_FILE),['hpads-qr-library'],HPADS_VERSION,true);
+        wp_enqueue_script('hivertise-landing-qr',plugins_url('assets/landing-qr.js',HPADS_FILE),['hwads-overlays'],HPADS_VERSION,true);
+        $qr=['qr_enabled'=>true,'qr_url'=>$qr_url,'qr_layout'=>$item['qr_layout']??[]];
+        $width=max(1,(int)($item['width']??1920));
+        return '<div class="hwads-surface" style="width:'.$width.'px;max-width:100%" data-hivertise-landing-qr="'.esc_attr(wp_json_encode($qr)).'">'.
+            '<img style="display:block;width:100%;height:auto" src="'.$url.'" alt="'.$alt.'"></div>';
     }
     static function default_body($content,$post) {
         if ($content!=='' || !in_array($post->post_type ?? '',['hpads_template','hpads_placement'],true)) { return $content; }

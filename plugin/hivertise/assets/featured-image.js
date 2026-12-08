@@ -30,7 +30,7 @@ async function capture(){
    copy.style.cssText=Array.from(style).map(key=>`${key}:${style.getPropertyValue(key)};`).join('');copy.style.outline='none';copy.style.animation='none';copy.style.transition='none';
    if(source.tagName==='IMG')copy.setAttribute('src',await dataURL(source.currentSrc||source.src));
   }
-  clone.querySelectorAll('.hwads-resize').forEach(node=>node.remove());HWADSOverlays.fontCSS(original,clone);clone.style.width=rect.width+'px';clone.style.height=rect.height+'px';clone.style.position='relative';clone.style.inset='auto';
+  clone.querySelectorAll('.hwads-resize, [aria-label="Unpublished QR positioning marker"]').forEach(node=>node.remove());HWADSOverlays.fontCSS(original,clone);clone.style.width=rect.width+'px';clone.style.height=rect.height+'px';clone.style.position='relative';clone.style.inset='auto';
   const markup=new XMLSerializer().serializeToString(clone),svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${output.width}" height="${output.height}" viewBox="0 0 ${rect.width} ${rect.height}"><foreignObject width="100%" height="100%">${markup}</foreignObject></svg>`;
   const overlay=await image('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));context.drawImage(overlay,0,0,output.width,output.height);
  }
@@ -51,4 +51,24 @@ form.addEventListener('submit',async event=>{
  }catch(error){field.value='';const warning=document.createElement('input');warning.type='hidden';warning.name='hwads_featured_warning';warning.value='Featured image could not refresh: '+error.message;form.append(warning);if(status)status.textContent='Saving ad; retaining previous featured image.';resuming=true;try{form.requestSubmit(submitter||undefined);}finally{resuming=false;}}
  finally{busy=false;}
 },true);
+
+async function refreshPublishedQR(config) {
+ const enabled=()=>document.getElementById('hwads-featured-auto')?.checked;
+ const panel=document.querySelector('#postimagediv .inside');
+ if(!enabled()||!panel)return;
+ try{
+  const image=await HivertiseFeaturedRender.capture(config.item,'image/jpeg');
+  if(!enabled()||busy)return;
+  const body=new FormData();
+  for(const [key,value] of Object.entries({action:'hivertise_refresh_featured_qr',post_id:config.pid,revision:config.revision,nonce:config.nonce,image}))body.set(key,value);
+  const response=await fetch(config.url,{method:'POST',body,credentials:'same-origin',signal:AbortSignal.timeout(30000)});
+  const result=await response.json();
+  if(!response.ok||!result.success)throw Error(result.data?.message||'The featured image could not refresh.');
+  if(enabled()&&!busy)panel.innerHTML=result.data.html;
+ }catch(error){
+  const status=mount.querySelector('.hwads-workspace-status');
+  if(status&&!status.textContent)status.textContent=error.message;
+ }
+}
+if(window.HivertiseFeaturedQR)refreshPublishedQR(window.HivertiseFeaturedQR);
 })();

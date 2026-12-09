@@ -4,6 +4,8 @@ if (!defined('ABSPATH')) { exit; }
 final class HPADS_Native_Editor {
     const TYPES=['hpads_venue','hpads_location','hpads_device','hpads_advertiser','hpads_template','hpads_placement','hpads_playlist'];
     const CONFIG=['hpads_venue'=>'company','hpads_location'=>'location','hpads_device'=>'device','hpads_advertiser'=>'advertiser'];
+    private const STALE_FORM='This form was based on an older saved revision.';
+    private static $saved_ad=0;
     static $writing=false;
     static $review_forms=[];
     static function init() {
@@ -254,7 +256,7 @@ final class HPADS_Native_Editor {
         $pid=absint($_POST['post_ID'] ?? 0);$post=get_post($pid);
         if (!$post || $data['post_type']!==$post->post_type || !current_user_can('edit_post',$pid)) { wp_die('Entry unavailable.','HIVE',['response'=>403]); }
         $r=self::record($pid);$input=wp_unslash($_POST);
-        if (self::stale($r,$input)) { HPADS_Editor_Guard::fail($pid,HPADS_Core::error('The ad content changed in another edit. Reload and review the newer content before saving.'),$input); }
+        if (self::stale($r,$input)) { HPADS_Editor_Guard::fail($pid,HPADS_Core::error(self::STALE_FORM),$input); }
         if (isset(self::CONFIG[$post->post_type])) { $check=self::prepare_config(self::CONFIG[$post->post_type],$input,$r);if (is_wp_error($check)) { HPADS_Editor_Guard::fail($pid,$check,$input); } }
         elseif ($post->post_type==='hpads_playlist') { $check=HPADS_Editor_Guard::playlist_check($input,$r);if(is_wp_error($check))HPADS_Editor_Guard::fail($pid,$check,$input); }
         elseif ($post->post_type!=='hpads_playlist') { $in=self::input($post,$input);$check=HPADS_Placements::prepare($in,$r);if (is_wp_error($check)) { HPADS_Editor_Guard::fail($pid,$check,$input); } }
@@ -271,7 +273,7 @@ final class HPADS_Native_Editor {
     static function save_record($pid,$raw) {
         $post=get_post($pid);if (!$post || !self::supports($post->post_type) || !current_user_can('edit_post',$pid)) { return HPADS_Core::error('Entry unavailable.',403); }
         $r=self::record($pid);
-        if (self::stale($r,$raw)) { return HPADS_Core::error('The ad content changed in another edit. Reload and review the newer content before saving.'); }
+        if (self::stale($r,$raw)) { return HPADS_Core::error(self::STALE_FORM); }
         if (isset(self::CONFIG[$post->post_type])) {
             $kind=self::CONFIG[$post->post_type];$values=self::prepare_config($kind,$raw,$r);if (is_wp_error($values)) { return $values; }$key='';
             if ($kind==='device' && (!$r || !empty($raw['rotate_key']))) { $key=rtrim(strtr(base64_encode(random_bytes(32)),'+/','-_'),'=');$values['data']['key_hash']=hash('sha256',$key); }
@@ -311,7 +313,10 @@ final class HPADS_Native_Editor {
         if (!is_wp_error($result)) { HPADS_Featured_Image::mode($pid,$raw);if(!empty($raw['hwads_featured_warning']))set_transient('hwads_featured_error_'.get_current_user_id(),sanitize_text_field($raw['hwads_featured_warning']),120); }
         if (!is_wp_error($result) && !empty($raw['hwads_featured_image'])) { $featured=HPADS_Featured_Image::save($pid,$raw['hwads_featured_image']);if(is_wp_error($featured))set_transient('hwads_featured_error_'.get_current_user_id(),$featured->get_error_message(),120); }
         if (!is_wp_error($result) && !$r && !empty($in['source_template_id'])) { HPADS_Divi::copy_meta(absint($in['source_template_id']),$result); }
-        if (!is_wp_error($result)) { HPADS_Approved_Playlist_Refresh::saved($result,$r,$values['data']); }
+        if (!is_wp_error($result)) {
+            self::$saved_ad=$pid;
+            HPADS_Approved_Playlist_Refresh::saved($result,$r,$values['data']);
+        }
         if (!is_wp_error($result) && ($raw['hwads_copy'] ?? '')==='template') { $copy=HPADS_Placements::copy(HPADS_Core::get($result),'template');if (!is_wp_error($copy)) { self::$redirect=HPADS_Native_Editor::url('hpads_template',$copy); } }
         return $result;
     }
@@ -361,11 +366,38 @@ final class HPADS_Native_Editor {
         return ['title'=>$title,'parent'=>$parent,'data'=>$d];
     }
     static $redirect='';
-    static function redirect($url,$pid) { return self::$redirect?:remove_query_arg('adpoc_editor_error',$url); }
+    static function redirect($url,$pid) {
+        if (self::$redirect) { return self::$redirect; }
+        $url=remove_query_arg('adpoc_editor_error',$url);
+        // A cached copy of WordPress's repeated message URL can contain the prior
+        // form revision. Give each completed ad save its own editor response.
+        if (self::$saved_ad && self::$saved_ad===(int)$pid) {
+            $url=add_query_arg('adpoc_saved',wp_generate_uuid4(),$url);
+        }
+        return $url;
+    }
     static function sidebar($post) {
         if (!self::supports($post->post_type)) { return; }$r=self::record($post->ID);
         if (isset(self::CONFIG[$post->post_type])) { echo '<div class="misc-pub-section">Save makes this record available immediately. No approval or player-publication step is required.</div>';if ($r && $post->post_type==='hpads_device') { echo '<div class="misc-pub-section"><strong>Device status</strong><p>'.HPADS_Admin::status($r['id'],true).'</p></div>'; }return; }
-        if (in_array($post->post_type,['hpads_placement','hpads_template'],true)) { [, $d]=self::context($post);echo '<div class="misc-pub-section hwads-external-url">';HPADS_Admin::field('External URL (optional)','hwads[link_url]',$d['link_url'] ?? '','url');echo '<input type="hidden" name="hwads[landing_options]" value="1">';HPADS_Admin::check('Show ad placement on page','hwads[show_ad_on_page]',$d['show_ad_on_page'] ?? true);HPADS_Admin::check('Show page title','hwads[show_page_title]',$d['show_page_title'] ?? true);HPADS_Admin::check('Show company or advertiser logo','hwads[show_logo_on_page]',$d['show_logo_on_page'] ?? true);echo '</div>'; }
+        if (in_array($post->post_type,['hpads_placement','hpads_template'],true)) {
+            [, $d]=self::context($post);
+            $recovered=HPADS_Editor_Guard::recovery()['fields']['hwads']??[];
+            $visibility=[
+                'show_ad_on_page'=>'Show ad placement on page',
+                'show_page_title'=>'Show page title',
+                'show_logo_on_page'=>'Show company or advertiser logo',
+            ];
+            echo '<div class="misc-pub-section hwads-external-url">';
+            HPADS_Admin::field('External URL (optional)','hwads[link_url]',$d['link_url']??'','url');
+            echo '<input type="hidden" name="hwads[landing_options]" value="1">';
+            foreach ($visibility as $key=>$label) {
+                // Render the recovered choice immediately, before the browser
+                // restores the rest of the submitted form.
+                $checked=!empty($recovered['landing_options'])?!empty($recovered[$key]):($d[$key]??true);
+                HPADS_Admin::check($label,'hwads['.$key.']',$checked);
+            }
+            echo '</div>';
+        }
         if ($post->post_type==='hpads_placement') { echo '<div class="misc-pub-section">Changes go live in published playlists after approval. Use Ad Approvals to submit a revision that needs review.</div>'; }
 
         if($r&&$post->post_type==='hpads_placement'&&HPADS_Placements::published_item($r['id']))echo '<div class="misc-pub-section"><a target="_blank" rel="noopener" href="'.esc_url(HPADS_Placements::public_url($r['id'])).'">View Ad</a></div>';

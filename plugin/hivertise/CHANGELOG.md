@@ -1,3 +1,8 @@
+## 0.0.67 — December 9, 2026
+
+- Load the current ad editor after each save so consecutive saves use the latest revision.
+- Show recovered landing-page choices as soon as the editor opens after a save conflict.
+
 ## 0.0.65 — December 7, 2026
 
 - Publish approved ad revisions into their existing live playlists after approval. Live embeds use the new publication. Previously issued signed links still open their original publication.

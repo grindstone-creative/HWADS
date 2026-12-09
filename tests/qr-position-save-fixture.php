@@ -71,4 +71,5 @@ fixture_ok(HPADS_Core::put('playlist',$p['title'],$location,$data,$playlist,$p['
 $version=fixture_ok(HPADS_Core::publish($playlist));
 $website=(int)(get_option('hive_location_defaults_'.$location)['website']??0);
 $frame=HPADS_Website_Playlists::frame($website,['source'=>'client']);
+if (!empty($_GET['native_published'])) { fixture_ok(wp_update_post(['ID'=>HPADS_Storage::post_id($id),'post_status'=>'publish'],true)); }
 echo wp_json_encode(compact('layout','version','playlist','frame')+['ad'=>$id,'pid'=>HPADS_Storage::post_id($id)]);

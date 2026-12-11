@@ -1,3 +1,7 @@
+## 0.0.69 — December 11, 2026
+
+- Process the ad editor form once per save. WordPress can finish follow-up post updates and clear the browser backup after a successful save.
+
 ## 0.0.68 — December 11, 2026
 
 - Name device export downloads with their TV label and the 12-character Export ID displayed in Hivertise.

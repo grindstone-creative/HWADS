@@ -37,3 +37,4 @@ tests/**/*.png
 !dist/hivertise-0.0.67.zip
 !dist/hivertise-0.0.68.zip
 !dist/usb-writer-1.0.19.zip
+!dist/hivertise-0.0.69.zip

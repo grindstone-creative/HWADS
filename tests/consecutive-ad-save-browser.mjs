@@ -35,11 +35,25 @@ try {
             }, 0);
         `);
     }
+    if (process.env.HIVERTISE_SAVE_LATE_POST_HOOK) {
+        // Model a plugin that calls wp_update_post again after the native save.
+        await server.playground.writeFile('/wordpress/wp-content/mu-plugins/touch-saved-ad.php', `<?php
+            add_action('wp_after_insert_post', function ($id, $post) {
+                static $touched=false;
+                if ($touched||empty($_POST['hwads_native_nonce'])||$post->post_type!=='hpads_placement'||
+                    $id!==absint($_POST['post_ID']??0)||HPADS_Native_Editor::$writing) return;
+                $touched=true;
+                wp_update_post(['ID'=>$id,'comment_status'=>'closed']);
+            }, 90, 2);
+        `);
+    }
     browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
     const context = await browser.newContext();
+    context.setDefaultTimeout(90000);
+    context.setDefaultNavigationTimeout(120000);
     const page = await context.newPage();
     const base = 'http://127.0.0.1:' + port;
-    await page.goto(base + '/wp-admin/profile.php');
+    await page.goto(base + '/wp-admin/profile.php', { waitUntil: 'domcontentloaded' });
     const fixture = base + '/ad-save-fixture.php';
     const read = async (query) => {
         const response = await context.request.get(fixture + query);
@@ -47,7 +61,8 @@ try {
         assert.equal(response.status(), 200, raw);
         return JSON.parse(raw);
     };
-    const f = await read('?mode=managed&native_published=1');
+    const attachmentLinks = process.env.HIVERTISE_SAVE_ATTACHMENT_LINKS !== '0';
+    const f = await read('?mode=managed&native_published=1' + (attachmentLinks ? '&attachment_links=1' : ''));
     const editor = base + '/wp-admin/post.php?post=' + f.pid + '&action=edit';
     const state = () => read('?ad=' + f.ad + '&playlist=' + f.playlist + '&prior=' + f.version);
     const revision = async (target = page) => Number(await target.locator('#post [name="hwads_content_revision"]').inputValue());
@@ -68,13 +83,43 @@ try {
         }
     });
 
-    await page.goto(editor);
+    await page.goto(editor, { waitUntil: 'domcontentloaded' });
     await page.getByRole('checkbox', { name: 'Show company or advertiser logo', exact: true }).uncheck();
+    if (attachmentLinks) {
+        await page.locator('#content-html').click();
+        await page.locator('#content').fill('<p>Updated landing text</p><p><a rel="attachment wp-att-' +
+            f.attachment + '" href="' + base + '/?attachment_id=' + f.attachment + '">Open attachment</a></p>');
+        // Keep an older browser backup through the save to exercise WP's success cleanup.
+        await page.evaluate(post => {
+            window.addEventListener('pagehide', () => {
+                const key = 'wp-autosave-' + window.autosaveL10n.blog_id;
+                const posts = JSON.parse(sessionStorage.getItem(key) || '{}');
+                posts['post_' + post] = { post_title: 'Browser backup', content: '<p>Older copy</p>', excerpt: '' };
+                sessionStorage.setItem(key, JSON.stringify(posts));
+            }, { once: true });
+        }, f.pid);
+    }
     await save();
+    const warmup = await state();
+    assert.equal(warmup.revision, 2, 'The first save reached persistent storage');
+    assert.notEqual(warmup.version, f.version, 'The first save was published');
+    if (/adpoc_editor_error/.test(page.url())) {
+        const message = await page.locator('.notice-error').first().innerText();
+        assert.fail('The ad advanced to revision ' + warmup.revision + ' but the save returned: ' + message);
+    }
     assert(await page.getByText('Post updated.', { exact: false }).first().isVisible());
 
+    if (attachmentLinks) {
+        await page.waitForFunction(post => {
+            const key = 'wp-autosave-' + window.autosaveL10n.blog_id;
+            const posts = JSON.parse(sessionStorage.getItem(key) || '{}');
+            return !posts['post_' + post];
+        }, f.pid);
+        assert(!(await page.locator('#local-storage-notice').isVisible()), 'A successful save clears the older browser backup');
+    }
+
     // A new editing visit, then two saves using the same tab without any reloads.
-    await page.goto(editor);
+    await page.goto(editor, { waitUntil: 'domcontentloaded' });
     const original = await state();
     await page.getByRole('checkbox', { name: 'Show page title', exact: true }).uncheck();
     await save();
@@ -83,11 +128,13 @@ try {
     assert.equal(first.revision, original.revision + 1);
     assert(await page.getByText('Post updated.', { exact: false }).first().isVisible());
     const guest = await browser.newContext();
+    guest.setDefaultNavigationTimeout(120000);
     await guest.addCookies([{ name: 'playground_auto_login_already_happened', value: '1', url: base }]);
     const landing = await guest.newPage();
     await landing.goto(first.landing);
     assert.equal(await landing.getByRole('heading', { name: 'Ad with a movable QR', exact: true }).count(), 0);
     assert(await landing.locator('.hivertise-landing-media').isVisible());
+    if (attachmentLinks) { assert(await landing.getByText('Updated landing text', { exact: true }).isVisible()); }
 
     await page.getByRole('checkbox', { name: 'Show ad placement on page', exact: true }).uncheck();
     await save();
@@ -106,7 +153,7 @@ try {
 
     // A genuine newer edit must still be protected, and recovery survives a reload.
     const other = await context.newPage();
-    await other.goto(editor);
+    await other.goto(editor, { waitUntil: 'domcontentloaded' });
     await other.getByRole('checkbox', { name: 'Show page title', exact: true }).check();
     await save(other);
     const newer = await state();

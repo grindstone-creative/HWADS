@@ -28,6 +28,9 @@ function fixture_ok($value) {
     return $value;
 }
 
+if (!empty($_GET['attachment_links'])) {
+    update_option('permalink_structure','/%postname%/');
+}
 $managed=($_GET['mode']??'')==='managed';
 update_option('hwads_ad_slots_enabled',$managed?'1':'0');
 $venue=fixture_ok(HPADS_Core::put('company','QR test venue',0,[]));
@@ -72,4 +75,4 @@ $version=fixture_ok(HPADS_Core::publish($playlist));
 $website=(int)(get_option('hive_location_defaults_'.$location)['website']??0);
 $frame=HPADS_Website_Playlists::frame($website,['source'=>'client']);
 if (!empty($_GET['native_published'])) { fixture_ok(wp_update_post(['ID'=>HPADS_Storage::post_id($id),'post_status'=>'publish'],true)); }
-echo wp_json_encode(compact('layout','version','playlist','frame')+['ad'=>$id,'pid'=>HPADS_Storage::post_id($id)]);
+echo wp_json_encode(compact('layout','version','playlist','frame','attachment')+['ad'=>$id,'pid'=>HPADS_Storage::post_id($id)]);

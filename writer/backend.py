@@ -16,7 +16,7 @@ import threading
 import time
 import zipfile
 
-VERSION = '1.0.18'
+VERSION = '1.0.19'
 PLAYER = Path(__file__).resolve().parent.parent / 'player'
 if not PLAYER.exists():
     PLAYER = Path(__file__).resolve().parent / 'runtime'
@@ -527,7 +527,7 @@ class Writer:
                     self.content, self.content_meta = {}, None
                     self.catalogs = []
                 self.save()
-                self.notice = 'Connected. Choose the playlists to download.'
+                self.notice = 'Connected. Check for updates to download the latest playlists.'
         self.launch_network(job)
 
     def delivery(self, data):
@@ -660,91 +660,108 @@ class Writer:
     def download(self, device=0, export=''):
         if export and not device:
             raise ValueError('Choose a TV before choosing a saved version.')
+        if export and self.mode == 'automatic':
+            raise ValueError('Choose Detect and confirm or Manual to download a saved version.')
 
         def job():
             selected = self.check_catalogs(device)
             if not selected:
                 raise ValueError('Choose an authorized TV at this property.')
+            unavailable = []
             if not export:
+                unavailable = [entry['title'] for entry in selected if entry.get('error')]
+                if unavailable and (device or len(unavailable) == len(selected)):
+                    raise ValueError(selected[0]['error'])
+                selected = [entry for entry in selected if not entry.get('error')]
                 changed = [entry for entry in selected if entry['needs_generation']]
                 if changed:
                     self.generate_exports(changed)
                     updated = {entry['device']: entry for entry in self.check_catalogs(device)}
                     selected = [updated.get(entry['device']) for entry in selected]
                     if any(not entry or entry['needs_generation'] for entry in selected):
-                        raise ValueError('The published playlists changed while preparing them. Try downloading again.')
+                        raise ValueError('The published playlists changed while preparing them. Check for updates again.')
 
-            rows = []
+            rows = {}
             for entry in selected:
                 row = next((item for item in entry['history'] if not export or item['id'] == export), None)
                 if not row:
                     raise ValueError('The selected playlist is unavailable. Check the saved versions for this TV.')
-                rows.append((entry['device'], row))
+                rows[str(entry['device'])] = row
 
-            mappings = {str(identifier): row['folder'] for identifier, row in rows}
-            versions = {str(identifier): {'export': row['id'], 'device_id':identifier,'sha256': row['sha256'],
-                                          'content_version': row['content_version'], 'created_at': row.get('created_at'),
-                                          'published_playlist_fingerprint':row.get('published_playlist_fingerprint',''),
-                                          'published_playlists':row.get('published_playlists',[]),
-                                          'placement_ids':row.get('placement_ids',[]),'filters':row.get('filters',{}),
-                                          'export_version':row.get('export_version'),'export_fingerprint':row.get('export_fingerprint')}
-                        for identifier, row in rows}
-            with self.mutex:
-                for identifier, row in rows:
-                    self.selected_exports[str(identifier)] = row['id']
-                self.save()
             meta = self.content_meta or {}
-            same_writer = (meta.get('site'), meta.get('writer'), meta.get('location')) == (
+            same_location = (meta.get('site'), meta.get('writer'), meta.get('location')) == (
                 self.credentials['site'], self.credentials['writer'], self.location
             )
-            cached_versions = meta.get('versions', {})
-            cached_devices = meta.get('devices', {})
-            if self.content and same_writer and all(
-                    cached_versions.get(identifier) == version and cached_devices.get(identifier) == folder
-                    for identifier, version in versions.items()
-                    for folder in [mappings[identifier]]):
-                self.notice = 'These playlists are already on this Writer. Ready to load a USB drive.'
-                return
+            authorized = {str(item['id']) for item in self.devices.get(str(self.location), [])}
+            mappings = {key: folder for key, folder in meta.get('devices', {}).items()
+                        if same_location and key in authorized and folder in self.content}
+            versions = {key: value for key, value in meta.get('versions', {}).items() if key in mappings}
+            content = {folder: self.content[folder] for folder in mappings.values()}
 
+            pending = {}
+            for identifier, row in rows.items():
+                folder = row['folder']
+                cached = versions.get(identifier, {})
+                if cached.get('export') != row['id'] or cached.get('sha256') != row['sha256'] or mappings.get(identifier) != folder:
+                    pending[identifier] = row
+                mappings[identifier] = folder
             if len(set(mappings.values())) != len(mappings):
-                raise ValueError('These TVs have conflicting drive labels. Assign unique labels or select one TV.')
-            output, names = io.BytesIO(), set()
-            with zipfile.ZipFile(output, 'w', zipfile.ZIP_STORED) as combined:
-                for index, (identifier, row) in enumerate(rows, 1):
-                    self.notice = f"Downloading playlists to this Writer · {index} / {len(rows)}"
-                    if not 0 < row['bytes'] <= 250 * 1024 * 1024:
-                        raise ValueError('The saved playlist has an invalid download size.')
-                    with self.connection.request(f'/locations/{self.location}/delivery',
-                                                 data={'device': identifier, 'operation': 'download', 'export': row['id']}) as response:
-                        raw = response.read(row['bytes'] + 1)
-                    if len(raw) != row['bytes'] or hashlib.sha256(raw).hexdigest() != row['sha256']:
-                        raise ValueError('Downloaded playlist failed checksum verification.')
-                    verify_export_manifest(raw,row)
-                    extracted = archive_data(raw)
-                    file_count = sum(len(files) for files in extracted.values())
-                    if row.get('file_count') is not None and file_count != int(row['file_count']):
-                        raise ValueError('The saved playlist is missing one or more required files.')
-                    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-                        for name in archive.namelist():
-                            if name=='adpoc-export.json':
-                                continue
-                            if name in names:
-                                raise ValueError('This download contains conflicting drive files. Select one TV.')
-                            names.add(name)
-                            combined.writestr(name, archive.read(name))
-                    if output.tell() > 250 * 1024 * 1024:
-                        raise ValueError('Combined download exceeds 250 MB. Select a single TV.')
+                raise ValueError('These TVs have conflicting drive labels. Assign unique labels in Hivertise.')
+
+            for index, (identifier, row) in enumerate(pending.items(), 1):
+                self.notice = f"Downloading {row['folder']} · {index} / {len(pending)}"
+                if not 0 < row['bytes'] <= 250 * 1024 * 1024:
+                    raise ValueError('The saved playlist has an invalid download size.')
+                with self.connection.request(f'/locations/{self.location}/delivery',
+                                             data={'device': int(identifier), 'operation': 'download', 'export': row['id']}) as response:
+                    raw = response.read(row['bytes'] + 1)
+                if len(raw) != row['bytes'] or hashlib.sha256(raw).hexdigest() != row['sha256']:
+                    raise ValueError('Downloaded playlist failed checksum verification.')
+                verify_export_manifest(raw, row)
+                extracted = archive_data(raw)
+                if set(extracted) != {row['folder']}:
+                    raise ValueError('The downloaded playlist belongs to another TV.')
+                files = extracted[row['folder']]
+                if row.get('file_count') is not None and len(files) != int(row['file_count']):
+                    raise ValueError('The saved playlist is missing one or more required files.')
+                content[row['folder']] = files
+                versions[identifier] = {'export': row['id'], 'device_id': int(identifier), 'sha256': row['sha256'],
+                                        'content_version': row['content_version'], 'created_at': row.get('created_at'),
+                                        'published_playlist_fingerprint': row.get('published_playlist_fingerprint', ''),
+                                        'published_playlists': row.get('published_playlists', []),
+                                        'placement_ids': row.get('placement_ids', []), 'filters': row.get('filters', {}),
+                                        'export_version': row.get('export_version'), 'export_fingerprint': row.get('export_fingerprint')}
+
             with self.mutex:
-                self.network_busy = False
-                try:
-                    self.stage(output.getvalue(), {'label': 'Downloaded playlists', 'location': self.location,
-                                                   'site': self.credentials['site'], 'writer': self.credentials['writer'],
-                                                   'devices': mappings, 'versions': versions})
-                finally:
-                    self.network_busy = True
-                self.notice = 'Playlists downloaded to this Writer. Ready to load a USB drive.'
-            for identifier, row in rows:
-                self.queue_receipt(identifier, row, 'downloaded')
+                if pending:
+                    output = io.BytesIO()
+                    with zipfile.ZipFile(output, 'w', zipfile.ZIP_STORED) as combined:
+                        for folder in mappings.values():
+                            for name, raw in content[folder].items():
+                                combined.writestr(f'{folder}/{name}', raw)
+                                if output.tell() > 250 * 1024 * 1024:
+                                    raise ValueError('The prepared playlists exceed the Writer’s 250 MB cache limit.')
+                    self.network_busy = False
+                    try:
+                        self.stage(output.getvalue(), {'label': 'Downloaded playlists', 'location': self.location,
+                                                       'site': self.credentials['site'], 'writer': self.credentials['writer'],
+                                                       'devices': mappings, 'versions': versions})
+                    finally:
+                        self.network_busy = True
+                    self.selected_local = ''
+                for identifier in rows:
+                    self.selected_exports[identifier] = export or 'latest'
+                self.save()
+                if pending:
+                    count = len(pending)
+                    self.notice = f'Downloaded playlists for {count} ' + ('TV.' if count == 1 else 'TVs.')
+                else:
+                    self.notice = ('This playlist is already on this Writer.' if device else
+                                   'The latest playlists are already on this Writer.')
+                if unavailable:
+                    self.notice += ' No published export available for ' + ', '.join(unavailable) + '.'
+            for identifier, row in pending.items():
+                self.queue_receipt(int(identifier), row, 'downloaded')
 
         self.launch_network(job, pause_writes=True)
 
@@ -911,6 +928,8 @@ class Writer:
             return
         if name == 'refresh':
             self.refresh(); return
+        if name == 'check_updates':
+            self.download(); return
         if name == 'download':
             self.download(int(data.get('device', 0)), str(data.get('export', ''))); return
         with self.mutex:
@@ -967,13 +986,12 @@ class Writer:
                     catalog = next((row for row in getattr(self, 'catalogs', [])
                                     if int(row.get('device', 0)) == device), None)
                     if not catalog or export not in [row.get('id') for row in catalog.get('history', [])]:
-                        raise ValueError('That saved playlist version is no longer available. Refresh exports.')
+                        raise ValueError('That saved playlist version is no longer available. Check for updates.')
                 self.selected_device = device
                 self.selected_local = ''
                 if device:
                     self.selected_exports[str(device)] = export
                 self.save()
-                self.download(device, '' if export == 'latest' else export)
             elif name == 'select_export':
                 device = int(data.get('device', 0))
                 export = str(data.get('export', 'latest')) or 'latest'
@@ -988,7 +1006,7 @@ class Writer:
                         catalog = next((row for row in getattr(self, 'catalogs', [])
                                         if int(row.get('device', 0)) == device), None)
                         if not catalog or export not in [row.get('id') for row in catalog.get('history', [])]:
-                            raise ValueError('That saved playlist version is no longer available. Refresh exports.')
+                            raise ValueError('That saved playlist version is no longer available. Check for updates.')
                 if device:
                     self.selected_exports[str(device)] = export
                 self.save()

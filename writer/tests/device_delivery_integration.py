@@ -39,15 +39,17 @@ with tempfile.TemporaryDirectory() as name:
         if not url.startswith(BASE+'/'):raise AssertionError('Unexpected artwork origin')
         with read(url) as response:return response.read()
     model.delivery_asset=asset
-    model.action('download', {'device': ids['device']});wait(model)
+    model.action('check_updates', {});wait(model)
     assert not writes, 'Downloading must leave the USB drive untouched'
     catalog=next(x for x in model.catalogs if x['device']==ids['device'])
     assert catalog['history'] and len(catalog['history'])<=5
     chosen=catalog['history'][0]
-    model.action('download', {'device': ids['device']});wait(model)
-    assert model.connection.downloads == 1, 'An identical cached export was downloaded again'
+    initial_downloads = model.connection.downloads
+    assert initial_downloads >= 1
+    model.action('check_updates', {});wait(model)
+    assert model.connection.downloads == initial_downloads, 'An identical cached export was downloaded again'
     assert model.content_meta['versions'][str(ids['device'])]['export']==chosen['id']
-    assert [x['state'] for x in model.receipts]==['downloaded']
+    assert [x['state'] for x in model.receipts if x['device']==ids['device']]==['downloaded']
     folder=chosen['folder'];drives['/dev/test']={'identity':(123,'1'),'serial':'test-only','label':folder,'size':16_000_000_000,'mount':None}
     model.poll();model.action('write',{'node':'/dev/test','tv':folder,'identity':'123:1','confirmed':True});wait(model)
     assert writes and writes[0][0]==folder

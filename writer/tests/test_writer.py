@@ -139,13 +139,13 @@ class WriterTest(unittest.TestCase):
     def test_saved_credential_never_returned_to_interface(self):
         self.model.credentials={'site':'https://example.test','writer':22,'key':'A'*43}
         self.assertNotIn('A'*43,json.dumps(self.model.state()))
-    def test_combined_tv_version_selection_persists_and_downloads_that_version(self):
+    def test_combined_tv_version_selection_persists_without_downloading(self):
         self.model.location=1
         self.model.devices={'1':[{'id':9,'name':'TV One'}]}
         self.model.catalogs=[{'device':9,'history':[{'id':'a'*32}]}]
         with patch.object(self.model, 'download') as download:
             self.model.action('select_write_source',{'source':'website','device':9,'export':'a'*32})
-            download.assert_called_once_with(9, 'a'*32)
+            download.assert_not_called()
         saved=backend.Writer(self.root)
         self.assertEqual(saved.selected_device,9)
         self.assertEqual(saved.selected_exports,{'9':'a'*32})
@@ -153,7 +153,7 @@ class WriterTest(unittest.TestCase):
             self.model.action('select_write_source',{'source':'website','device':9,'export':'b'*32})
         with patch.object(self.model, 'download') as download:
             self.model.action('select_write_source',{'source':'website','device':9,'export':'latest'})
-            download.assert_called_once_with(9, '')
+            download.assert_not_called()
         self.assertEqual(self.model.state()['selected_exports']['9'],'latest')
 
     def test_combined_selector_can_choose_existing_local_files(self):
@@ -165,12 +165,6 @@ class WriterTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'no longer available'):
             self.model.action('select_write_source',{'source':'local','device':0,'export':'TV-02'})
 
-    def test_combined_selector_keeps_all_tv_download_option(self):
-        self.model.location=1
-        self.model.devices={'1':[{'id':9,'name':'TV One'}]}
-        with patch.object(self.model, 'download') as download:
-            self.model.action('select_write_source',{'source':'website','device':0,'export':'latest'})
-        download.assert_called_once_with(0, '')
     def test_refresh_does_not_activate_content(self):
         self.stage()
         class Connection:
@@ -233,6 +227,55 @@ class WriterTest(unittest.TestCase):
             prepare.assert_called_once()
             self.assertEqual(connection.downloads, [row['id']])
             self.assertIn('already on this Writer', self.model.notice)
+
+    def test_check_updates_downloads_only_missing_or_changed_tvs(self):
+        import hashlib
+        first = self.delivery_connection()
+        raw_second = exported('TV-02/001.jpg', b'\xff\xd8second TV\xff\xd9')
+        second = {**first, 'id': 'b' * 32, 'folder': 'TV-02', 'bytes': len(raw_second),
+                  'sha256': hashlib.sha256(raw_second).hexdigest()}
+        newest = {**first, 'id': 'd' * 32}
+        connection = self.model.connection
+        initial_request = connection.request
+        device_rows = [{'id': 9, 'name': 'TV One'}, {'id': 10, 'name': 'TV Two'}, {'id': 11, 'name': 'TV Three'}]
+        connection.json = lambda path: {'devices': device_rows}
+
+        def request(path, data):
+            if data['device'] == 9:
+                return initial_request(path, data)
+            if data['operation'] == 'catalog':
+                entry = {'device': data['device'], 'title': 'TV Two', 'history': [second], 'needs_generation': False}
+                if data['device'] == 11:
+                    entry.update(title='TV Three', history=[], error='No published playlists')
+                return io.BytesIO(json.dumps(entry).encode())
+            self.assertEqual(data['device'], 10)
+            connection.downloads.append(data['export'])
+            return io.BytesIO(raw_second)
+
+        connection.request = request
+        self.model.action('check_updates', {})
+        wait_idle(self.model)
+        self.assertEqual(connection.downloads, [first['id'], second['id']])
+        self.assertIn('TV Three', self.model.notice)
+        connection.history = [newest, first]
+        self.model.action('check_updates', {})
+        wait_idle(self.model)
+        self.assertEqual(connection.downloads, [first['id'], second['id'], newest['id']])
+        self.assertEqual(self.model.content_meta['versions']['9']['export'], newest['id'])
+        self.assertEqual(self.model.content_meta['versions']['10']['export'], second['id'])
+        self.model.action('check_updates', {})
+        wait_idle(self.model)
+        self.assertEqual(connection.downloads, [first['id'], second['id'], newest['id']])
+        self.model.action('download', {'device': 9, 'export': first['id']})
+        wait_idle(self.model)
+        self.assertEqual(connection.downloads, [first['id'], second['id'], newest['id'], first['id']])
+        self.assertEqual(self.model.content_meta['versions']['9']['export'], first['id'])
+        self.assertEqual(self.model.content_meta['versions']['10']['export'], second['id'])
+        reopened = backend.Writer(self.root)
+        self.assertEqual(set(reopened.content), {'TV-01', 'TV-02'})
+        self.assertEqual(reopened.selected_exports, {'9': first['id'], '10': 'latest'})
+        self.assertFalse(self.model.connection_error)
+        self.assertFalse(self.writes)
 
     def test_explicit_saved_playlist_download_skips_generation(self):
         latest = self.delivery_connection(stale=True)

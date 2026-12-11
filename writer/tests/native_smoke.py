@@ -1,5 +1,6 @@
 """Exercise the real GTK UI with synthetic removable drives and export data."""
 from pathlib import Path
+import os
 import tempfile
 import threading
 from types import SimpleNamespace
@@ -86,18 +87,56 @@ def main():
         window.resize_columns(window, SimpleNamespace(width=776, height=420))
         assert window.columns.get_orientation() == Gtk.Orientation.VERTICAL
         assert window.status.get_text() == 'No drive connected'
-        assert 'Test batch' in window.export.get_text()
+        assert 'On this Writer' in window.export.get_text()
         model.poll()
         until(lambda: window.write.get_sensitive())
-        assert window.tv.get_active_id() == '8:' + 'a' * 32
+        assert window.tv.get_active_id() == '8:latest'
         labels = dict(window.tv.writer_rows)
-        assert len(labels) == 3
-        assert 'Latest' in labels['8:' + 'a' * 32]
-        assert '222222222222' in labels['8:' + 'a' * 32]
+        assert len(labels) == 2
+        assert 'Latest' in labels['8:latest']
+        assert '222222222222' in labels['8:latest']
         assert 'Saved' in labels['8:' + 'b' * 32]
         assert '111111111111' in labels['8:' + 'b' * 32]
-        assert labels['0:latest'] == 'All TVs · Latest published'
         assert '222222222222' in window.export.get_text()
+
+        model.connected = True
+        window.refresh_scope = ('https://writer.example', 22, 1)
+        until(lambda: window.refresh_exports.get_sensitive())
+        assert window.refresh_exports.get_label() == 'Check for updates'
+        assert not window.download_selected.get_sensitive()
+        model.catalogs[0]['needs_generation'] = True
+        until(lambda: 'Update available' in window.offer.get_text() and not window.write.get_sensitive())
+        assert window.download_selected.get_sensitive()
+        model.catalogs[0]['needs_generation'] = False
+        until(lambda: window.write.get_sensitive())
+        with patch.object(model, 'download') as fetch:
+            window.refresh_exports.clicked()
+            until(lambda: fetch.call_count == 1)
+            fetch.assert_called_once_with()
+            until(lambda: window.pending is None)
+            window.tv.set_active_id('8:' + 'b' * 32)
+            until(lambda: window.download_selected.get_sensitive() and not window.write.get_sensitive())
+            assert fetch.call_count == 1
+            assert 'Download to use this version' in window.offer.get_text()
+            window.download_selected.clicked()
+            until(lambda: fetch.call_count == 2)
+            fetch.assert_called_with(8, 'b' * 32)
+            until(lambda: window.pending is None)
+        window.tv.set_active_id('8:latest')
+        until(lambda: window.write.get_sensitive())
+        captures = os.environ.get('HIVERTISE_WRITER_SCREENSHOTS')
+        if captures:
+            for suffix, width, height in [('compact', 776, 432), ('desktop', 1000, 640)]:
+                window.resize(width, height)
+                until(lambda: abs(window.get_size().width - width) < 20)
+                vertical.set_value(0)
+                for _ in range(4):
+                    while GLib.MainContext.default().pending():
+                        GLib.MainContext.default().iteration(False)
+                    time.sleep(.04)
+                frame = Gdk.pixbuf_get_from_window(window.get_window(), 0, 0, *window.get_size())
+                frame.savev(str(Path(captures) / ('writer-' + suffix + '.png')), 'png', [], [])
+            window.resize(776, 432)
 
 
         def dialog_response(response, title, delay=75):
@@ -152,7 +191,7 @@ def main():
         devices['/dev/test'] = drive(label='TV-01', generation='3')
         model.poll()
         until(lambda: window.status.get_text() == 'Already up to date · TV-01')
-        assert 'Export version abc123' in window.detail.get_text()
+        assert 'Playlist ID abc123' in window.detail.get_text()
         assert len(writes) == 2
         window.close_requested()
         until(model.closed.is_set)

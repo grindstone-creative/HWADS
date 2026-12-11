@@ -1,3 +1,7 @@
+## 0.0.68 — December 11, 2026
+
+- Name device export downloads with their TV label and the 12-character Export ID displayed in Hivertise.
+
 ## 0.0.67 — December 9, 2026
 
 - Load the current ad editor after each save so consecutive saves use the latest revision.

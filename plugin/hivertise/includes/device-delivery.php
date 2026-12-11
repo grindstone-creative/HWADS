@@ -270,7 +270,9 @@ final class HIVE_Device_Delivery {
     static function stream($path,$row) {
         $file=@fopen($path,'rb');if(!$file)throw new RuntimeException('The saved export is no longer available. Choose a retained export.');
         header('Content-Type: application/zip');header('Content-Length: '.fstat($file)['size']);header('Cache-Control: private, no-store');
-        header('Content-Disposition: attachment; filename="'.$row['folder'].'-'.$row['id'].'.zip"');
+        $folder=preg_match('/^TV-[0-9]{2}$/iD',$row['folder'])?strtolower($row['folder']):'tv';
+        $name=$folder.' - '.substr($row['id'],0,12).'.zip';
+        header('Content-Disposition: attachment; filename="'.$name.'"');
         fpassthru($file);fclose($file);exit;
     }
     static function admin_download() {

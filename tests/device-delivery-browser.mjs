@@ -9,7 +9,7 @@ try{
  if(await page.locator('#hive-generate').isEnabled()){await page.locator('#hive-generate').click();await page.waitForFunction(()=>document.querySelector('#hive-delivery-status').textContent.includes('Saved exports'),{},{timeout:120000});}
  assert.equal(await page.locator('#hive-generate').isDisabled(),true);
  const link=page.getByRole('link',{name:'Download latest recommended export'});await link.waitFor();
- const [download]=await Promise.all([page.waitForEvent('download'),link.click()]);assert.match(download.suggestedFilename(),/^TV-\d{2}-[a-f0-9]+\.zip$/);
+ const [download]=await Promise.all([page.waitForEvent('download'),link.click()]);assert.match(download.suggestedFilename(),/^tv-\d{2} - [a-f0-9]{12}\.zip$/);
  const url=await link.getAttribute('href');const before=await page.request.get(url);assert.equal(before.status(),200);assert.equal((await before.body()).subarray(0,2).toString(),'PK');
  await page.reload();await page.waitForFunction(()=>document.querySelector('#hive-generate')?.disabled&&document.querySelector('#hive-export-history a'));
  const anon=await browser.newContext();await anon.addCookies([{name:'playground_auto_login_already_happened',value:'1',url:base}]);
@@ -17,6 +17,7 @@ try{
  const endpoint=base+'/?rest_route=/adpoc/v1/usb-writers/'+f.writer+'/locations/'+f.location+'/delivery';
  const headers={Authorization:'Bearer '+'A'.repeat(43)};
  let r=await anon.request.post(endpoint,{headers,data:{operation:'catalog',device:f.device}});assert.equal(r.status(),200);const catalog=await r.json();assert.equal(catalog.needs_generation,false);assert.ok(catalog.history.length>=1);assert.ok(!catalog.history[0].file);assert.ok(catalog.history[0].published_playlists.length>0);assert.ok(catalog.history[0].placement_ids.length>0);
+ assert.equal(download.suggestedFilename(),catalog.history[0].folder.toLowerCase()+' - '+catalog.history[0].id.slice(0,12)+'.zip');
  assert.ok(!catalog.playlist_names,'The Writer catalog should keep the original response shape.');
  const current=page.locator('.hive-export-summary .hive-export-versions li');
  const shown=page.locator('.hive-export-table tbody tr').first().locator('.hive-export-versions li');
@@ -25,7 +26,7 @@ try{
  assert.match(await current.first().textContent(),/USB QR release fixture v\d+/);
  assert.match(await shown.first().textContent(),/USB QR release fixture v\d+/);
  assert.equal(await page.locator('.hive-export-playlist-id code').first().textContent(),catalog.history[0].content_version.slice(0,12));
- r=await anon.request.post(endpoint,{headers,data:{operation:'download',device:f.device,export:catalog.history[0].id}});assert.equal(r.status(),200);assert.deepEqual(await r.body(),await before.body());
+ r=await anon.request.post(endpoint,{headers,data:{operation:'download',device:f.device,export:catalog.history[0].id}});assert.equal(r.status(),200);assert.deepEqual(await r.body(),await before.body());assert.equal(r.headers()['content-disposition'],'attachment; filename="'+download.suggestedFilename()+'"');
  r=await anon.request.post(endpoint,{headers,data:{operation:'plan',device:999999}});assert.equal(r.status(),400);
  r=await anon.request.post(endpoint,{headers,data:{operation:'chunk',device:f.device,ticket:'forged',offset:0,data:'eA=='}});assert.equal(r.status(),400);
  const devices=await page.context().newPage();
@@ -60,6 +61,7 @@ try{
  const oldLink=older.getByRole('row').filter({has:page.locator('code[title="'+f.oldest_id+'"]')}).getByRole('link',{name:/Download/});
  const historical=await page.request.get(await oldLink.getAttribute('href'));
  assert.equal(historical.status(),200);
+ assert.match(historical.headers()['content-disposition'],new RegExp('^attachment; filename="tv-\\d{2} - '+f.oldest_id.slice(0,12)+'\\.zip"$'));
  assert.equal((await historical.body()).subarray(0,2).toString(),'PK');
  await page.screenshot({path:'/private/tmp/device-delivery-history-mobile.png',fullPage:true});
  await page.setViewportSize({width:1280,height:900});

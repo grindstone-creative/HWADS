@@ -2,12 +2,13 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.67**, **USB Writer 1.0.18**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.68**, **USB Writer 1.0.19**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
+- [Hivertise 0.0.68](dist/hivertise-0.0.68.zip). Names per-TV exports with the TV label and short Export ID. [Checksum](dist/hivertise-0.0.68.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.68.md).
 - [Hivertise 0.0.67](dist/hivertise-0.0.67.zip). Fixes stale ad editor pages after a save and shows recovered landing-page settings as soon as the form loads. [Checksum](dist/hivertise-0.0.67.zip.sha256) · [Release notes and validation](docs/HIVERTISE-0.0.67.md).
 - [Hivertise 0.0.66](dist/hivertise-0.0.66.zip). Saves QR changes without interference from retired Menu Block fields. Refreshes automatically generated featured images and shows published QR codes on landing-page ad artwork. [Checksum](dist/hivertise-0.0.66.zip.sha256) · [Release notes and validation](docs/HIVERTISE-0.0.66.md).
 - [Hivertise 0.0.65](dist/hivertise-0.0.65.zip). Approved ad changes update live playlists automatically. USB exports show actual playlist names, matching Writer playlist IDs, and collapsible history. The Ads, Playlists, and Engagement lists are easier to scan. [Checksum](dist/hivertise-0.0.65.zip.sha256) · [Release notes and validation](docs/HIVERTISE-0.0.65.md).
@@ -17,6 +18,7 @@ The current plugin source is `plugin/hivertise/`. It replaces the retired `plugi
 - [Hivertise 0.0.60](dist/hivertise-0.0.60.zip) — restores saved Classic Editor copy on ad landing pages when a legacy publication has a blank text field, without leaking drafts. [Release notes and validation](docs/HIVERTISE-0.0.60.md).
 - [Hivertise 0.0.61](dist/hivertise-0.0.61.zip) — keeps signed, version-pinned landing links on the ad’s native permalink and renders plain editor copy outside Divi’s builder-only filters. [Release notes and validation](docs/HIVERTISE-0.0.61.md). SHA-256: `02aa864444a81042fd64b1ce64c315517dcc5100b2499b8118a84ccc8444d9d7`.
 
+- [USB Writer 1.0.19](dist/usb-writer-1.0.19.zip). Check for updates downloads the latest playlists for the property. Download selected playlist handles individual TVs. [Checksum](dist/usb-writer-1.0.19.zip.sha256) · [Release notes](docs/USB-WRITER-1.0.19.md).
 - [USB Writer 1.0.18](dist/usb-writer-1.0.18.zip) — keeps the alphanumeric playlist ID visible at the start of every version choice. [Setup and acceptance notes](writer/README.md).
 - [USB Writer 1.0.18 release notes](docs/USB-WRITER-1.0.18.md).
 - [Hivertise 0.0.51 changes](docs/HIVERTISE-0.0.51.md) — show the shared playlist ID in Hivertise and USB Writer.

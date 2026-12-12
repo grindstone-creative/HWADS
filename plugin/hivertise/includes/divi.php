@@ -27,7 +27,31 @@ final class HPADS_Divi {
         self::$syncing=true;
         try { $result=HPADS_Core::put('creative',$post->post_title,$r['parent_id'],$d,$r['id'],$r['revision']);if (is_wp_error($result)) { wp_die('The landing page changed in another tab. Reload before saving.','HIVE',['response'=>409]); } }
         finally { self::$syncing=false; }
+        // Divi's backend builder saves the layout by AJAX before the parent form
+        // submits. The parent form omits the body and still has its original revisions.
+        if (doing_action('wp_ajax_et_fb_ajax_save') && absint($_POST['post_id']??0)===(int)$pid &&
+            rest_sanitize_boolean($_POST['options']['conditional_tags']['is_bfb']??false) &&
+            self::uses_builder($pid) && $r['title']===$post->post_title) {
+            set_transient('hivertise_divi_layout_'.$r['id'],[
+                'session'=>hash('sha256',wp_get_session_token()),
+                'storage_revision'=>(int)$r['revision'],
+                'content_revision'=>(int)($r['data']['content_revision']??1),
+            ],5*MINUTE_IN_SECONDS);
+        }
         HPADS_Approved_Playlist_Refresh::saved($result,$r,$d);
+    }
+    static function follows_layout_save($record,$raw) {
+        if (($raw['et_pb_use_builder']??'')!=='on' || array_key_exists('content',$raw) || array_key_exists('post_content',$raw)) {
+            return false;
+        }
+        $layout=get_transient('hivertise_divi_layout_'.$record['id']);
+        // Only merge with the immediately preceding layout save from this login.
+        // A concurrent change to the ad's other fields still triggers recovery.
+        return $layout && $layout['session']===hash('sha256',wp_get_session_token()) &&
+            $layout['storage_revision']===(int)($raw['hwads_revision']??0) &&
+            $layout['storage_revision']+1===(int)$record['revision'] &&
+            $layout['content_revision']===(int)($raw['hwads_content_revision']??0) &&
+            $layout['content_revision']+1===(int)$record['data']['content_revision'];
     }
     // Read stored metadata independently of the admin-only builder UI override.
     static function stored_meta($pid,$key) { $all=get_post_meta($pid);return isset($all[$key][0])?maybe_unserialize($all[$key][0]):''; }

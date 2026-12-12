@@ -1,3 +1,7 @@
+## 0.0.70 — December 11, 2026
+
+- Fixed a false revision conflict when Divi saves a layout before the ad editor submits its settings. Consecutive saves can apply both the layout and landing-page settings. The editor still asks for review when a newer edit conflicts with the form.
+
 ## 0.0.69 — December 11, 2026
 
 - Process the ad editor form once per save. WordPress can finish follow-up post updates and clear the browser backup after a successful save.

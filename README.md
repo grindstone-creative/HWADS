@@ -2,12 +2,13 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.69**, **USB Writer 1.0.19**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.70**, **USB Writer 1.0.19**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
+- [Hivertise 0.0.70](dist/hivertise-0.0.70.zip). Fixes consecutive ad saves when Divi saves the layout before WordPress submits the landing-page settings. [Checksum](dist/hivertise-0.0.70.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.70.md).
 - [Hivertise 0.0.69](dist/hivertise-0.0.69.zip). Keeps a successful ad save from being reported as a conflict when WordPress updates the same post again during that save. [Checksum](dist/hivertise-0.0.69.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.69.md).
 - [Hivertise 0.0.68](dist/hivertise-0.0.68.zip). Names per-TV exports with the TV label and short Export ID. [Checksum](dist/hivertise-0.0.68.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.68.md).
 - [Hivertise 0.0.67](dist/hivertise-0.0.67.zip). Fixes stale ad editor pages after a save and shows recovered landing-page settings as soon as the form loads. [Checksum](dist/hivertise-0.0.67.zip.sha256) · [Release notes and validation](docs/HIVERTISE-0.0.67.md).

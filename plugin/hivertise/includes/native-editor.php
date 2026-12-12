@@ -332,7 +332,8 @@ final class HPADS_Native_Editor {
     static function stale($record,$raw) {
         if (!$record) { return false; }
         if (in_array($record['kind']??'',['creative'],true) && array_key_exists('hwads_content_revision',$raw)) {
-            return (int)$raw['hwads_content_revision']!==(int)($record['data']['content_revision']??1);
+            return (int)$raw['hwads_content_revision']!==(int)($record['data']['content_revision']??1) &&
+                !HPADS_Divi::follows_layout_save($record,$raw);
         }
         return (int)($raw['hwads_revision']??0)!==(int)$record['revision'];
     }

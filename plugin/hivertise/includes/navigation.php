@@ -16,6 +16,14 @@ final class HPADS_Navigation {
         if($view==='draft')return !$states||in_array('draft',$states,true);
         return in_array($view,$states,true);
     }
+    static function playback_label($ad) {
+        if (!empty($ad['data']['archived'])) { return 'Archived'; }
+        $schedule=HPADS_Placements::time_state($ad);
+        if (self::matches($ad,'running')) {
+            return $schedule==='past' ? 'Running · saved end date passed' : 'Active / Running';
+        }
+        return ['past'=>'Expired','scheduled'=>'Scheduled'][$schedule]??'Inactive';
+    }
     static function arrange(){
         global $submenu;if(empty($submenu['hpads-dashboard']))return;
         $entries=$submenu['hpads-dashboard'];$out=[];

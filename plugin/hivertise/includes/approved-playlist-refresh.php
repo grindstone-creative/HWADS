@@ -3,9 +3,54 @@ if (!defined('ABSPATH')) { exit; }
 
 /** Promote an approved revision within existing published playlist membership. */
 final class HPADS_Approved_Playlist_Refresh {
+    private const END_DATE_REPAIR = 'hivertise_published_end_date_repair';
+
     static function init() {
         add_action('hivertise_ad_approval_changed',[__CLASS__,'refresh']);
         add_action('hivertise_retry_playlist_refresh',[__CLASS__,'retry']);
+        add_action('admin_init',[__CLASS__,'repair_saved_end_dates']);
+    }
+
+    /** Catch up published entries whose end dates were saved before automatic refresh. */
+    static function repair_saved_end_dates() {
+        if (get_option(self::END_DATE_REPAIR) || wp_doing_ajax() || !HPADS_Core::owner() || HPADS_View_As::state()) { return; }
+
+        $placements=[];
+        $checked=[];
+        foreach (HPADS_Core::entity_ids('playlist') as $id) {
+            $playlist=HPADS_Core::get($id,'playlist');
+            $manifest=self::manifest($playlist);
+            if (!$manifest) { continue; }
+            $location=(int)$manifest['location_id'];
+            foreach (self::positions($manifest) as $item) {
+                $placement=(int)($item['placement_id']??0);
+                if (!$placement || isset($placements[$placement])) { continue; }
+                $key=$location.':'.$placement;
+                if (!array_key_exists($key,$checked)) {
+                    $ad=HPADS_Core::get($placement,'creative');
+                    $checked[$key]=$ad ? HPADS_Approvals::approved_version($ad,$location) : null;
+                }
+                $approved=$checked[$key];
+                $end=$approved['data']['end']??'';
+                if ($end && (int)$approved['data']['content_revision']>(int)($item['placement_revision']??0) &&
+                    strtotime($end.'Z')!==strtotime($item['end_utc']??'')) {
+                    $placements[$placement]=$placement;
+                }
+            }
+        }
+
+        // Keep a large site's upgrade request bounded. Use the same deferred
+        // refresh as a retried ad save for the remaining placements.
+        $immediate=array_splice($placements,0,15);
+        foreach ($placements as $index=>$placement) {
+            $args=[$placement];
+            if (!wp_next_scheduled('hivertise_retry_playlist_refresh',$args) &&
+                !wp_schedule_single_event(time()+60+60*intdiv($index,15),'hivertise_retry_playlist_refresh',$args)) {
+                return;
+            }
+        }
+        foreach ($immediate as $placement) { self::refresh($placement); }
+        update_option(self::END_DATE_REPAIR,'1',false);
     }
 
     static function saved($id,$previous,$data) {

@@ -1,3 +1,8 @@
+## 0.0.71 — December 14, 2026
+
+- Catch up published playlists that still carry an older schedule after an ad’s end date was saved and approved. Hivertise applies the existing approved revision without a manual playlist save.
+- Show playback and schedule status in the Ads list, including ads that are still running while their saved end date has passed.
+
 ## 0.0.70 — December 11, 2026
 
 - Fixed a false revision conflict when Divi saves a layout before the ad editor submits its settings. Consecutive saves can apply both the layout and landing-page settings. The editor still asks for review when a newer edit conflicts with the form.

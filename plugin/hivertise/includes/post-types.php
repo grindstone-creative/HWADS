@@ -141,6 +141,7 @@ final class HPADS_Post_Types {
         if ($column==='hpads_state' && $r['kind']==='creative') {
             $template=HPADS_Placements::is_template($r);
             echo esc_html($template?'Template':HPADS_Workflow::summary($r));
+            if (!$template) { echo '<br><strong>'.esc_html(HPADS_Navigation::playback_label($r)).'</strong>'; }
             $updated=!empty($r['updated_at'])?HPADS_Core::display_datetime($r['updated_at'],true):'';
             if($updated!=='')echo '<br><small class="description">Last updated '.esc_html($updated).'</small>';
             $approval=$template?null:HPADS_Approvals::last_approval($r);

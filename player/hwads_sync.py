@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '0.6.16'
+VERSION = '0.6.17'
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -465,13 +465,25 @@ class Sync:
                         raise ValueError('Invalid font asset')
                     visual['font_asset'] = {**font, 'file': self.download(font)}
                 overlays.append(visual)
-            rows.append({'file': self.download(item), 'type': 'video' if video else 'image', 'duration': None if video else duration,
+            photo_files = []
+            photos = item.get('photos', [])
+            if not isinstance(photos, list) or (video and photos):
+                raise ValueError('Invalid placement photos')
+            for photo in photos:
+                if not isinstance(photo, dict) or photo.get('mime') not in ('image/jpeg', 'image/png', 'image/webp'):
+                    raise ValueError('Invalid placement photo')
+                if (photo.get('width'), photo.get('height')) != (item.get('width'), item.get('height')):
+                    raise ValueError('Mismatched placement photo dimensions')
+                photo_files.append(self.download(photo))
+            rows.append({'file': photo_files[0] if photo_files else self.download(item), 'type': 'video' if video else 'image', 'duration': None if video else duration,
                          'overlays': overlays, 'qr_layout': item.get('qr_layout', {'size':15,'x':82,'y':70}), 'width':item.get('width'), 'height':item.get('height'),
                          'active': True, 'order': len(rows), 'start_utc': item.get('start_utc'), 'end_utc': item.get('end_utc'),
                          'transition_in': item.get('transition_in', 'none'), 'transition_out': item.get('transition_out', 'none'),
                          'qr_enabled': bool(item.get('qr_enabled')) and bool(item.get('placement_id')),
                          'qr_url': item.get('qr_url') if screensaver else item.get('qr_url') or self.config['site_url'] + '/?' + urllib.parse.urlencode({'hpads_ad':item.get('placement_id'), 'hwads_source':'qr'}) if item.get('placement_id') else '',
                          'analytics_grant': '' if screensaver else manifest.get('analytics_grant', ''), 'placement_id': item.get('placement_id'), 'version_id': manifest['version_id']})
+            if photo_files:
+                rows[-1]['photo_files'] = photo_files
         return rows
 
     def sync(self):
@@ -584,6 +596,7 @@ class Sync:
             data = json.loads(path.read_text())
             rows = data if isinstance(data,list) else data.get('primary',[]) + data.get('secondary',[]) + data.get('house',[]) + [item for group in data.get('playback_mix',{}).get('groups',[]) for item in group.get('items',[])] + data.get('playback_mix',{}).get('fallback',[])
             protected.update(row['file'] for row in rows)
+            protected.update(name for row in rows for name in row.get('photo_files', []))
             protected.update(o['file'] for row in rows for o in row.get('overlays',[]) if o.get('file'))
             protected.update(o['font_asset']['file'] for row in rows for o in row.get('overlays',[]) if o.get('font_asset',{}).get('file'))
         try:

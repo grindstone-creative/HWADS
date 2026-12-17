@@ -209,6 +209,7 @@ def main():
                 for oid, prop in enumerate(('time-pos', 'pause', 'paused-for-cache', 'duration'), 1):
                     client.sendall((json.dumps({'command':['observe_property', oid, prop]})+'\n').encode())
                 cursor, buffer = 0, b''
+                photo_turns = {}
                 while not STOP and not disabled.exists() and process.poll() is None:
                     rows = items(root, include_fallback=True)
                     if not rows:
@@ -220,6 +221,12 @@ def main():
                         if item is None:time.sleep(2);continue
                     else:
                         item=rows[cursor % len(rows)];cursor+=1;mix_token=''
+                    photos = item.get('photo_files', [])
+                    if photos:
+                        key = (item.get('placement_id'), item.get('version_id'))
+                        index = photo_turns.get(key, 0)
+                        item = dict(item, file=photos[index])
+                        photo_turns[key] = (index + 1) % len(photos)
                     # Discard prior stop events before loading the next item.
                     while select.select([client], [], [], 0)[0]:
                         if not client.recv(65536):

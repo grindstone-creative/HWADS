@@ -20,8 +20,11 @@ async function capture(){
  const rect=host.getBoundingClientRect();if(!rect.width||!rect.height)throw Error('The ad preview must be visible to generate its featured image.');
  const info=JSON.parse(row?.dataset.card||mount.dataset.card||'{}'),ratio=rect.width/rect.height,maxWidth=Math.min(1920,Math.max(1,Number(info.width)||1920)),maxHeight=maxWidth/ratio,dimensionScale=Math.min(1,1920/maxWidth,1920/maxHeight,Math.sqrt(2073600/(maxWidth*maxHeight)));
  const output=document.createElement('canvas');output.width=Math.max(1,Math.floor(maxWidth*dimensionScale));output.height=Math.max(1,Math.floor(maxHeight*dimensionScale));
- const context=output.getContext('2d');context.fillStyle='#f0f0f1';context.fillRect(0,0,output.width,output.height);
- const mw=sourceMedia.videoWidth||sourceMedia.naturalWidth,mh=sourceMedia.videoHeight||sourceMedia.naturalHeight;if(!mw||!mh)throw Error('The selected media has no readable frame.');const scale=Math.min(output.width/mw,output.height/mh),dw=mw*scale,dh=mh*scale;context.drawImage(sourceMedia,(output.width-dw)/2,(output.height-dh)/2,dw,dh);
+ const context=output.getContext('2d');context.fillStyle=info.imageSizing?'#000':'#f0f0f1';context.fillRect(0,0,output.width,output.height);
+ const mw=sourceMedia.videoWidth||sourceMedia.naturalWidth,mh=sourceMedia.videoHeight||sourceMedia.naturalHeight;if(!mw||!mh)throw Error('The selected media has no readable frame.');const ratios=[output.width/mw,output.height/mh];
+ const referenceWidth=Number(info.width)||output.width;
+ const scale=info.imageSizing==='none'?output.width/referenceWidth:info.imageSizing==='fill'?Math.max(...ratios):Math.min(...ratios);
+ const dw=mw*scale,dh=mh*scale;context.drawImage(sourceMedia,(output.width-dw)/2,(output.height-dh)/2,dw,dh);
  const original=host.querySelector('.hwads-overlays');
  if(original){
   const clone=original.cloneNode(true),sources=[original,...original.querySelectorAll('*')],copies=[clone,...clone.querySelectorAll('*')];

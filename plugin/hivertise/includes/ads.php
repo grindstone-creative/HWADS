@@ -5,16 +5,16 @@ final class HPADS_Ads {
         if (get_post_type($aid)!=='attachment') { return false; }
         if (!HPADS_Placements::author_owner($type,$oid)) {
             if (!$context || !HPADS_Content_Access::grant($context,true) || HPADS_Workflow::owner_ref($context)!==[$type,(int)$oid]) { return false; }
-            $assets=[(int)($context['data']['attachment_id']??0)];foreach($context['data']['overlays']??[] as $o){if(isset($o['attachment_id']))$assets[]=(int)$o['attachment_id'];}
+            $assets=array_merge([(int)($context['data']['attachment_id']??0)],$context['data']['photo_ids']??[]);foreach($context['data']['overlays']??[] as $o){if(isset($o['attachment_id']))$assets[]=(int)$o['attachment_id'];}
             return in_array((int)$aid,$assets,true)||(int)get_post_field('post_author',$aid)===get_current_user_id();
         }
         if (HPADS_Workflow::global_admin()) { return true; }
-        foreach (HPADS_Core::all('creative') as $entry) { if ((int)($entry['data']['attachment_id'] ?? 0)===$aid && HPADS_Workflow::owner_ref($entry)===[$type,(int)$oid]) { return true; } }
+        foreach (HPADS_Core::all('creative') as $entry) { if (in_array($aid,array_merge([(int)($entry['data']['attachment_id']??0)],$entry['data']['photo_ids']??[]),true) && HPADS_Workflow::owner_ref($entry)===[$type,(int)$oid]) { return true; } }
         return get_post_meta($aid,'_hpads_owner',true)===$type.':'.$oid || (int)get_post_field('post_author',$aid)===get_current_user_id();
     }
     static function media_query($args) {
         if (!current_user_can('hpads_access') || HPADS_Workflow::global_admin()) { return $args; }
-        global $wpdb;$ids=array_map('intval',$wpdb->get_col($wpdb->prepare("SELECT ID FROM $wpdb->posts WHERE post_type='attachment' AND post_author=%d",get_current_user_id())));foreach (HPADS_Core::all('creative') as $entry) { if (!empty($entry['data']['attachment_id'])) { $ids[]=(int)$entry['data']['attachment_id'];foreach($entry['data']['overlays']??[] as $o){if(!empty($o['attachment_id']))$ids[]=(int)$o['attachment_id'];} } }
+        global $wpdb;$ids=array_map('intval',$wpdb->get_col($wpdb->prepare("SELECT ID FROM $wpdb->posts WHERE post_type='attachment' AND post_author=%d",get_current_user_id())));foreach (HPADS_Core::all('creative') as $entry) { if (!empty($entry['data']['attachment_id'])) { $ids=array_merge($ids,[(int)$entry['data']['attachment_id']],$entry['data']['photo_ids']??[]);foreach($entry['data']['overlays']??[] as $o){if(!empty($o['attachment_id']))$ids[]=(int)$o['attachment_id'];} } }
         $args['post__in']=$ids?:[0];return $args;
     }
     static function owners($placements=false) {
@@ -65,6 +65,11 @@ final class HPADS_Ads {
         $aid=(int)($r['data']['attachment_id'] ?? 0); $new=false;
         $file=$_FILES['media'] ?? null;
         $chosen=absint($in['attachment_id'] ?? 0);
+        $has_photos=array_key_exists('photo_ids',$in);
+        $photos=$has_photos?HPADS_Placement_Photos::ids($in['photo_ids']):($r['data']['photo_ids']??[]);
+        if (is_wp_error($photos)) { return $photos; }
+        if ($photos && $has_photos) { $chosen=$photos[0]; }
+        if (!$has_photos && $chosen && $chosen!==$aid) { $photos=[]; }
         if ($chosen && $chosen!==$aid) { if (!self::can_media($chosen,$type,$oid,$r)) { return HPADS_Core::error('This media is not available for the selected owner.',403); }$aid=$chosen; }
         if ((!$r && !$chosen) || (is_array($file) && (int)($file['error'] ?? UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE)) {
             $valid=HPADS_Admin::validate_upload($file); if (is_wp_error($valid)) { return $valid; }
@@ -73,10 +78,36 @@ final class HPADS_Ads {
             if (is_wp_error($aid)) { return $aid; } $new=true;
         }
         if ($new) { update_post_meta($aid,'_hpads_owner',$type.':'.$oid); }
-        $g=HPADS_Core::geometry($aid,sanitize_key($in['orientation'] ?? 'auto'));
-        if (is_wp_error($g)) { if ($new) { wp_delete_attachment($aid,true); } return $g; }
-        if ($new || $aid!==(int)($r['data']['attachment_id'] ?? 0)) { $quality=self::resolution($g);if (is_wp_error($quality)) { if ($new) { wp_delete_attachment($aid,true); }return $quality; } }
+        if ($new) { $photos=[]; }
         $d=$r['data'] ?? [];
+        $still=in_array(get_post_mime_type($aid),HPADS_Placement_Photos::MIMES,true);
+        $frame=$still && (!empty($in['image_sizing']) || isset($d['image_sizing']) || count($photos)>1 || $new || $aid!==(int)($d['attachment_id']??0));
+        $mode=sanitize_key(($in['image_sizing']??'')?:($d['image_sizing']??'fit'));
+        if ($frame && !in_array($mode,HPADS_Placement_Photos::SIZING,true)) { return HPADS_Core::error('Choose Fit, Fill or None for image sizing.'); }
+        foreach ($photos as $photo) {
+            if (!self::can_media($photo,$type,$oid,$r)) { return HPADS_Core::error('A photo is unavailable for the selected owner.',403); }
+            $info=HPADS_Placement_Photos::gallery_info($photo);
+            if (is_wp_error($info)) { return $info; }
+        }
+        if ($frame) {
+            $info=HPADS_Placement_Photos::gallery_info($aid);
+            if (is_wp_error($info)) {
+                if ($new) { wp_delete_attachment($aid,true); }
+                return $info;
+            }
+        }
+        $g=HPADS_Core::geometry($aid,sanitize_key($in['orientation'] ?? 'auto'),$frame);
+        if (is_wp_error($g)) { if ($new) { wp_delete_attachment($aid,true); } return $g; }
+        if (!$still && ($new || $aid!==(int)($d['attachment_id']??0))) {
+            $quality=self::resolution($g);
+            if (is_wp_error($quality)) { if ($new) { wp_delete_attachment($aid,true); } return $quality; }
+        }
+        unset($d['photo_ids'],$d['image_sizing']);
+        if ($frame) {
+            $d['image_sizing']=$mode;
+            [$g['width'],$g['height']]=HPADS_Placement_Photos::dimensions($g['orientation']);
+        }
+        if (count($photos)>1) { $d['photo_ids']=$photos; }
         return array_merge($d,$g,['workflow'=>2,'owner_type'=>$type,'owner_id'=>(int)$oid,'attachment_id'=>(int)$aid,'location_id'=>0,'locations'=>$targets,'target_mode'=>sanitize_key($in['target_mode'] ?? 'selected'),'state'=>'draft','content_revision'=>(int)($d['content_revision'] ?? 0)+1,'submission_revision'=>0,'manager_review'=>[],'reviews'=>[],'approved_locations'=>[],'created_by'=>$d['created_by'] ?? get_current_user_id()]);
     }
     static function controls($r) {

@@ -316,7 +316,8 @@ final class HPADS_Core {
     }
     static function publication_item($c,$item,$p,$l) {
             $aid=$c['data']['attachment_id'];
-            $geometry=self::geometry($aid,$c['data']['orientation']);
+            $sizing=$c['data']['image_sizing']??'';
+            $geometry=self::geometry($aid,$c['data']['orientation'],!!$sizing);
             if (is_wp_error($geometry)) { return $geometry; }
             $path=get_attached_file($aid); $mime=get_post_mime_type($aid); $url=wp_get_attachment_url($aid);
             if (!$path || !is_readable($path) || !$url || !in_array($mime,['image/jpeg','image/png','image/webp','video/mp4','video/webm'],true)) { return self::error('Media #'.$c['id'].' is missing, offloaded, or unsupported. Re-upload a local supported file.'); }
@@ -334,13 +335,27 @@ final class HPADS_Core {
             [$owner_type,$owner_id]=HPADS_Workflow::owner_ref($c);
             $uses_builder=$c['data']['review_divi_builder']??HPADS_Divi::uses_builder(HPADS_Storage::post_id($c['id']));
             $custom_builder=$c['data']['review_divi_builder']??HPADS_Divi::custom_layout($c['id']);
-            return array_merge($visuals,['creative_id'=>(int)$c['id'],'placement_id'=>($c['data']['record_type'] ?? '')==='placement'?(int)$c['id']:null,'location_id'=>(int)$l['id'],'owner_type'=>$owner_type,'owner_id'=>(int)$owner_id,'placement_type'=>$c['data']['placement_type'] ?? null,'placement_revision'=>$c['data']['content_revision'] ?? null,'qr_enabled'=>!empty($c['data']['qr_enabled']),'qr_fixed'=>!empty($c['data']['qr_fixed']),'transition_in'=>$c['data']['transition_in'] ?? 'none','transition_out'=>$c['data']['transition_out'] ?? 'none','attachment_id'=>(int)$aid,'title'=>$c['title'],'landing'=>['custom_layout'=>!empty($c['data']['landing_layout_custom']),'main_text'=>$c['data']['landing_text'] ?? ($uses_builder?'':($c['data']['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$c['data']),'show_ad'=>$c['data']['show_ad_on_page'] ?? true,'show_title'=>$c['data']['show_page_title'] ?? true,'show_logo'=>$c['data']['show_logo_on_page'] ?? true,'divi_builder'=>$custom_builder,'alt'=>$c['data']['media_alt'] ?? '', 'caption'=>$c['data']['caption'] ?? '', 'description'=>$c['data']['description'] ?? '', 'external_url'=>$c['data']['link_url'] ?? ''],'orientation'=>$c['data']['orientation'],'width'=>$geometry['width'],'height'=>$geometry['height'],'url'=>$url,'sha256'=>$hash,'bytes'=>filesize($path),'mime'=>$mime,'playback'=>$video?'full':'timed','duration_seconds'=>$video?null:($item['duration'] ?? (int)($l['data']['duration'] ?? 10)),'start_utc'=>$item['start'] ? $item['start'].':00Z' : null,'end_utc'=>$item['end'] ? $item['end'].':00Z' : null]);
+            $entry=array_merge($visuals,['creative_id'=>(int)$c['id'],'placement_id'=>($c['data']['record_type'] ?? '')==='placement'?(int)$c['id']:null,'location_id'=>(int)$l['id'],'owner_type'=>$owner_type,'owner_id'=>(int)$owner_id,'placement_type'=>$c['data']['placement_type'] ?? null,'placement_revision'=>$c['data']['content_revision'] ?? null,'qr_enabled'=>!empty($c['data']['qr_enabled']),'qr_fixed'=>!empty($c['data']['qr_fixed']),'transition_in'=>$c['data']['transition_in'] ?? 'none','transition_out'=>$c['data']['transition_out'] ?? 'none','attachment_id'=>(int)$aid,'title'=>$c['title'],'landing'=>['custom_layout'=>!empty($c['data']['landing_layout_custom']),'main_text'=>$c['data']['landing_text'] ?? ($uses_builder?'':($c['data']['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$c['data']),'show_ad'=>$c['data']['show_ad_on_page'] ?? true,'show_title'=>$c['data']['show_page_title'] ?? true,'show_logo'=>$c['data']['show_logo_on_page'] ?? true,'divi_builder'=>$custom_builder,'alt'=>$c['data']['media_alt'] ?? '', 'caption'=>$c['data']['caption'] ?? '', 'description'=>$c['data']['description'] ?? '', 'external_url'=>$c['data']['link_url'] ?? ''],'orientation'=>$c['data']['orientation'],'width'=>$geometry['width'],'height'=>$geometry['height'],'url'=>$url,'sha256'=>$hash,'bytes'=>filesize($path),'mime'=>$mime,'playback'=>$video?'full':'timed','duration_seconds'=>$video?null:($item['duration'] ?? (int)($l['data']['duration'] ?? 10)),'start_utc'=>$item['start'] ? $item['start'].':00Z' : null,'end_utc'=>$item['end'] ? $item['end'].':00Z' : null]);
+            if ($sizing) {
+                $ids=$c['data']['photo_ids']??[(int)$aid];
+                $album=count($ids)>1;
+                $photos=[];$gallery=[];
+                foreach ($ids as $id) {
+                    $expected=$c['data']['review_photo_hashes'][$id]??($id===(int)$aid?($c['data']['review_media_hash']??''):'');
+                    $rendition=HPADS_Placement_Photos::rendition($id,$geometry['orientation'],$sizing,$album,$expected);
+                    if (is_wp_error($rendition)) { return $rendition; }
+                    $photos[]=$rendition['media'];$gallery[]=$rendition['gallery'];
+                }
+                $entry=array_replace($entry,$photos[0]);
+                if ($album) { $entry['photos']=$photos;$entry['gallery']=$gallery; }
+            }
+            return $entry;
     }
     static function video_rotation($metadata,$file,$format,$raw) {
         if (isset($raw['video']['rotate'])) { $metadata['_hpads_rotation']=(int)$raw['video']['rotate']; }
         return $metadata;
     }
-    static function geometry($aid,$requested='auto') {
+    static function geometry($aid,$requested='auto',$frame=false) {
         if (!in_array($requested,['auto','horizontal','vertical'],true)) { return self::error('Invalid creative orientation.'); }
         $m=wp_get_attachment_metadata($aid) ?: [];
         $w=(int)($m['width'] ?? 0); $h=(int)($m['height'] ?? 0);
@@ -348,8 +363,8 @@ final class HPADS_Core {
         $rotation=abs((int)($m['_hpads_rotation'] ?? ($m['rotate'] ?? 0))) % 180;
         if ($rotation===90) { [$w,$h]=[$h,$w]; }
         $detected=$w>0 && $h>0 && $w!==$h ? ($w>$h?'horizontal':'vertical') : '';
-        if ($detected && $requested!=='auto' && $requested!==$detected) { return self::error('Selected orientation conflicts with file dimensions.'); }
-        $orientation=$detected ?: ($requested==='auto'?'':$requested);
+        if (!$frame && $detected && $requested!=='auto' && $requested!==$detected) { return self::error('Selected orientation conflicts with file dimensions.'); }
+        $orientation=$frame&&$requested!=='auto'?$requested:($detected ?: ($requested==='auto'?($frame&&$w&&$h?'horizontal':''):$requested));
         if (!$orientation) { return self::error('Cannot detect orientation. Choose Horizontal or Vertical for square/unreadable media.'); }
         return ['orientation'=>$orientation,'width'=>$w ?: null,'height'=>$h ?: null];
     }

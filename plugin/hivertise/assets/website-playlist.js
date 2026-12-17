@@ -7,6 +7,7 @@
     const dots = document.getElementById('hive-dots');
     let data = JSON.parse(document.getElementById('hive-carousel-data').textContent);
     let cards = new Map();
+    const photoTurns = new Map();
     let anchor = 0, timer, paused = false, hovered = false, interactionTimer, pointer, swiped = 0;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -162,6 +163,8 @@
         const list = rotation();
         const count = Math.min(list.length, display.mode === 'single' ? 1 :
             width < 768 ? display.mobile : width < 1024 ? display.tablet : display.desktop);
+        const previousAnchor=anchor;
+        const previousLead=cards.keys().next().value;
         if (list.length) {
             anchor += step;
             anchor = display.loop ? (anchor % list.length + list.length) % list.length :
@@ -171,13 +174,28 @@
         stage.style.setProperty('--gap', display.gap + 'px');
         stage.style.setProperty('--padding', display.padding + 'px');
         const fresh = new Map();
+        const canMove = list.length > count;
+        const hasAlbums = list.some(selection => selection.item.photos?.length > 1);
+        const turnInPlace = !!step && !canMove;
         for (let index = 0; index < count; index++) {
             const selection = list[(anchor + index) % list.length];
             const key = selection.item.id + ':' + selection.item.revision + ':' + (selection.metrics?.version || 0);
-            fresh.set(key, cards.get(key) || cardFor(selection));
+            const album = selection.item.photos;
+            const retained = cards.get(key);
+            const repeatedTurn=index===0 && anchor!==previousAnchor && key===previousLead;
+            if (retained && !((turnInPlace || repeatedTurn) && album?.length > 1)) {
+                fresh.set(key, retained);
+            } else if (album?.length > 1) {
+                const previous = photoTurns.get(key);
+                const photo = previous === undefined ? 0 : (previous + (step < 0 ? -1 : 1) + album.length) % album.length;
+                photoTurns.set(key, photo);
+                fresh.set(key, cardFor({...selection, item:{...selection.item, ...album[photo]}}));
+            } else {
+                fresh.set(key, cardFor(selection));
+            }
         }
         for (const [key, {card, media, cleanup}] of cards) {
-            if (fresh.has(key)) continue;
+            if (fresh.get(key)?.card === card) continue;
             if (media.tagName === 'VIDEO') media.pause();
             cleanup();
             card.remove();
@@ -197,12 +215,13 @@
             }
         }
         cards = fresh;
-        const canMove = list.length > count;
-        prev.hidden = next.hidden = !display.arrows || !canMove;
-        prev.disabled = !display.loop && anchor === 0;
-        next.disabled = !display.loop && anchor >= list.length - count;
-        if (display.autoplay && !paused && canMove && !row.contains(document.activeElement) && document.visibilityState === 'visible' &&
-            (display.loop || !next.disabled)) {
+        prev.hidden = next.hidden = !display.arrows || (!canMove && !hasAlbums);
+        prev.disabled = canMove && !display.loop && anchor === 0;
+        next.disabled = canMove && !display.loop && anchor >= list.length - count;
+        prev.setAttribute('aria-label',canMove?'Previous ad':'Previous photo');
+        next.setAttribute('aria-label',canMove?'Next ad':'Next photo');
+        if (display.autoplay && !paused && (canMove || hasAlbums) && !row.contains(document.activeElement) && document.visibilityState === 'visible' &&
+            (!canMove || display.loop || !next.disabled)) {
             timer = setTimeout(() => render(1), (width < 768 ? display.mobile_seconds : display.seconds) * 1000);
         }
         if (dots) {
@@ -253,7 +272,7 @@
         if (data.preview && event.source === parent && event.origin === location.origin) {
             if (event.data?.type === 'hive-website-preview' && event.data.data?.preview === true && Array.isArray(event.data.data.groups)) {
                 for (const {card,media,cleanup} of cards.values()) { cleanup();if(media.tagName==='VIDEO')media.pause();card.remove(); }
-                cards=new Map();data={...event.data.data,display:{...data.display,...event.data.data.display}};anchor=0;render();
+                cards=new Map();photoTurns.clear();data={...event.data.data,display:{...data.display,...event.data.data.display}};anchor=0;render();
             } else if (event.data?.type === 'hive-website-select' && Number.isInteger(event.data.index)) { anchor=event.data.index;render(); }
         }
     });

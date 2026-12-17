@@ -40,3 +40,5 @@ tests/**/*.png
 !dist/hivertise-0.0.69.zip
 !dist/hivertise-0.0.70.zip
 !dist/hivertise-0.0.71.zip
+!dist/hivertise-0.0.72.zip
+!dist/hivertise-box-0.6.17.zip

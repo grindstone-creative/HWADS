@@ -19,6 +19,12 @@ let syncing=false;
 function sync(){if(syncing)return;syncing=true;for(const {original,proxy,cls} of pairs){if(cls==='placement-title'||cls==='link-url')proxy.value=original.value;else if(original.type==='checkbox')original.checked=proxy.checked;else original.value=cls==='duration'&&proxy.dataset.inherited==='true'?'':proxy.value;}hidden.overlays.value=row.dataset.visuals||'[]';hidden.qr_layout.value=row.dataset.qrLayout||'{}';hidden.thumbnail_time.value=row.dataset.thumbnailTime||1;hidden.video_thumbnail_id.value=row.dataset.videoThumbnailId||0;syncing=false;}
 form.addEventListener('input',sync);form.addEventListener('change',sync);form.addEventListener('submit',sync);
 const title=document.getElementById('title');title?.addEventListener('input',()=>{row.querySelector('.placement-title').value=title.value;card.title=title.value;row.dataset.card=JSON.stringify(card);select.options[0].textContent=title.value||'Ad';document.dispatchEvent(new Event('hwads:title-updated'));});
-document.addEventListener('hwads:media-selected',event=>{const a=event.detail;Object.assign(card,{preview:a.url,video:a.type==='video',width:a.width||a.sizes?.full?.width||1920,height:a.height||a.sizes?.full?.height||1080});row.dataset.card=JSON.stringify(card);row.dataset.thumbnailTime=1;row.dataset.videoThumbnailId=0;row.dataset.videoThumbnailUrl='';sync();document.dispatchEvent(new Event('hwads:workspace-refresh'));});
+document.addEventListener('hwads:media-selected',event=>{
+ const a=event.detail,w=a.width||a.sizes?.full?.width||1920,h=a.height||a.sizes?.full?.height||1080;
+ const sizing=a.type==='image'?form.querySelector('#hwads-image-sizing')?.value:'',orientation=form.querySelector('[name="hwads[orientation]"]')?.value;
+ const vertical=orientation==='vertical'||(orientation==='auto'&&h>w);
+ Object.assign(card,{preview:a.url,video:a.type==='video',width:sizing?(vertical?1080:1920):w,height:sizing?(vertical?1920:1080):h,sourceWidth:w,sourceHeight:h,imageSizing:sizing});
+ row.dataset.card=JSON.stringify(card);row.dataset.thumbnailTime=1;row.dataset.videoThumbnailId=0;row.dataset.videoThumbnailUrl='';sync();document.dispatchEvent(new Event('hwads:workspace-refresh'));
+});
 sync();
 })();

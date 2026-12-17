@@ -80,6 +80,7 @@ class Handler(BaseHTTPRequestHandler):
             name = route[len('media/'):]
             rows = items(self.server.root, include_fallback=True)
             assets = rows + [o for row in rows for o in row.get('overlays',[]) if o.get('file')] + [o['font_asset'] for row in rows for o in row.get('overlays',[]) if o.get('font_asset',{}).get('file')]
+            assets += [{'file': name} for row in rows for name in row.get('photo_files', [])]
             matches = [x for x in assets if x['file'] == name]
             if not matches:
                 self.send(b'', 'text/plain', 404)
@@ -96,6 +97,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.screensaver:
             value.pop('analytics_grant', None)
         value['url']='media/'+urllib.parse.quote(row['file'],safe='')
+        if row.get('photo_files'):
+            value['photos'] = [{'file': name, 'url': 'media/'+urllib.parse.quote(name, safe='')}
+                               for name in row['photo_files']]
         value['overlays']=[dict(o,**({'url':'media/'+urllib.parse.quote(o['file'],safe='')} if o.get('file') else {})) for o in row.get('overlays',[])]
         for overlay in value['overlays']:
             if overlay.get('font_asset',{}).get('file'):

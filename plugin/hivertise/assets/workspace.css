@@ -25,3 +25,12 @@
 .hwads-external-url input:not([type=checkbox]):not([type=radio]){width:100%;max-width:100%}#hwads-ad-editor>.inside{padding-top:1px}#hwads-ad-editor .hwads-ad-editor-heading{display:none}
 
 .hwads-external-url input[type=checkbox]{width:1rem;height:1rem;min-width:1rem;display:inline-block;vertical-align:middle;margin:0 6px 0 0;float:none}
+
+.hwads-photos { margin: 12px 0 18px; padding: 12px 16px; background: #fff; border: 1px solid #c3c4c7; }
+.hwads-photo-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.hwads-photo-actions label { display: block; font-weight: 600; margin-bottom: 4px; }
+.hwads-photo-list:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,176px),1fr)); gap: 12px; margin: 12px 0; padding: 0; list-style: none; }
+.hwads-photo-list li { min-width: 0; margin: 0; border: 1px solid #dcdcde; padding: 8px; }
+.hwads-photo-list img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #f0f0f1; }
+.hwads-photo-list span { display: block; overflow-wrap: anywhere; margin: 6px 0; }
+.hwads-photo-list li div { display: flex; flex-wrap: wrap; gap: 4px; }

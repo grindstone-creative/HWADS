@@ -87,6 +87,7 @@ final class HPADS_Landing_Layout {
     static function media() {
         if (!self::$context) { return self::placeholder('Ad image or video will appear here.'); }
         $item=self::$context;
+        if (!empty($item['gallery'])) { return self::album($item['gallery']); }
         if (!($item['landing']['show_ad']??true)) { return ''; }
         $url=esc_url($item['url']??'');
         if (strpos($item['mime']??'','video/')===0) {
@@ -107,6 +108,16 @@ final class HPADS_Landing_Layout {
         return '<div class="hwads-surface" style="width:'.$width.'px;max-width:100%" data-hivertise-landing-qr="'.esc_attr(wp_json_encode($qr)).'">'.
             '<img style="display:block;width:100%;height:auto" src="'.$url.'" alt="'.$alt.'"></div>';
     }
+    private static function album($photos) {
+        $html='<section class="hivertise-photo-album" aria-label="Photo album"><h2>Photos</h2><ul style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:12px;margin:0;padding:0;list-style:none">';
+        foreach ($photos as $index=>$photo) {
+            $url=esc_url($photo['url']);
+            if (!$url) { continue; }
+            $label=trim((string)($photo['alt']??''))?:'Photo '.($index+1);
+            $html.='<li><a href="'.$url.'" aria-label="'.esc_attr('View '.$label.' at full size').'"><img src="'.$url.'" alt="'.esc_attr($label).'" loading="lazy" decoding="async" width="'.(int)$photo['width'].'" height="'.(int)$photo['height'].'" style="display:block;width:100%;height:auto"></a></li>';
+        }
+        return $html.'</ul></section>';
+    }
     static function default_body($content,$post) {
         if ($content!=='' || !in_array($post->post_type ?? '',['hpads_template','hpads_placement'],true)) { return $content; }
         $source=!empty($_GET['source_template_id'])?HPADS_Placements::source(absint($_GET['source_template_id'])):null;
@@ -115,7 +126,12 @@ final class HPADS_Landing_Layout {
     static function draft_item($r) {
         $d=$r['data'];$builder=$d['review_divi_builder']??HPADS_Divi::custom_layout($r['id']);
         [$owner_type,$owner_id]=HPADS_Workflow::owner_ref($r);$playlist=HPADS_Core::get($d['rotation_id']??0,'playlist');$location=HPADS_Core::get($playlist['parent_id']??($d['locations'][0]??0),'location');
-        return ['placement_id'=>$r['id'],'location_id'=>(int)($location['id']??0),'owner_type'=>$owner_type,'owner_id'=>(int)$owner_id,'title'=>$r['title'],'url'=>wp_get_attachment_url($d['attachment_id']),'mime'=>get_post_mime_type($d['attachment_id']),'landing'=>['custom_layout'=>!empty($d['landing_layout_custom']),'description'=>$d['description'] ?? '','main_text'=>$d['landing_text'] ?? ($builder?'':($d['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$d),'show_ad'=>$d['show_ad_on_page'] ?? true,'show_title'=>$d['show_page_title'] ?? true,'show_logo'=>$d['show_logo_on_page'] ?? true,'divi_builder'=>$builder,'alt'=>$d['media_alt'] ?? '', 'caption'=>$d['caption'] ?? '', 'external_url'=>$d['link_url'] ?? '']];
+        $gallery=[];
+        foreach ($d['photo_ids']??[] as $id) {
+            $photo=HPADS_Placement_Photos::gallery_info($id);
+            if (!is_wp_error($photo)) { $gallery[]=$photo; }
+        }
+        return ['gallery'=>$gallery,'placement_id'=>$r['id'],'location_id'=>(int)($location['id']??0),'owner_type'=>$owner_type,'owner_id'=>(int)$owner_id,'title'=>$r['title'],'url'=>wp_get_attachment_url($d['attachment_id']),'mime'=>get_post_mime_type($d['attachment_id']),'landing'=>['custom_layout'=>!empty($d['landing_layout_custom']),'description'=>$d['description'] ?? '','main_text'=>$d['landing_text'] ?? ($builder?'':($d['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$d),'show_ad'=>$d['show_ad_on_page'] ?? true,'show_title'=>$d['show_page_title'] ?? true,'show_logo'=>$d['show_logo_on_page'] ?? true,'divi_builder'=>$builder,'alt'=>$d['media_alt'] ?? '', 'caption'=>$d['caption'] ?? '', 'external_url'=>$d['link_url'] ?? '']];
     }
     /** Remove reserved slots from render-time copies and discard wrappers emptied by the removal. */
     private static function without_slots($markup,$slots) {
@@ -164,7 +180,7 @@ final class HPADS_Landing_Layout {
     static function decorate_published($content,$item,$base) {
         $landing=$item['landing']??[];
         $show_title=$landing['show_title']??true;
-        $show_media=($landing['show_ad']??true)&&!empty($item['url']);
+        $show_media=!empty($item['gallery'])||(($landing['show_ad']??true)&&!empty($item['url']));
         $omit=['content'];
         if(!$show_title)$omit[]='title';
         if(!$show_media)$omit[]='media';
@@ -199,7 +215,7 @@ final class HPADS_Landing_Layout {
         if (!$post) { return false; }
 
         $show_title=($landing['show_title'] ?? true);
-        $show_media=($landing['show_ad'] ?? true) && !empty($item['url']);
+        $show_media=!empty($item['gallery']) || (($landing['show_ad'] ?? true) && !empty($item['url']));
         $shell=$base->post_content ?? '';
         $omit=['content'];
         if (!$show_title) { $omit[]='title'; }

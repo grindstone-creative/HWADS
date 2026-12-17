@@ -79,6 +79,7 @@ final class HPADS_Native_Editor {
             wp_enqueue_script('hwads-single-workspace',plugins_url('assets/single-workspace.js',HPADS_FILE),['hwads-native','hwads-overlays'],HPADS_VERSION,true);
             wp_enqueue_style('hwads-workspace',plugins_url('assets/workspace.css',HPADS_FILE),['hpads','hwads-overlays'],HPADS_VERSION);
             if (in_array($s->post_type,['hpads_placement','hpads_template'],true)) {
+                wp_enqueue_script('hwads-placement-photos',plugins_url('assets/placement-photos.js',HPADS_FILE),['hwads-workspace','media-views'],HPADS_VERSION,true);
                 $featured=HPADS_Featured_Image::qr_config(absint($_GET['post']??0));
                 $dependencies=['hwads-workspace'];
                 if ($featured) {
@@ -153,6 +154,7 @@ final class HPADS_Native_Editor {
         $parent_playlist=HPADS_Core::get($d['rotation_id'] ?? 0,'playlist');$counts=$parent_playlist?HPADS_Playlist_Limits::stats(HPADS_Playlist_Limits::rows($parent_playlist)):['active'=>0];
         $card=array_merge(HPADS_Visuals::payload($d),['active_limit'=>$parent_playlist?HPADS_Playlist_Limits::cap($parent_playlist):15,'playlist_active'=>$counts['active'],'content_only'=>HPADS_Content_Access::designer() || ($r && !HPADS_Placements::author_owner(...HPADS_Workflow::owner_ref($r)) && HPADS_Content_Access::grant($r,true)),'original_active'=>!empty($d['active'])],['default_duration'=>HPADS_Core::inherited_duration($r ?: ['data'=>$d]),'id'=>(int)($r['id'] ?? 0),'title'=>$r['title'] ?? $post->post_title,'preview'=>$url,'video'=>strpos((string)get_post_mime_type($aid),'video/')===0,'width'=>$d['width'] ?? 1920,'height'=>$d['height'] ?? 1080,'video_thumbnail_id'=>(int)($d['video_thumbnail_id']??0),'video_thumbnail_url'=>wp_get_attachment_image_url((int)($d['video_thumbnail_id']??0),'full')?:'','qr_url'=>$post->post_type==='hpads_placement' && $r?HPADS_Placements::qr_url($r['id']):'']);
         echo '<div id="hwads-workspace-mount" data-single="'.($post->post_type==='hpads_template'?'template':'placement').'" data-card="'.esc_attr(wp_json_encode($card)).'"></div>';
+        self::photo_panel($d,$r,$source);
         echo '<div class="hwads-placement-preview hwads-legacy-preview" hidden><div id="hwads-native-preview">';
         if ($url) { echo strpos((string)get_post_mime_type($aid),'video/')===0?'<video controls preload="none" data-src="'.esc_url($url).'"></video>':'<img src="'.esc_url($url).'" alt="'.esc_attr($d['media_alt'] ?? '').'">'; }
         else { echo '<p>Choose media in the details card below to preview this ad.</p>'; }
@@ -166,6 +168,37 @@ final class HPADS_Native_Editor {
             if($published&&(($d['description']??'')!==($published['landing']['description']??'')||$saved_text!==HPADS_Landing_Layout::text($published['landing']??[])))echo '<div class="notice notice-warning inline"><p>The saved landing page differs from the live version. The playlist updates after approval. Earlier signed links open the publication they were issued for.</p></div>';
         }
 
+    }
+    private static function photo_panel($d,$record,$source) {
+        $cover=(int)($d['attachment_id']??0);
+        $ids=$d['photo_ids']??[$cover];
+        $sizing=$d['image_sizing']??'';
+        $recovery=HPADS_Editor_Guard::recovery()['fields']['hwads']??[];
+        if (isset($recovery['photo_ids'])) {
+            $submitted=HPADS_Placement_Photos::ids($recovery['photo_ids']);
+            $owner=explode(':',(string)($recovery['owner']??''));
+            if (is_array($submitted) && count($owner)===2) {
+                $ids=array_values(array_filter($submitted,static function($id)use($owner,$record,$source){
+                    return HPADS_Ads::can_media($id,$owner[0],(int)$owner[1],$record?:$source);
+                }));
+                if (in_array($recovery['image_sizing']??'',HPADS_Placement_Photos::SIZING,true)) { $sizing=$recovery['image_sizing']; }
+            }
+        }
+        $photos=[];
+        foreach ($ids as $id) {
+            if (!in_array(get_post_mime_type($id),HPADS_Placement_Photos::MIMES,true)) { continue; }
+            $metadata=wp_get_attachment_metadata($id)?:[];
+            $photos[]=['id'=>(int)$id,'url'=>wp_get_attachment_url($id),'thumb'=>wp_get_attachment_image_url($id,'thumbnail'),'title'=>get_the_title($id),'type'=>'image','width'=>$metadata['width']??0,'height'=>$metadata['height']??0];
+        }
+        echo '<section id="hwads-photos" class="hwads-photos" aria-label="Placement photos" data-photos="'.esc_attr(wp_json_encode($photos)).'">';
+        echo '<div class="hwads-photo-actions"><div><label for="hwads-image-sizing">Image sizing</label><select name="hwads[image_sizing]" id="hwads-image-sizing">';
+        if ($photos && !$sizing) { echo '<option value="">Existing framing</option>'; }
+        foreach (['fit'=>'Fit (show whole photo)','fill'=>'Fill (crop to screen)','none'=>'None (original size)'] as $mode=>$label) {
+            echo '<option value="'.$mode.'" '.selected($sizing,$mode,false).'>'.esc_html($label).'</option>';
+        }
+        echo '</select></div><button type="button" class="button" id="hwads-add-photos">Add photos</button></div>';
+        echo '<input type="hidden" name="hwads[photo_ids]" value="'.esc_attr(wp_json_encode(array_column($photos,'id'))).'"><ol class="hwads-photo-list" hidden></ol>';
+        echo '<p class="description hwads-photo-help" hidden>Photos play in this order, one per turn. The first photo is the cover. A QR on any photo opens the full album.</p><span class="screen-reader-text" role="status"></span></section>';
     }
     static function details($post) {
         [$r,$d,$source]=self::context($post);

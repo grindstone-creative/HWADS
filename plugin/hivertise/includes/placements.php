@@ -116,7 +116,7 @@ final class HPADS_Placements {
         nocache_headers();
         if(($_GET['adpoc_source']??'')==='qr'&&!$signed){
             HPADS_Visit_Metrics::record('qr_legacy',['placement_id'=>$id]);
-            $external=HPADS_Visit_Metrics::external_destination($item);
+            $external=HPADS_Visit_Metrics::qr_destination($item);
             if($external){header('X-Robots-Tag: noindex, nofollow');wp_redirect($external,302,'HIVE');exit;}
         }
         $item['tracking_context']=HPADS_Event_Ledger::journey($item);
@@ -199,7 +199,7 @@ final class HPADS_Placements {
     static function fresh_data($source,$mode,$rotation=null) {
         $d=$source['data'];
         // Copy authored content/media, not destination-specific state or approval history.
-        foreach (['menu_binding','approval_override','reviews','manager_review','review_history','review_submission','approved_revisions','review_divi_builder','review_media_hash','review_token','approved_locations','submitted_at','submitted_by','submission_revision','published_version','invoice_id','billed_at','billing_history','rotation_id','locations','target_mode','start','end','active','copied_from','source_template_id'] as $key) { unset($d[$key]); }
+        foreach (['menu_binding','approval_override','reviews','manager_review','review_history','review_submission','approved_revisions','review_divi_builder','review_media_hash','review_photo_hashes','review_token','approved_locations','submitted_at','submitted_by','submission_revision','published_version','invoice_id','billed_at','billing_history','rotation_id','locations','target_mode','start','end','active','copied_from','source_template_id'] as $key) { unset($d[$key]); }
         $d['record_type']=$mode; $d['qr_enabled']=!empty($d['qr_enabled']); $d['workflow']=2; $d['state']='draft'; $d['content_revision']=1;
         $d['submission_revision']=0; $d['reviews']=[]; $d['manager_review']=[]; $d['approved_locations']=[]; $d['review_history']=[];
         $d['rotation_id']=$rotation?(int)$rotation['id']:0; $d['locations']=$rotation?[(int)$rotation['parent_id']]:[]; $d['location_id']=0;

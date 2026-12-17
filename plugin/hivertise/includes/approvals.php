@@ -53,6 +53,10 @@ final class HPADS_Approvals {
     }
     static function media_matches($ad) {
         $d=$ad['data'];
+        if (!empty($d['review_photo_hashes'])) {
+            $hashes=HPADS_Placement_Photos::media_hashes(array_keys($d['review_photo_hashes']));
+            if ($hashes!==$d['review_photo_hashes']) { return false; }
+        }
         if(empty($d['review_media_hash']))return true;
         $path=get_attached_file((int)$d['attachment_id']);
         return $path&&is_readable($path)&&hash_file('sha256',$path)===$d['review_media_hash'];
@@ -184,6 +188,11 @@ final class HPADS_Approvals {
         $hash=$path&&is_readable($path)?hash_file('sha256',$path):false;
         if(!$hash)return HPADS_Core::error('The ad media could not be read. Re-upload it before submitting.');
         $candidate=$ad;$candidate['data']=$d;$candidate['data']['review_media_hash']=$hash;
+        if (!empty($d['photo_ids'])) {
+            $hashes=HPADS_Placement_Photos::media_hashes($d['photo_ids']);
+            if (is_wp_error($hashes)) { return $hashes; }
+            $candidate['data']['review_photo_hashes']=$hashes;
+        }
         $d['review_submission']=self::snapshot($candidate);
         $d=self::remember_approved($d,$candidate);
         $saved=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],(int)$ad['revision']);if(!is_wp_error($saved)&&class_exists('HPADS_Ad_Slots')&&HPADS_Ad_Slots::library($ad)){$capture=HPADS_Ad_Slots::capture_approved(HPADS_Core::get($ad['id'],'creative'));if(is_wp_error($capture))return $capture;}if(!is_wp_error($saved))do_action('hivertise_ad_approval_changed',$ad['id']);return $saved;

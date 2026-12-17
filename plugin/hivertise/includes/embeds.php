@@ -26,6 +26,11 @@ final class HPADS_Embeds {
         $out=[];foreach ($items as $item) {
             if (empty($item['placement_id'])) { continue; }
             $out[]=array_merge(['overlays'=>$item['overlays'] ?? [],'qr_layout'=>$item['qr_layout'] ?? HPADS_Visuals::qr([]),'qr_enabled'=>!empty($item['qr_enabled']),'qr_url'=>$version?HPADS_Visit_Metrics::qr_url($item,$version,$playlist,$qr_context):HPADS_Placements::qr_url($item['placement_id']),'width'=>$item['width'] ?? 1920,'height'=>$item['height'] ?? 1080],['id'=>(int)$item['placement_id'],'revision'=>(int)($item['placement_revision'] ?? 0),'title'=>$item['title'],'url'=>$item['url'],'video'=>strpos($item['mime'],'video/')===0,'seconds'=>$item['duration_seconds'] ?? 10,'start'=>$item['start_utc'] ?? null,'end'=>$item['end_utc'] ?? null,'entrance'=>$item['transition_in'] ?? 'none','exit'=>$item['transition_out'] ?? 'none','href'=>$version?HPADS_Web_Metrics::click_url($item['placement_id'],$version,$context):HPADS_Placements::public_url($item['placement_id'])]);
+            if (!empty($item['photos'])) {
+                $out[count($out)-1]['photos']=array_map(static function($photo){
+                    return array_intersect_key($photo,array_flip(['url','width','height']));
+                },$item['photos']);
+            }
         }
         return $out;
     }

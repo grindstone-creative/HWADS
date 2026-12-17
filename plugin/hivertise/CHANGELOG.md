@@ -1,3 +1,9 @@
+## 0.0.72
+
+- Add and reorder multiple photos in a placement. The first photo is the cover. Website playlists and Hivertise Box advance to the next photo each time the placement plays. QR scans open the full album.
+- Fit, Fill and None let still photos of different sizes use the selected TV orientation.
+- USB exports retain the playlist weights by default. Select **Include every album photo** in USB exports to guarantee every eligible photo appears in the ZIP.
+
 ## 0.0.71 — December 14, 2026
 
 - Catch up published playlists that still carry an older schedule after an ad’s end date was saved and approved. Hivertise applies the existing approved revision without a manual playlist save.

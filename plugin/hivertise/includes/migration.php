@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) { exit; }
 /** Portable, create-only content bundles. No device credentials, users or publications. */
 final class HPADS_Migration {
     const KINDS=['company','advertiser','location','playlist','creative'];
-    const FIELDS='video_play_percent branding_attachment_id_mode startup_branding_attachment_id_mode startup_branding_attachment_id branding_attachment_id active address allow_house approval_required attachment_id caption category active_limit custom_type description duration email end height house_playlist house_rotation items landing_layout_custom landing_text landing_website_url landing_page_scope link_url location_id locations media_alt orientation overlays owner_id owner_type placement_type playback_mix primary_playlist public_description purpose qr_enabled qr_layout record_type rotation_id show_ad_on_page show_page_title show_logo_on_page show_public_address source_template_id start target_mode template_location template_scope template_venue thumbnail_time transition_in transition_out venues width workflow approved_placements';
+    const FIELDS='video_play_percent branding_attachment_id_mode startup_branding_attachment_id_mode startup_branding_attachment_id branding_attachment_id active address allow_house approval_required attachment_id caption category active_limit custom_type description duration email end height house_playlist house_rotation items landing_layout_custom landing_text landing_website_url landing_page_scope link_url location_id locations media_alt orientation overlays owner_id owner_type placement_type playback_mix primary_playlist public_description purpose qr_enabled qr_layout record_type rotation_id show_ad_on_page show_page_title show_logo_on_page show_public_address source_template_id start target_mode template_location template_scope template_venue thumbnail_time transition_in transition_out venues width workflow approved_placements photo_ids image_sizing';
     const REFS=['location_id'=>'location','template_location'=>'location','template_venue'=>'company','rotation_id'=>'playlist','source_template_id'=>'creative','primary_playlist'=>'playlist','house_playlist'=>'playlist','playlist_id'=>'playlist','fallback_id'=>'playlist','creative_id'=>'creative'];
     static function allowed() { return HPADS_Workflow::global_admin() && !HPADS_View_As::state(); }
     static function init() {
@@ -14,7 +14,7 @@ final class HPADS_Migration {
     }
     static function clean($data) { return array_intersect_key($data,array_flip(explode(' ',self::FIELDS))); }
     static function media_ids($data) {
-        $ids=[];foreach($data as $key=>$value){if(in_array($key,['attachment_id','branding_attachment_id','startup_branding_attachment_id'],true)){if(!is_int($value) || $value<0)throw new RuntimeException('Invalid media relationship.');if($value)$ids[]=$value;}elseif(is_array($value)){$ids=array_merge($ids,self::media_ids($value));}}return array_values(array_unique($ids));
+        $ids=[];foreach($data as $key=>$value){if($key==='photo_ids'){if(!is_array($value)||array_filter($value,static function($id){return !is_int($id)||$id<=0;}))throw new RuntimeException('Invalid album relationship.');$ids=array_merge($ids,$value);}elseif(in_array($key,['attachment_id','branding_attachment_id','startup_branding_attachment_id'],true)){if(!is_int($value) || $value<0)throw new RuntimeException('Invalid media relationship.');if($value)$ids[]=$value;}elseif(is_array($value)){$ids=array_merge($ids,self::media_ids($value));}}return array_values(array_unique($ids));
     }
     static function content_media($data) {
         $found=[];
@@ -74,6 +74,7 @@ final class HPADS_Migration {
         $out=[];foreach (self::clean($d) as $key=>$v) { $out[$key]=self::value($key,$v,$map,$assets,$urls); }return $out;
     }
     static function value($key,$v,$map,$assets,$urls) {
+        if ($key==='photo_ids')return array_values(array_filter(array_map(static function($id)use($assets){return $assets[$id]??0;},$v)));
         if (in_array($key,['attachment_id','branding_attachment_id','startup_branding_attachment_id'],true))return $v?($assets[$v] ?? 0):0;
         if (isset(self::REFS[$key]) || $key==='owner_id')return $v?($map[$v] ?? 0):0;
         if (in_array($key,['locations','approved_placements','venues'],true))return array_map(function($id)use($map){return $map[$id];},$v);

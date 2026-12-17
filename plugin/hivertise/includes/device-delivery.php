@@ -112,8 +112,9 @@ final class HIVE_Device_Delivery {
             throw new RuntimeException('This location already has 99 assigned USB drive labels.');
         }finally{flock($lock,LOCK_UN);fclose($lock);}
     }
-    static function export_plan($device) {
-        $plan=HPADS_USB_Export::plan($device,false,60,time(),true);
+    static function export_plan($device,$all_photos=null) {
+        if ($all_photos===null) { $all_photos=!empty(self::history($device['id'])[0]['filters']['include_all_photos']); }
+        $plan=HPADS_USB_Export::plan($device,false,HPADS_USB_Export::MAX_SLIDES,time(),true,$all_photos);
         if (is_wp_error($plan)) throw new RuntimeException($plan->get_error_message());
         $plan['folder']=self::folder($device);$plan['device_id']=(int)$device['id'];$plan['content_version']=self::version($device);
         $plan['published_playlist_fingerprint']=hash('sha256',wp_json_encode(['playlists'=>$plan['published_playlists'],'placement_ids'=>$plan['placement_ids']]));
@@ -153,8 +154,9 @@ final class HIVE_Device_Delivery {
     static function operate($input,$actor) {
         $device=HPADS_Core::get(absint($input['device']??0),'device');self::scope($device,$actor);
         $action=$input['operation']??'catalog';$id=(int)$device['id'];
+        $all_photos=array_key_exists('include_all_photos',$input)?!empty($input['include_all_photos']):null;
         if ($action==='catalog') {
-            try {$plan=self::export_plan($device);$version=$plan['export_version'];$error='';}catch(RuntimeException $e){$version='';$error=$e->getMessage();}
+            try {$plan=self::export_plan($device,$all_photos);$version=$plan['export_version'];$error='';}catch(RuntimeException $e){$version='';$error=$e->getMessage();}
             $rows=self::history($id);$present=$rows && is_file(HPADS_USB_Batches::directory().'/'.$rows[0]['file']);
             $usb=self::device_state('hive_usb_delivery_',$device);$installed=$usb['installed']??[];$known=array_column($rows,'id');
             $needs=!$present || !$version || ($rows[0]['export_version']??'')!==$version;
@@ -174,7 +176,7 @@ final class HIVE_Device_Delivery {
             return $catalog;
         }
         if ($action==='plan') {
-            $plan=self::export_plan($device);
+            $plan=self::export_plan($device,$all_photos);
             $data=['actor'=>$actor,'device'=>$id,'export_version'=>$plan['export_version'],'content_version'=>$plan['content_version'],
                 'published_playlist_fingerprint'=>$plan['published_playlist_fingerprint'],'published_playlists'=>$plan['published_playlists'],'placement_ids'=>$plan['placement_ids'],'filters'=>$plan['filters'],
                 'folder'=>$plan['folder'],'count'=>count($plan['slides']),'created_at'=>gmdate('c'),'expires'=>time()+3600,'id'=>bin2hex(random_bytes(16))];
@@ -228,7 +230,7 @@ final class HIVE_Device_Delivery {
             // A repeated finish after a lost response returns the exact immutable artifact.
             foreach(self::history($id) as $row) if($row['id']===$data['id'])return $row;
             if (!is_file($path) || filesize($path)!==($input['bytes']??0) || !hash_equals(hash_file('sha256',$path),(string)($input['sha256']??''))) throw new RuntimeException('Export size or checksum did not match.');
-            $current=self::export_plan($device);
+            $current=self::export_plan($device,!empty($data['filters']['include_all_photos']));
             if ($current['export_version']!==$data['export_version']) throw new RuntimeException('Published content changed during generation. Generate the updated export.');
             HPADS_USB_Batches::validate_zip($path,[$data['folder']=>$data['count']]);
             $zip=new ZipArchive();$zip->open($path);$metadata=null;
@@ -290,7 +292,7 @@ final class HIVE_Device_Delivery {
         echo '<p><label for="hive-export-device">Device</label><br><select id="hive-export-device">';
         if($writer)echo '<option value="all">All devices at selected location</option>';
         foreach($devices as $d)echo '<option data-location="'.(int)$d['parent_id'].'" value="'.(int)$d['id'].'">'.esc_html($d['title']).'</option>';
-        echo '</select></p><button type="button" class="button button-primary" id="hive-generate">Generate updated export</button><p id="hive-delivery-status" role="status"></p><div id="hive-export-history"></div></div></div>';
+        echo '</select></p><p><label><input type="checkbox" id="hive-include-all-photos"> Include every album photo</label><br><span class="description">Adds slides when the weighted rotation would otherwise leave out album photos.</span></p><button type="button" class="button button-primary" id="hive-generate">Generate updated export</button><p id="hive-delivery-status" role="status"></p><div id="hive-export-history"></div></div></div>';
     }
     static function heartbeat($device,$body) {
         $state=['state'=>'not_reported','seen_at'=>time(),'location_id'=>(int)$device['parent_id'],'company_id'=>HPADS_Core::company($device)];

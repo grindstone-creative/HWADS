@@ -55,6 +55,7 @@ async function playback(next){
  while(!ended&&!navigation){measure();if(Date.now()>=end)break;if(!next.video&&Date.now()-start>=duration){outcome='completed';break;}if(next.video){const t=next.media.currentTime;if(t!==lastMediaTime){lastMediaTime=t;lastVideoProgress=Date.now();}else if(Date.now()-lastVideoProgress>60000){outcome='error';throw Error('Video stalled');}}if(performance.now()-saved>=5000)save('playing');await wait(200);}
  }catch(e){outcome='error';throw e;}finally{measure();next.observedSeconds=elapsed/1000;save(failed?'error':outcome);if(next.video)next.media.pause();next.media.removeEventListener('ended',finish);next.media.removeEventListener('error',error);next.media.removeEventListener('playing',videoStart);}
 }
+const photoTurns = new Map();
 async function run(){for(;;){let selectionIssued=false;try{const response=await fetch('playlist',{cache:'no-store'});if(!response.ok)throw Error('Local playlist unavailable');const rows=await response.json();if(!rows.length){current?.media.pause?.();stage.replaceChildren();current=null;playing=false;await report();await wait(5000);continue;}
  let item;
  if(rows.some(row=>row.mix_group)){
@@ -63,6 +64,11 @@ async function run(){for(;;){let selectionIssued=false;try{const response=await 
   if(!response.ok)throw Error('Mix selection unavailable');const selected=await response.json();selectionRequest='';selectionToken=selected.token||'';observedSeconds=0;selectionFailed=false;item=selected.item;selectionIssued=!!selectionToken;
   if(!item){playing=false;await report();await wait(3000);continue;}
  }else{item=rows[nextIndex(rows.length)];selectionToken='';observedSeconds=0;selectionFailed=false;}
+ if(item.photos?.length>1){
+  const key=item.placement_id+':'+item.version_id,next=photoTurns.get(key)||0;
+  item={...item,...item.photos[next]};
+  photoTurns.set(key,(next+1)%item.photos.length);
+ }
  const next=await load(item),old=current;
  // Ready media is inserted before transition begins, preventing loading flashes.
  if(old)old.slide.style.zIndex='2';next.slide.style.zIndex='1';stage.append(next.slide);current=next;lastError='';lastAdvance=Date.now();

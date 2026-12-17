@@ -2,11 +2,13 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.71**, **USB Writer 1.0.19**, **Hivertise Box 0.6.16**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.72**, **USB Writer 1.0.19**, **Hivertise Box 0.6.17**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
+
+- [Hivertise 0.0.72](dist/hivertise-0.0.72.zip). Adds single-placement photo albums, image sizing and an option to include every album photo in a USB export. [Checksum](dist/hivertise-0.0.72.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.72.md).
 
 - [Hivertise 0.0.71](dist/hivertise-0.0.71.zip). Applies older approved ad end dates to published playlists and shows playback status in the Ads list. [Checksum](dist/hivertise-0.0.71.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.71.md).
 - [Hivertise 0.0.70](dist/hivertise-0.0.70.zip). Fixes consecutive ad saves when Divi saves the layout before WordPress submits the landing-page settings. [Checksum](dist/hivertise-0.0.70.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.70.md).
@@ -46,7 +48,7 @@ The current plugin source is `plugin/hivertise/`. It replaces the retired `plugi
 - [Hivertise 0.0.49](dist/hivertise-0.0.49.zip) — compressed, server-accepted generated featured images.
 - [Hivertise 0.0.45](dist/hivertise-0.0.45.zip) — upload through Plugins. Adds device-owned export histories, shared delivery versions and standard location playlists.
 - [Menu Manager 0.10.6](dist/high-pockets-menu-manager-0.10.6.zip) — puts Landscape, Portrait and added pages in one shared editor with linked menu content and prices; existing Hivertise links are preserved. [Verification](docs/MENU-MANAGER-0.10.6.md).
-- [Hivertise Box 0.6.16](dist/hivertise-box-0.6.16.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
+- [Hivertise Box 0.6.17](dist/hivertise-box-0.6.17.zip) — runtime update package; not a WordPress plugin or complete operating-system image.
 - [Hivertise theme 1.0.5](dist/hivertise-theme-1.0.5.zip) — upload through Appearance → Themes.
 - [Site Identity 1.0.0](dist/site-identity-1.0.0.zip) — optional admin-footer/login-logo plugin.
 
@@ -55,7 +57,7 @@ Do not install GitHub's whole-repository ZIP as a WordPress plugin. Back up the 
 ## Source and validation
 
 - `plugin/hivertise/`: current source, including device-owned playlist export histories and location defaults.
-- `player/`: packaged 0.6.16 runtime plus engineering tests.
+- `player/`: packaged 0.6.17 runtime plus engineering tests.
 - `pending/box-after-0.6.7/`: historical reconciliation evidence; released 0.6.9 USB controls are preserved in 0.6.10.
 - `themes/` and `standalone-plugins/`: companion sources.
 - `tests/quick-ads/`: temporary local WordPress/Chrome regression fixtures.

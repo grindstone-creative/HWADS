@@ -3,7 +3,9 @@
 const root=document.getElementById('hive-delivery');if(!root)return;
 const select=document.getElementById('hive-export-device'),location=document.getElementById('hive-location'),status=document.getElementById('hive-delivery-status'),history=document.getElementById('hive-export-history'),generate=document.getElementById('hive-generate');
 let busy=false,catalog=[],prepared=null;
+const allPhotos=document.getElementById('hive-include-all-photos');
 async function request(data){
+ if (allPhotos && ['catalog','plan'].includes(data.operation)) data.include_all_photos=allPhotos.checked;
  const body=new URLSearchParams({action:'hive_delivery',nonce:HIVEDelivery.nonce,request:JSON.stringify(data)});
  let response;try{response=await fetch(HIVEDelivery.url,{method:'POST',body,signal:AbortSignal.timeout(60000)});}catch(e){throw Error('Transfer interrupted or timed out. Check exports before retrying.');}
  let result;try{result=await response.json();}catch(e){throw Error('The server rejected the transfer (HTTP '+response.status+'). No completed export was confirmed.');}
@@ -28,6 +30,10 @@ function shortId(value,fallback){
 function exportPlaylists(row,names){
  const content=document.createDocumentFragment();
  if(row.published_playlists?.length)content.append(versions(row.published_playlists,names));
+ if(row.filters?.include_all_photos){
+  const coverage=document.createElement('small');coverage.className='hive-export-playlist-id';
+  coverage.textContent='Includes every album photo';content.append(coverage);
+ }
  const identifier=document.createElement('small');identifier.className='hive-export-playlist-id';
  identifier.append('Playlist ID ',shortId(row.content_version,'unavailable'));content.append(identifier);
  return content;
@@ -60,17 +66,21 @@ function exportTable(entry,rows,latest){
  }
  return table;
 }
-async function refresh(){if(busy)return;generate.disabled=true;history.replaceChildren();catalog=[];status.textContent='Checking saved exports…';try{
- for(const option of choices())catalog.push(await request({device:Number(option.value),operation:'catalog'}));
+let refreshId=0;
+async function refresh(){if(busy)return;const id=++refreshId;generate.disabled=true;history.replaceChildren();catalog=[];status.textContent='Checking saved exports…';try{
+ const results=await Promise.all(choices().map(option=>request({device:Number(option.value),operation:'catalog'})));
+ if(id!==refreshId)return;
+ catalog=results;
  for(const entry of catalog){
   const section=document.createElement('section'),title=document.createElement('h2');title.textContent=entry.title;section.append(title,deliverySummary(entry));
+  if(entry.error){const warning=document.createElement('p');warning.textContent=entry.error;section.append(warning);}
   const [latest,...older]=entry.history;
   if(latest)formatHistory(section,entry,latest,older);
   else{const empty=document.createElement('p');empty.textContent='No completed export yet.';section.append(empty);}
   history.append(section);
  }
  generate.disabled=!catalog.some(x=>x.needs_generation&&!x.error);status.textContent='Saved exports can be downloaded without generating again.';
- }catch(e){status.textContent=e.message;}}
+ }catch(e){if(id===refreshId)status.textContent=e.message;}}
 function formatHistory(section,entry,latest,older){
  section.append(exportTable(entry,[latest],true));
  if(!older.length)return;
@@ -88,6 +98,6 @@ async function publish(device){const current=await request({device,operation:'ca
  for(let offset=0;offset<raw.length;offset+=data.chunk_bytes){const part=raw.subarray(offset,offset+data.chunk_bytes);let encoded='';for(let i=0;i<part.length;i+=8192)encoded+=String.fromCharCode(...part.subarray(i,i+8192));status.textContent='Saving '+plan.title+' · '+Math.floor(offset/raw.length*100)+'%';await request({device,operation:'chunk',ticket:data.ticket,offset,data:btoa(encoded)});}
  status.textContent='Verifying '+plan.title+'…';const digest=await crypto.subtle.digest('SHA-256',raw);await request({device,operation:'finish',ticket:data.ticket,bytes:raw.length,sha256:[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('')});
 }
-generate.onclick=async()=>{if(busy)return;busy=true;generate.disabled=select.disabled=true;if(location)location.disabled=true;let error='';try{for(const option of choices())await publish(Number(option.value));}catch(e){error=e.message;}finally{busy=false;select.disabled=false;if(location)location.disabled=false;await refresh();if(error)status.textContent=error;}};
-select.onchange=refresh;if(location)location.onchange=locations;locations();
+generate.onclick=async()=>{if(busy)return;busy=true;generate.disabled=select.disabled=allPhotos.disabled=true;if(location)location.disabled=true;let error='';try{for(const option of choices())await publish(Number(option.value));}catch(e){error=e.message;}finally{busy=false;select.disabled=allPhotos.disabled=false;if(location)location.disabled=false;await refresh();if(error)status.textContent=error;}};
+allPhotos.onchange=refresh;select.onchange=refresh;if(location)location.onchange=locations;locations();
 })();

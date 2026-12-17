@@ -5,6 +5,7 @@ final class HPADS_USB_Export {
     const PAGE = 'hpads-usb-export';
     const MAX_TVS = 9;
     const MAX_SLIDES = 60;
+    const MAX_DEVICE_SLIDES = 100;
 
     static function init() {
         add_action('wp_ajax_hpads_usb_plan', [self::class, 'request']);
@@ -130,7 +131,7 @@ final class HPADS_USB_Export {
         return ['title'=>$playlist['title'],'playlist_id'=>(int)$manifest['playlist_id'],'published_version_id'=>(int)$manifest['version_id'],'items'=>$items];
     }
 
-    static function plan($device, $once, $limit, $now, $authorized=false) {
+    static function plan($device, $once, $limit, $now, $authorized=false, $include_all_photos=false) {
         $location = HPADS_Core::get($device['parent_id'], 'location');
         $mix = $location['data']['playback_mix'] ?? [];
         $mixed = !empty($mix['enabled']) && HPADS_Playback_Mix::mode($device['data']) === 'inherit';
@@ -162,13 +163,33 @@ final class HPADS_USB_Export {
             $group = self::group($fallback, $device, $location, $now, $context, $authorized);
             if (!empty($group['items'])) { $groups[] = $group + ['weight'=>1]; }
         }
-        $counts = array_map(function ($group) { return count($group['items']); }, $groups);
+        $has_album=false;
+        $minimums=[];
+        foreach ($groups as $group) {
+            $slots=[];
+            foreach ($group['items'] as $index=>$item) {
+                $photos=count($item['photos']??[]);
+                $has_album=$has_album||$photos>1;
+                $slots[$index]=$include_all_photos?max(1,$photos):1;
+            }
+            $order=[];
+            for ($round=0,$last=max($slots);$round<$last;$round++) {
+                foreach ($slots as $index=>$count) {
+                    if ($round<$count) { $order[]=$index; }
+                }
+            }
+            $minimums[]=$order;
+        }
+        $include_all_photos=$include_all_photos&&$has_album;
+        $counts=array_map('count',$minimums);
         $minimum = array_sum($counts);
         if (!$minimum) { return new WP_Error('usb_empty', 'No currently scheduled, published still ads match this TV.'); }
-        if ($minimum > ($once ? self::MAX_SLIDES : $limit)) {
-            return new WP_Error('usb_limit', sprintf('%d eligible ads exceed the slide limit.', $minimum));
+        $maximum=$include_all_photos?self::MAX_DEVICE_SLIDES:($once?self::MAX_SLIDES:$limit);
+        if ($minimum > $maximum) {
+            $message=$include_all_photos?'Including every photo would require %1$d slides. This export supports up to %2$d slides.':'%1$d eligible ads exceed the %2$d-slide limit.';
+            return new WP_Error('usb_limit',sprintf($message,$minimum,$maximum));
         }
-        $slots = $once || count($groups) === 1 ? $minimum : $limit;
+        $slots = $once || count($groups) === 1 ? $minimum : max($minimum,$limit);
         $weight_sum = array_sum(array_column($groups, 'weight'));
         // Give every eligible ad a slot before allocating repeats by weight.
         for ($i = $minimum; $i < $slots; $i++) {
@@ -180,7 +201,7 @@ final class HPADS_USB_Export {
             $counts[$best[1]]++;
         }
         $used = array_fill(0, count($groups), 0);
-        $sequence = $mix_summary = [];
+        $sequence = $mix_summary = $photo_turns = [];
         for ($i = 0; $i < $slots; $i++) {
             $best = null;
             foreach ($groups as $k=>$group) {
@@ -189,7 +210,17 @@ final class HPADS_USB_Export {
                 if ($best === null || $deficit > $best[0]) { $best = [$deficit, $k]; }
             }
             $k = $best[1];
-            $item = $groups[$k]['items'][$used[$k]++ % count($groups[$k]['items'])];
+            $turn=$used[$k]++;
+            $items=$groups[$k]['items'];
+            $position=$minimums[$k][$turn]??(($turn-count($minimums[$k]))%count($items));
+            $item=$items[$position];
+            if (!empty($item['photos'])) {
+                $key=$k.':'.$position;
+                $photo=$photo_turns[$key]??0;
+                $item=array_replace($item,$item['photos'][$photo]);
+                $photo_turns[$key]=($photo+1)%count($item['photos']);
+                unset($item['photos']);
+            }
             if (!empty($item['qr_enabled']) && empty($item['qr_url'])) {
                 return new WP_Error('usb_qr', 'A signed QR link could not be generated.');
             }
@@ -199,6 +230,8 @@ final class HPADS_USB_Export {
         $published=[];$placements=[];
         foreach($sequence as $item){$playlist_id=(int)($item['export_playlist_id']??$item['source_playlist_id']??0);$version_id=(int)($item['export_version_id']??$item['published_version_id']??0);$placement_id=(int)($item['placement_id']??0);if(!$playlist_id||!$version_id||!$placement_id)continue;$key=(string)$playlist_id;if(!isset($published[$key]))$published[$key]=['playlist_id'=>$playlist_id,'published_version_id'=>$version_id,'placement_ids'=>[]];$published[$key]['placement_ids'][$placement_id]=$placement_id;$placements[$placement_id]=$placement_id;}
         foreach($published as &$source)$source['placement_ids']=array_values($source['placement_ids']);unset($source);
-        return ['title'=>$device['title'],'slides'=>$sequence,'mix'=>$mix_summary,'published_playlists'=>array_values($published),'placement_ids'=>array_values($placements),'filters'=>['orientation'=>$device['data']['orientation']??'horizontal']];
+        $filters=['orientation'=>$device['data']['orientation']??'horizontal'];
+        if ($include_all_photos) { $filters['include_all_photos']=true; }
+        return ['title'=>$device['title'],'slides'=>$sequence,'mix'=>$mix_summary,'published_playlists'=>array_values($published),'placement_ids'=>array_values($placements),'filters'=>$filters];
     }
 }

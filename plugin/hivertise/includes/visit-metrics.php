@@ -116,7 +116,13 @@ final class HPADS_Visit_Metrics {
         return HPADS_Event_Ledger::store($channel,$item,$context,$event_id);
     }
     static function external_destination($item){$url=$item['landing']['external_url']??'';$parts=wp_parse_url($url);return $parts&&!empty($parts['host'])&&in_array(strtolower($parts['scheme']??''),['http','https'],true)&&empty($parts['user'])&&empty($parts['pass'])?esc_url_raw($url,['http','https']):null;}
-    static function destination($channel,$item){$external=self::external_destination($item);return $channel==='qr'?($external?:self::landing_url($item['placement_id'],$item['version_id'],$item['tracking_context']??[])):$external;}
+    static function qr_destination($item) {
+        return empty($item['gallery'])?self::external_destination($item):'';
+    }
+    static function destination($channel,$item){
+        if ($channel==='qr') return self::qr_destination($item)?:self::landing_url($item['placement_id'],$item['version_id'],$item['tracking_context']??[]);
+        return self::external_destination($item);
+    }
     static function route(){
         if(!isset($_GET['adpoc_visit']))return;$channel=sanitize_key($_GET['adpoc_visit']);
         $context=self::qr_channel($channel)?((isset($_GET['qr_source'])||isset($_GET['qr_partner'])||isset($_GET['qr_box']))?(['source'=>$_GET['qr_source']??'','partner'=>$_GET['qr_partner']??'']+(array_key_exists('qr_box',$_GET)?['box_ref'=>$_GET['qr_box']]:[])):null):self::query_context($_GET);
@@ -128,7 +134,7 @@ final class HPADS_Visit_Metrics {
         nocache_headers();header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
         if($channel==='landing_link')$item['link_id']='website';
         self::record($channel,$item,HPADS_Event_Ledger::request_id());
-        if($channel==='qr'&&!self::external_destination($item))wp_safe_redirect($url,302);else wp_redirect($url,302,'HIVE');exit;
+        if($channel==='qr'&&!self::qr_destination($item))wp_safe_redirect($url,302);else wp_redirect($url,302,'HIVE');exit;
     }
     static function totals($kind,$id,$from,$to){if(!HPADS_Analytics::can_report($kind,$id))return [];global $wpdb;$field=$kind==='playlist'?'playlist_id':'placement_id';return $wpdb->get_results($wpdb->prepare('SELECT channel,COUNT(*) visits FROM '.self::table()." WHERE $field=%d AND report_day>=%s AND report_day<=%s GROUP BY channel",$id,$from,$to),ARRAY_A);}
     static function qr_totals($kind,$id,$from,$to,$partners=false){

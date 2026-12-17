@@ -141,7 +141,7 @@ final class HPADS_USB_Writer {
                 $item['qr_url'] = !empty($item['qr_enabled']) && $placement
                     ? (!empty($item['qr_fixed'])
                         ? HPADS_Visit_Metrics::qr_url($item,$publication['version_id'],$selected,['source'=>'screensaver'])
-                        : (HPADS_Visit_Metrics::external_destination($item) ?:
+                        : (HPADS_Visit_Metrics::qr_destination($item) ?:
                             HPADS_Visit_Metrics::landing_url($placement,$publication['version_id'],
                                 ['source'=>'screensaver','origin'=>'qr']))) : '';
             }

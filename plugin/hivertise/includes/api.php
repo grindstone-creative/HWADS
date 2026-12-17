@@ -57,7 +57,7 @@ final class HPADS_API {
     static function player_manifest($manifest,$qr_context=[]) {
         if (!$manifest) { return null; }
         $out=array_intersect_key($manifest,array_flip(['schema','playlist_id','version_id','analytics_grant']));
-        $fields=['placement_id','orientation','width','height','url','sha256','bytes','mime','duration_seconds','start_utc','end_utc','qr_enabled','qr_url','qr_layout','overlays','transition_in','transition_out'];
+        $fields=['placement_id','orientation','width','height','url','sha256','bytes','mime','duration_seconds','start_utc','end_utc','qr_enabled','qr_url','qr_layout','overlays','transition_in','transition_out','photos'];
         $out['items']=array_map(function($item) use($fields,$manifest,$qr_context) {
             if($qr_context&&!empty($item['placement_id']))$item['qr_url']=HPADS_Visit_Metrics::qr_url($item,(int)$manifest['version_id'],(int)($manifest['playlist_id']??0),$qr_context);
             $item=array_intersect_key($item,array_flip($fields));

@@ -144,6 +144,12 @@ final class HPADS_USB_Writer {
                         : (HPADS_Visit_Metrics::qr_destination($item) ?:
                             HPADS_Visit_Metrics::landing_url($placement,$publication['version_id'],
                                 ['source'=>'screensaver','origin'=>'qr']))) : '';
+                foreach ($item['photos']??[] as $index=>$photo) {
+                    if (empty($photo['variant_id'])) { continue; }
+                    $item['photos'][$index]['qr_url']=!empty($item['qr_enabled'])
+                        ? HPADS_Visit_Metrics::qr_url(array_replace($item,$photo),$publication['version_id'],$selected,['source'=>'screensaver'])
+                        : '';
+                }
             }
             unset($item);
             $manifest = HPADS_API::player_manifest($publication);

@@ -1,3 +1,15 @@
+## December 19 — Archive, ad rotation and album scans (0.0.74)
+
+Archive removes an ad from the working Ads list and frees the positions it occupies. An undated ad can be archived once it is clear of current and scheduled published playback. Paid bookings stay available for replacements. Earlier publications, signed landing pages, and reporting history remain attached to the ad. Restore returns the ad to Ads for a new schedule and explicit assignment. Existing archives are detached when an owner opens Ads.
+
+Local WordPress and Chrome verified expired and undated ads, paid slot and Community cleanup, rollback after a failed slot write, signed history, explicit reassignment after restore, and desktop and mobile Ads views. The photo album, USB export, unpaid playlist, paid replacement, and native Trash regression checks passed.
+
+The Ads editor offers **Photo album** and **Ad rotation** after two or more images are added. Both use the existing placement, with one schedule, approval and playlist weight. A photo album plays one photo per turn and every QR opens the full album. Ad rotation plays one image per turn, with separate device plays, website impressions, website clicks and QR arrivals in Engagement. Rotation uses the placement's shared landing copy and any external destination.
+
+New USB exports use photo-specific QR codes. **Engagement → select the placement → QR & landing → Scans by photo** shows each photo and reconciles to total QR arrivals, including shared or older codes. The same placement report shows **Compare creatives** for Ad Rotation. A new export can generate separate QR codes from an already published album. Export settings show how many photos the weighted loop will include. **Include every photo** adds enough turns for all eligible photos. The venue confirmed USB album photos displayed on TV. Physical verification of full-photo inclusion and photo-level QR reporting on the updated version remains open.
+
+Public autoplay embeds vary the opening ad by starting at a different point in the weighted sequence. The separate Distribution, permanent Tracking Links, campaign reporting, advertiser fallback and surveys work remains in [Distribution Amendment 01](../pending/distribution-amendment-01.md).
+
 ## November 29 — WooCommerce panel redirect correction (0.0.39)
 
 Reproduced the My Account redirect with real WooCommerce 11.3.1 for both an advertiser admin and SuperAdmin advertiser-role preview. Authorized Hivertise admin routes now bypass WooCommerce's customer redirect through its supported filter; existing Hivertise scope, nonce and read-only checks remain. Ordinary customers and unrelated store/plugin admin stay restricted. No deployment.

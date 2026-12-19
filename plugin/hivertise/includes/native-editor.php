@@ -173,6 +173,7 @@ final class HPADS_Native_Editor {
         $cover=(int)($d['attachment_id']??0);
         $ids=$d['photo_ids']??[$cover];
         $sizing=$d['image_sizing']??'';
+        $photo_mode=$d['photo_mode']??'album';
         $recovery=HPADS_Editor_Guard::recovery()['fields']['hwads']??[];
         if (isset($recovery['photo_ids'])) {
             $submitted=HPADS_Placement_Photos::ids($recovery['photo_ids']);
@@ -182,6 +183,7 @@ final class HPADS_Native_Editor {
                     return HPADS_Ads::can_media($id,$owner[0],(int)$owner[1],$record?:$source);
                 }));
                 if (in_array($recovery['image_sizing']??'',HPADS_Placement_Photos::SIZING,true)) { $sizing=$recovery['image_sizing']; }
+                if (in_array($recovery['photo_mode']??null,['album','rotation'],true)) { $photo_mode=$recovery['photo_mode']; }
             }
         }
         $photos=[];
@@ -197,8 +199,9 @@ final class HPADS_Native_Editor {
             echo '<option value="'.$mode.'" '.selected($sizing,$mode,false).'>'.esc_html($label).'</option>';
         }
         echo '</select></div><button type="button" class="button" id="hwads-add-photos">Add photos</button></div>';
+        echo '<p class="hwads-photo-mode" hidden><label for="hwads-photo-mode">Playback type</label> <select name="hwads[photo_mode]" id="hwads-photo-mode"><option value="album" '.selected($photo_mode,'album',false).'>Photo album</option><option value="rotation" '.selected($photo_mode,'rotation',false).'>Ad rotation</option></select></p>';
         echo '<input type="hidden" name="hwads[photo_ids]" value="'.esc_attr(wp_json_encode(array_column($photos,'id'))).'"><ol class="hwads-photo-list" hidden></ol>';
-        echo '<p class="description hwads-photo-help" hidden>Photos play in this order, one per turn. The first photo is the cover. A QR on any photo opens the full album.</p><span class="screen-reader-text" role="status"></span></section>';
+        echo '<p class="description hwads-photo-help" hidden></p><span class="screen-reader-text" role="status"></span></section>';
     }
     static function details($post) {
         [$r,$d,$source]=self::context($post);
@@ -254,7 +257,7 @@ final class HPADS_Native_Editor {
             if(!$r){$resolved=HPADS_Ad_Destination::resolve($type,(int)$oid,$d['locations']??[],['rotation_id'=>$rotation,'location_id'=>absint($_GET['location_id']??0)]);if(!is_wp_error($resolved))$d['locations']=$resolved;}
             $limited=$r&&(HPADS_Content_Access::designer()||(!HPADS_Placements::author_owner($type,(int)$oid)&&HPADS_Content_Access::grant($r,true)));if($limited)echo '<fieldset disabled>';echo '<input type="hidden" name="hwads[locations][]" value="0">';echo '<details'.(empty($d['locations'])?' open':'').'><summary>Destination locations'.(!empty($d['locations'])?' — '.esc_html(implode(', ',array_intersect_key($locations,array_flip($d['locations'])))):'').'</summary><p class="description">The destination is selected automatically when there is one eligible location or a playlist context. Adjust Destination locations when needed, save and complete any required approval. Only approved matching outputs appear in the playlist picker.</p>';HPADS_Admin::multi('Eligible locations','hwads[locations]',$locations,$d['locations']??[]);echo '</details>';if($limited)echo '</fieldset>';echo '</div>'; }
         elseif ($mode==='placement') {
-            if ($r) { echo '<p><strong>Playlist:</strong> '.esc_html($p['title'] ?? 'Unavailable playlist').'</p><input type="hidden" name="hwads[rotation_id]" value="'.$rotation.'">'; }
+            if ($r && $rotation) { echo '<p><strong>Playlist:</strong> '.esc_html($p['title'] ?? 'Unavailable playlist').'</p><input type="hidden" name="hwads[rotation_id]" value="'.$rotation.'">'; }
             else { HPADS_Admin::select('Playlist','hwads[rotation_id]',HPADS_Placements::rotations($type,(int)$oid),$rotation); }
             echo '<p id="hwads-owner-status" role="status"></p>';
         }

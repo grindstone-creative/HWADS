@@ -164,12 +164,13 @@ final class HPADS_USB_Export {
             if (!empty($group['items'])) { $groups[] = $group + ['weight'=>1]; }
         }
         $has_album=false;
-        $minimums=[];
-        foreach ($groups as $group) {
+        $minimums=[];$photo_totals=[];
+        foreach ($groups as $group_index=>$group) {
             $slots=[];
             foreach ($group['items'] as $index=>$item) {
                 $photos=count($item['photos']??[]);
                 $has_album=$has_album||$photos>1;
+                if ($photos>1) { $photo_totals[$group_index.':'.$index]=$photos; }
                 $slots[$index]=$include_all_photos?max(1,$photos):1;
             }
             $order=[];
@@ -216,9 +217,10 @@ final class HPADS_USB_Export {
             $item=$items[$position];
             if (!empty($item['photos'])) {
                 $key=$k.':'.$position;
-                $photo=$photo_turns[$key]??0;
+                $turns=$photo_turns[$key]??0;
+                $photo=$turns%count($item['photos']);
                 $item=array_replace($item,$item['photos'][$photo]);
-                $photo_turns[$key]=($photo+1)%count($item['photos']);
+                $photo_turns[$key]=$turns+1;
                 unset($item['photos']);
             }
             if (!empty($item['qr_enabled']) && empty($item['qr_url'])) {
@@ -232,6 +234,9 @@ final class HPADS_USB_Export {
         foreach($published as &$source)$source['placement_ids']=array_values($source['placement_ids']);unset($source);
         $filters=['orientation'=>$device['data']['orientation']??'horizontal'];
         if ($include_all_photos) { $filters['include_all_photos']=true; }
-        return ['title'=>$device['title'],'slides'=>$sequence,'mix'=>$mix_summary,'published_playlists'=>array_values($published),'placement_ids'=>array_values($placements),'filters'=>$filters];
+        $included=0;
+        foreach ($photo_totals as $key=>$total) { $included+=min($total,$photo_turns[$key]??0); }
+        $photo_coverage=['included'=>$included,'total'=>array_sum($photo_totals)];
+        return ['title'=>$device['title'],'slides'=>$sequence,'mix'=>$mix_summary,'published_playlists'=>array_values($published),'placement_ids'=>array_values($placements),'filters'=>$filters,'photo_coverage'=>$photo_coverage];
     }
 }

@@ -295,6 +295,8 @@ final class HPADS_Core {
             $source_manifest=$source_version?self::version($source_version):null;
             if(!$source_manifest||(int)($source_manifest['playlist_id']??0)!==$source_id||(int)($source_manifest['location_id']??0)!==(int)$l['id'])return self::error('An included playlist has no valid published version. Publish it again, then update this playlist.');
             foreach($source_manifest['items']??[] as $included){
+                $included_ad=self::get((int)($included['placement_id']??0),'creative');
+                if (!empty($included_ad['data']['archived'])) { continue; }
                 $included['source_playlist_id']=$source_id;$included['source_version_id']=$source_version;$included['source_playlist_title']=$source['title'];
                 $manifest['items'][]=$included;
                 if(count($manifest['items'])>HPADS_Playlist_Limits::TOTAL)return self::error('Included playlists exceed the 100-placement maximum. Remove a source playlist or reduce its contents.');
@@ -338,16 +340,25 @@ final class HPADS_Core {
             $entry=array_merge($visuals,['creative_id'=>(int)$c['id'],'placement_id'=>($c['data']['record_type'] ?? '')==='placement'?(int)$c['id']:null,'location_id'=>(int)$l['id'],'owner_type'=>$owner_type,'owner_id'=>(int)$owner_id,'placement_type'=>$c['data']['placement_type'] ?? null,'placement_revision'=>$c['data']['content_revision'] ?? null,'qr_enabled'=>!empty($c['data']['qr_enabled']),'qr_fixed'=>!empty($c['data']['qr_fixed']),'transition_in'=>$c['data']['transition_in'] ?? 'none','transition_out'=>$c['data']['transition_out'] ?? 'none','attachment_id'=>(int)$aid,'title'=>$c['title'],'landing'=>['custom_layout'=>!empty($c['data']['landing_layout_custom']),'main_text'=>$c['data']['landing_text'] ?? ($uses_builder?'':($c['data']['description'] ?? '')),'main_text_explicit'=>array_key_exists('landing_text',$c['data']),'show_ad'=>$c['data']['show_ad_on_page'] ?? true,'show_title'=>$c['data']['show_page_title'] ?? true,'show_logo'=>$c['data']['show_logo_on_page'] ?? true,'divi_builder'=>$custom_builder,'alt'=>$c['data']['media_alt'] ?? '', 'caption'=>$c['data']['caption'] ?? '', 'description'=>$c['data']['description'] ?? '', 'external_url'=>$c['data']['link_url'] ?? ''],'orientation'=>$c['data']['orientation'],'width'=>$geometry['width'],'height'=>$geometry['height'],'url'=>$url,'sha256'=>$hash,'bytes'=>filesize($path),'mime'=>$mime,'playback'=>$video?'full':'timed','duration_seconds'=>$video?null:($item['duration'] ?? (int)($l['data']['duration'] ?? 10)),'start_utc'=>$item['start'] ? $item['start'].':00Z' : null,'end_utc'=>$item['end'] ? $item['end'].':00Z' : null]);
             if ($sizing) {
                 $ids=$c['data']['photo_ids']??[(int)$aid];
-                $album=count($ids)>1;
+                $multiple=count($ids)>1;
+                $rotation=$multiple && ($c['data']['photo_mode']??'album')==='rotation';
+                $album=$multiple && !$rotation;
                 $photos=[];$gallery=[];
                 foreach ($ids as $id) {
                     $expected=$c['data']['review_photo_hashes'][$id]??($id===(int)$aid?($c['data']['review_media_hash']??''):'');
                     $rendition=HPADS_Placement_Photos::rendition($id,$geometry['orientation'],$sizing,$album,$expected);
                     if (is_wp_error($rendition)) { return $rendition; }
-                    $photos[]=$rendition['media'];$gallery[]=$rendition['gallery'];
+                    $photo=$rendition['media'];
+                    if ($multiple) {
+                        $photo['variant_id']=(int)$id;
+                        $photo['variant_title']=get_the_title($id)?:($rotation?'Creative ':'Photo ').(count($photos)+1);
+                    }
+                    $photos[]=$photo;
+                    if ($album) { $gallery[]=$rendition['gallery']; }
                 }
-                $entry=array_replace($entry,$photos[0]);
-                if ($album) { $entry['photos']=$photos;$entry['gallery']=$gallery; }
+                $entry=array_replace($entry,array_diff_key($photos[0],array_flip(['variant_id','variant_title'])));
+                if ($multiple) { $entry['photos']=$photos; }
+                if ($album) { $entry['gallery']=$gallery; }
             }
             return $entry;
     }
@@ -389,7 +400,13 @@ final class HPADS_Core {
         global $wpdb;
         $v=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table(true).' WHERE id=%d',$id),ARRAY_A);
         if (!$v) { return null; }
-        $m=json_decode($v['manifest'],true); $m['version_id']=(int)$v['id'];foreach($m['items'] as &$entry){if(!empty($entry['placement_id']))$entry['qr_url']=HPADS_Visit_Metrics::qr_url($entry,$m['version_id'],(int)$m['playlist_id']);}unset($entry);return $m;
+        $m=json_decode($v['manifest'],true); $m['version_id']=(int)$v['id'];
+        foreach ($m['items'] as &$entry) {
+            if (!empty($entry['placement_id'])) { $entry['qr_url']=HPADS_Visit_Metrics::qr_url($entry,$m['version_id'],(int)$m['playlist_id']); }
+            if (!empty($entry['gallery'])) { $entry['photos']=HPADS_Placement_Photos::published_photos($entry); }
+        }
+        unset($entry);
+        return $m;
     }
     static function selected($device,$include_mix=false) {
         if (($device['data']['type']??'')==='usb_writer') { return []; }

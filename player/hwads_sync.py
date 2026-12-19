@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '0.6.17'
+VERSION = '0.6.18'
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -114,7 +114,13 @@ def validate(data):
     duration=data.get('duration_ms',0)
     if type(duration) is not int or not 0<=duration<=86400000:
         raise ValueError('Invalid media duration')
-    return {**{k: data[k] for k in ('play_id','placement_id','version_id','seq','elapsed_ms','started_at','outcome','engine','grant')},'duration_ms':duration}
+    row = {**{k: data[k] for k in ('play_id','placement_id','version_id','seq','elapsed_ms','started_at','outcome','engine','grant')},'duration_ms':duration}
+    variant = data.get('variant_id', 0)
+    if type(variant) is not int or variant < 0:
+        raise ValueError('Invalid creative ID')
+    if variant:
+        row['variant_id'] = variant
+    return row
 
 
 class Recorder:
@@ -180,6 +186,8 @@ class Play:
         self.enabled = bool(item.get('placement_id') and item.get('version_id') and item.get('analytics_grant'))
         self.row = dict(play_id=str(uuid.uuid4()), placement_id=item.get('placement_id'), version_id=item.get('version_id'),
                         grant=item.get('analytics_grant', ''), seq=0, elapsed_ms=0, started_at=time.time(), outcome='playing', engine=engine)
+        if item.get('variant_id'):
+            self.row['variant_id'] = item['variant_id']
         self.elapsed = 0.0
         self.last_save = time.monotonic()
         self.save()
@@ -466,6 +474,7 @@ class Sync:
                     visual['font_asset'] = {**font, 'file': self.download(font)}
                 overlays.append(visual)
             photo_files = []
+            creative_metadata = []
             photos = item.get('photos', [])
             if not isinstance(photos, list) or (video and photos):
                 raise ValueError('Invalid placement photos')
@@ -474,7 +483,17 @@ class Sync:
                     raise ValueError('Invalid placement photo')
                 if (photo.get('width'), photo.get('height')) != (item.get('width'), item.get('height')):
                     raise ValueError('Mismatched placement photo dimensions')
+                variant = photo.get('variant_id', 0)
+                if type(variant) is not int or variant < 0:
+                    raise ValueError('Invalid creative ID')
+                qr = photo.get('qr_url', '')
+                if qr:
+                    secure_url(qr)
                 photo_files.append(self.download(photo))
+                metadata = {'qr_url': qr} if qr else {}
+                if variant:
+                    metadata['variant_id'] = variant
+                creative_metadata.append(metadata)
             rows.append({'file': photo_files[0] if photo_files else self.download(item), 'type': 'video' if video else 'image', 'duration': None if video else duration,
                          'overlays': overlays, 'qr_layout': item.get('qr_layout', {'size':15,'x':82,'y':70}), 'width':item.get('width'), 'height':item.get('height'),
                          'active': True, 'order': len(rows), 'start_utc': item.get('start_utc'), 'end_utc': item.get('end_utc'),
@@ -484,6 +503,8 @@ class Sync:
                          'analytics_grant': '' if screensaver else manifest.get('analytics_grant', ''), 'placement_id': item.get('placement_id'), 'version_id': manifest['version_id']})
             if photo_files:
                 rows[-1]['photo_files'] = photo_files
+                if any(creative_metadata):
+                    rows[-1]['photo_metadata'] = creative_metadata
         return rows
 
     def sync(self):

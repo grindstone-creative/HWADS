@@ -4,7 +4,7 @@ define('ABSPATH',1);
 require __DIR__.'/../plugin/hivertise/includes/urls.php';
 function wp_parse_url($url,$component=-1){return parse_url((string)$url,$component);}
 define('ARRAY_A','ARRAY_A');define('HPADS_VERSION','test');define('HPADS_FILE',__FILE__);define('DAY_IN_SECONDS',86400);
-$options=['hwads_analytics_schema'=>'3','hpads_settings'=>[]];$records=[];$allowed=[];$checks=0;
+$options=['hwads_analytics_schema'=>'4','hpads_settings'=>[]];$records=[];$allowed=[];$checks=0;
 class WP_Error{function __construct(public $code,public $message,public $data=[]){}function get_error_message(){return $this->message;}}
 function is_wp_error($v){return $v instanceof WP_Error;}function get_option($k,$default=false){return $GLOBALS['options'][$k]??$default;}
 function wp_timezone(){return new DateTimeZone($GLOBALS['test_timezone']??'America/Chicago');}function wp_timezone_string(){return 'America/Chicago';}function sanitize_text_field($s){return trim(strip_tags((string)$s));}function wp_unslash($v){return $v;}
@@ -31,6 +31,7 @@ class DB{
  function get_var($sql){$rows=$this->get_results($sql);return $rows?array_values($rows[0])[0]:null;}
 }
 require __DIR__.'/../plugin/hivertise/includes/landing-links.php';
+require __DIR__.'/../plugin/hivertise/includes/placement-photos.php';
 $wpdb=new DB();require __DIR__.'/../plugin/hivertise/includes/play-rules.php';require __DIR__.'/../plugin/hivertise/includes/analytics.php';require __DIR__.'/../plugin/hivertise/includes/engagement.php';
 function check($yes,$label){if(!$yes)throw new Exception('FAIL '.$label);$GLOBALS['checks']++;echo "PASS $label\n";}
 function record($id,$kind,$parent=0,$data=[]){return ['id'=>$id,'kind'=>$kind,'parent_id'=>$parent,'title'=>'Record '.$id,'data'=>$data];}

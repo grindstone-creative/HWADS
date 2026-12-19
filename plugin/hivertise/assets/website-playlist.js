@@ -9,6 +9,7 @@
     let cards = new Map();
     const photoTurns = new Map();
     let anchor = 0, timer, paused = false, hovered = false, interactionTimer, pointer, swiped = 0;
+    const startingPoint = !data.preview && data.display.autoplay ? Math.random() : 0;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
     function scheduled(item) {
@@ -18,7 +19,9 @@
 
     // Move through one active placement from each source in turn.
     function rotation() {
-        return HIVEWebsiteRotation(data.groups,data.now||Date.now(),data.fallback||[]);
+        const weighted = HIVEWebsiteRotation(data.groups,data.now||Date.now(),data.fallback||[]);
+        const offset = Math.floor(startingPoint * weighted.length);
+        return offset ? weighted.slice(offset).concat(weighted.slice(0, offset)) : weighted;
     }
 
     async function imageWithQr(item) {
@@ -79,7 +82,7 @@
                 done = true;
                 stop();
                 const {endpoint, host, ...event} = metrics;
-                Object.assign(event, {placement_id:item.id, revision:item.revision, event_id:crypto.randomUUID(),
+                Object.assign(event, {placement_id:item.id, revision:item.revision, variant_id:item.variant_id||0, event_id:crypto.randomUUID(),
                     source:metrics.embed_source || 'unknown'});
                 fetch(endpoint, {method:'POST', credentials:'omit', headers:{'Content-Type':'application/json'},
                     body:JSON.stringify(event), keepalive:true}).catch(() => {});

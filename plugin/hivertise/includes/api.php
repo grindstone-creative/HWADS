@@ -60,6 +60,13 @@ final class HPADS_API {
         $fields=['placement_id','orientation','width','height','url','sha256','bytes','mime','duration_seconds','start_utc','end_utc','qr_enabled','qr_url','qr_layout','overlays','transition_in','transition_out','photos'];
         $out['items']=array_map(function($item) use($fields,$manifest,$qr_context) {
             if($qr_context&&!empty($item['placement_id']))$item['qr_url']=HPADS_Visit_Metrics::qr_url($item,(int)$manifest['version_id'],(int)($manifest['playlist_id']??0),$qr_context);
+            foreach ($item['photos']??[] as $index=>$photo) {
+                if (!empty($photo['variant_id']) && ($qr_context || !isset($photo['qr_url']))) {
+                    $item['photos'][$index]['qr_url']=HPADS_Visit_Metrics::qr_url(array_replace($item,$photo),
+                        (int)$manifest['version_id'],(int)($manifest['playlist_id']??0),$qr_context);
+                }
+                if (!empty($item['gallery'])) { unset($item['photos'][$index]['variant_id'],$item['photos'][$index]['variant_title']); }
+            }
             $item=array_intersect_key($item,array_flip($fields));
             $item['overlays']=array_map(function($o){return array_intersect_key($o,array_flip(['type','x','y','width','text','size','color','background','align','font','font_asset','url','sha256','bytes','mime']));},$item['overlays'] ?? []);
             return $item;

@@ -11,7 +11,7 @@ HPADS_Web_Metrics::install();
 if($options['hwads_web_metrics_schema']!=='2')throw new Exception('Incomplete schema incorrectly marked current');
 if(!str_contains($ddl[0],"event_kind varchar(12) NOT NULL DEFAULT 'impression'")||!str_contains($ddl[0],"partner varchar(64) NOT NULL DEFAULT ''"))throw new Exception('Missing compatible column defaults');
 $columns=true;HPADS_Web_Metrics::install();if($options['hwads_web_metrics_schema']!=='2')throw new Exception('Missing unique event index marked current');$index_ready=true;HPADS_Web_Metrics::install();
-if($options['hwads_web_metrics_schema']!=='4')throw new Exception('Successful schema not marked current');
+if($options['hwads_web_metrics_schema']!=='5')throw new Exception('Successful schema not marked current');
 $count=count($ddl);HPADS_Web_Metrics::install();if(count($ddl)!==$count)throw new Exception('Current schema not skipped');
 unlink($base.'/wp-admin/includes/upgrade.php');rmdir($base.'/wp-admin/includes');rmdir($base.'/wp-admin');rmdir($base);
 echo "PASS schema defaults, incomplete-upgrade retry, successful marker and idempotent install\n";

@@ -18,13 +18,14 @@ final class HPADS_Web_Metrics {
         if($removed===5000 && !wp_next_scheduled('hwads_web_cleanup_batch'))wp_schedule_single_event(time()+60,'hwads_web_cleanup_batch');
     }
     static function install() {
-        if (get_option('hwads_web_metrics_schema')==='4') { return; }
+        if (get_option('hwads_web_metrics_schema')==='5') { return; }
         global $wpdb;require_once ABSPATH.'wp-admin/includes/upgrade.php';
         dbDelta('CREATE TABLE '.self::table().' (
  event_id varchar(36) NOT NULL,
  journey_id varchar(36) NOT NULL DEFAULT \'\',
  origin varchar(16) NOT NULL DEFAULT \'unknown\',
  placement_id bigint unsigned NOT NULL,
+ variant_id bigint unsigned NOT NULL DEFAULT 0,
  playlist_id bigint unsigned NOT NULL,
  version_id bigint unsigned NOT NULL,
  revision bigint unsigned NOT NULL,
@@ -43,9 +44,9 @@ final class HPADS_Web_Metrics {
  hits bigint unsigned NOT NULL,
  PRIMARY KEY  (bucket)
 ) '.$wpdb->get_charset_collate().';');
-        if (HPADS_Event_Ledger::unique_index(self::table()) && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','journey_id'))==='journey_id' && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','origin'))==='origin' && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','event_kind'))==='event_kind' && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','partner'))==='partner' && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',self::table()))===self::table() && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->prefix.'hwads_web_quota'))===$wpdb->prefix.'hwads_web_quota') { update_option('hwads_web_metrics_schema','4',false); }
+        if (HPADS_Event_Ledger::unique_index(self::table()) && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','journey_id'))==='journey_id' && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','origin'))==='origin' && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','event_kind'))==='event_kind' && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','partner'))==='partner' && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','variant_id'))==='variant_id' && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',self::table()))===self::table() && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->prefix.'hwads_web_quota'))===$wpdb->prefix.'hwads_web_quota') { update_option('hwads_web_metrics_schema','5',false); }
     }
-    static function ready(){return get_option('hwads_web_metrics_schema')==='4';}
+    static function ready(){return get_option('hwads_web_metrics_schema')==='5';}
     static function token($type,$id,$stamp,$version,$source='',$partner='') { return hash_hmac('sha256',$type.':'.$id.':'.$stamp.':'.$version.($source!==''?'|embed-v1|'.$source.'|'.$partner:''),wp_salt('auth')); }
     static function valid_context($source,$partner=''){
         return in_array($source,['client','third_party','unknown'],true)&&is_string($partner)&&strlen($partner)<=64&&($partner===''||preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/D',$partner))&&($source==='third_party'||$partner==='');
@@ -67,22 +68,26 @@ final class HPADS_Web_Metrics {
         $out=['endpoint'=>rest_url('adpoc/v1/embed-events'),'type'=>$type,'id'=>(int)$id,'stamp'=>$stamp,'version'=>$version,'token'=>self::token($type,$id,$stamp,$version,$source,$partner),'host'=>wp_parse_url(home_url('/'),PHP_URL_HOST)];
         if($source!==''){$out['embed_source']=$source;$out['partner']=$partner;}return $out;
     }
-    static function click_token($id,$version,$source,$partner){return hash_hmac('sha256','embed-click:'.$id.':'.$version.':'.$source.':'.$partner,wp_salt('auth'));}
-    static function click_url($id,$version,$context=[]){
+    static function click_token($id,$version,$source,$partner,$variant=0){
+        return hash_hmac('sha256','embed-click:'.$id.':'.$version.':'.$source.':'.$partner.($variant?'|creative-v1|'.(int)$variant:''),wp_salt('auth'));
+    }
+    static function click_url($id,$version,$context=[],$variant=0){
         $source=$context['source']??'unknown';$partner=$context['partner']??'';
-        return HIVE_URLs::query(['adpoc_embed_click'=>1,'placement'=>(int)$id,'publication'=>(int)$version,'embed_source'=>$source,'partner'=>$partner,'click_grant'=>self::click_token($id,$version,$source,$partner)],home_url('/'));
+        return HIVE_URLs::query(['adpoc_embed_click'=>1,'placement'=>(int)$id,'publication'=>(int)$version,'embed_source'=>$source,'partner'=>$partner,'click_grant'=>self::click_token($id,$version,$source,$partner,$variant)]+($variant?['creative'=>(int)$variant]:[]),home_url('/'));
     }
     static function click_route(){
         if(!isset($_GET['adpoc_embed_click']))return;
         $id=absint($_GET['placement']??0);$version=absint($_GET['publication']??0);$source=$_GET['embed_source']??'';$partner=$_GET['partner']??'';$grant=$_GET['click_grant']??'';
-        if(!is_string($source)||!self::valid_context($source,$partner)||!is_string($grant)||!hash_equals(self::click_token($id,$version,$source,$partner),$grant))wp_die('This embedded ad link is unavailable.','HIVE',['response'=>404]);
+        $variant=absint($_GET['creative']??0);
+        if(!is_string($source)||!self::valid_context($source,$partner)||!is_string($grant)||!hash_equals(self::click_token($id,$version,$source,$partner,$variant),$grant))wp_die('This embedded ad link is unavailable.','HIVE',['response'=>404]);
         $item=HPADS_Visit_Metrics::item($id,$version);
+        if ($variant) { $item=HPADS_Placement_Photos::variant($item,$variant); }
         if(!$item||(!empty($item['start_utc'])&&strtotime($item['start_utc'])>time())||(!empty($item['end_utc'])&&strtotime($item['end_utc'])<=time()))wp_die('This published ad is unavailable.','HIVE',['response'=>404]);
         nocache_headers();header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
         $event_id=HPADS_Event_Ledger::request_id();$context=['source'=>$source,'partner'=>$partner,'origin'=>'embed','journey'=>HPADS_Event_Ledger::identity($event_id,'journey')];
         if(self::ready()&&!HPADS_Event_Ledger::skip_automated('click')&&($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&self::quota())HPADS_Event_Ledger::store('click',$item,$context,$event_id);
         $external=HPADS_Visit_Metrics::external_destination($item);
-        if($external)wp_redirect($external,302,'HIVE');else wp_safe_redirect(HPADS_Visit_Metrics::landing_url($id,$version,$context),302);exit;
+        if($external)wp_redirect($external,302,'HIVE');else wp_safe_redirect(HPADS_Visit_Metrics::landing_url($id,$version,$context,$variant),302);exit;
     }
     static function code_ajax(){
         check_ajax_referer('hwads_embed_code','nonce');$type=sanitize_key($_POST['type']??'');$id=absint($_POST['id']??0);$partner=wp_unslash($_POST['partner']??'');
@@ -106,7 +111,10 @@ final class HPADS_Web_Metrics {
         foreach ($manifest['items'] ?? [] as $item) {
             if ((int)($item['placement_id'] ?? 0)===$b['placement_id'] && (int)($item['placement_revision'] ?? 0)===($b['revision'] ?? null) && (empty($item['start_utc']) || strtotime($item['start_utc'])<=time()) && (empty($item['end_utc']) || strtotime($item['end_utc'])>time())) { $found=true;break; }
         }
-        if (!$found) { return HPADS_Core::error('Published placement unavailable.',404); }
+        $variant=$b['variant_id']??0;
+        if (!is_int($variant) || $variant<0) { return HPADS_Core::error('Invalid creative.'); }
+        if ($found && $variant) { $item=empty($item['gallery'])?HPADS_Placement_Photos::variant($item,$variant):null; }
+        if (!$found || !$item) { return HPADS_Core::error('Published placement unavailable.',404); }
         if(HPADS_Event_Ledger::skip_automated('impression'))return new WP_REST_Response(['accepted'=>true]);
         if (!self::quota()) { return HPADS_Core::error('Event rate limit reached.',429); }
         $item['playlist_id']=(int)$manifest['playlist_id'];$item['version_id']=$version;

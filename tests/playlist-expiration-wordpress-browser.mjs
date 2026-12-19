@@ -34,6 +34,11 @@ try {
         $data['qr_enabled']=false;
         $control=fixture_ok(HPADS_Core::put('creative','Long-running placement',0,$data));
         $new=fixture_ok(HPADS_Core::put('creative','Placement saved today',0,$data));
+        $unscheduled=fixture_ok(HPADS_Core::put('creative','Unscheduled placement',0,$data));
+        $priorArchive=fixture_ok(HPADS_Core::put('creative','Archived in the previous release',0,array_replace($data,['archived'=>true])));
+        $draft=fixture_ok(HPADS_Core::put('playlist','Draft archive test playlist',$location,[
+            'purpose'=>'primary','items'=>[['creative_id'=>$unscheduled],['creative_id'=>$priorArchive]],
+        ]));
         $scheduled=fixture_ok(HPADS_Core::put('creative','Scheduled placement',0,array_replace($data,[
             'start'=>substr(gmdate('c',time()+2*DAY_IN_SECONDS),0,16),
         ])));
@@ -55,6 +60,16 @@ try {
         $old=fixture_ok(HPADS_Core::publish($p['id']));
         $date=wp_date('Y-m-d',time()-2*DAY_IN_SECONDS);
         $end=fixture_ok(HPADS_Core::local_date($date.'T23:59'));
+        $community=fixture_ok(HPADS_Core::put('playlist','Community archive test',$location,['purpose'=>'primary','category'=>'community']));
+        $flyer=fixture_ok(wp_insert_post(['post_type'=>HPADS_Community_Sections::TYPE,'post_status'=>'private',
+            'post_title'=>'Expired Community flyer','post_parent'=>$community],true));
+        $flyerAd=fixture_ok(HPADS_Core::put('creative','Expired Community flyer',0,array_replace($data,[
+            'slot_library'=>0,'rotation_id'=>$community,'community_submission'=>$flyer,'end'=>$end,
+        ])));
+        update_post_meta($flyer,HPADS_Community_Sections::META,[
+            'status'=>'approved','start'=>substr(gmdate('c',time()-4*DAY_IN_SECONDS),0,16),'end'=>$end,
+            'item'=>['placement_id'=>$flyerAd],
+        ]);
         // Simulate an approved ad written before the publication hook shipped.
         // Its saved record is at revision 6 while the playlist still uses revision 1.
         $d=$ad['data'];$d['end']=$end;$d['content_revision']=6;
@@ -66,6 +81,7 @@ try {
         $inserted=$wpdb->insert(HPADS_Ad_Slots::table(),[
             'playlist_id'=>$paid,'location_id'=>$location,'advertiser_id'=>$advertiser,'month_key'=>wp_date('Y-m'),
             'slot_no'=>1,'status'=>'active','approval_id'=>$approval,'assignment_id'=>wp_generate_uuid4(),
+            'pending_ad_id'=>$scheduled,'pending_revision'=>1,'pending_by'=>1,'pending_token'=>wp_generate_uuid4(),
             'starts_at'=>time()-4*DAY_IN_SECONDS,'ends_at'=>time()+4*DAY_IN_SECONDS,'created_at'=>gmdate('Y-m-d H:i:s'),
         ]);
         if (!$inserted) { wp_die('Could not create the paid test reservation.'); }
@@ -80,14 +96,26 @@ try {
             'type'=>'mixed','enabled'=>true,'orientation'=>'horizontal','primary_playlist'=>$p['id'],'playback_mix_mode'=>'legacy',
         ]));
         $posts=[];
-        foreach (['new'=>$new,'control'=>$control,'pending'=>$pending,'scheduled'=>$scheduled] as $name=>$id) {
+        foreach (['new'=>$new,'control'=>$control,'pending'=>$pending,'scheduled'=>$scheduled,'unscheduled'=>$unscheduled,'priorArchive'=>$priorArchive,'flyer'=>$flyerAd] as $name=>$id) {
             $posts[$name]=HPADS_Storage::post_id($id);
             fixture_ok(wp_update_post(['ID'=>$posts[$name],'post_status'=>'publish'],true));
         }
         $historical=HPADS_Visit_Metrics::landing_url($fixture['ad'],$old);
-        echo wp_json_encode($fixture+compact('device','new','control','old','date','end','pending','scheduled','posts','historical','paid','approval','reservation'));
+        $playlistPost=HPADS_Storage::post_id($fixture['playlist']);
+        echo wp_json_encode($fixture+compact('device','new','control','old','date','end','pending','scheduled','posts','historical','paid','approval','reservation','paidVersion','draft','unscheduled','priorArchive','playlistPost','flyer','flyerAd'));
     ` });
     const f = JSON.parse(result.text);
+    await server.playground.mkdir('/wordpress/wp-content/mu-plugins');
+    await server.playground.writeFile('/wordpress/wp-content/mu-plugins/archive-test-failure.php', `<?php
+        add_filter('query',static function($sql){
+            if (($_GET['action']??'')==='hivertise_archive_ad' && !empty($_GET['test_fail_slot_update']) &&
+                strpos($sql,'UPDATE \`wp_hwads_slot_reservations\` SET')===0) {
+                return 'UPDATE archive_test_missing_table SET value=0';
+            }
+            return $sql;
+        });
+    `);
+
     await server.playground.writeFile('/wordpress/archive-test.php', `<?php
         require __DIR__.'/wp-load.php';
         if (!current_user_can('manage_options')) { wp_die('Local test only.',null,['response'=>403]); }
@@ -188,36 +216,79 @@ try {
         await page.setViewportSize({ width: 1280, height: 720 });
     }
 
+    const allAds=page.url();
+    const unscheduledRow=page.locator('#post-'+f.posts.unscheduled);
+    await unscheduledRow.hover();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),unscheduledRow.getByRole('link',{name:'Archive ad',exact:true}).click()]);
+    assert.match(page.url(), /hivertise_status=archived/);
+    assert.match(await unscheduledRow.innerText(), /Archived/);
+    const drafts=await server.playground.run({code:`<?php require '/wordpress/wp-load.php';
+        $draft=HPADS_Core::get(${f.draft},'playlist');
+        echo wp_json_encode($draft['data']);`});
+    assert.deepEqual(JSON.parse(drafts.text).items,[[],[]], 'Undated and previously archived ads free their draft positions');
+    assert.equal(JSON.parse(drafts.text).published_version,undefined,'Archiving from a draft must not publish it');
+
+    await page.goto(allAds,{waitUntil:'domcontentloaded'});
+    assert.equal(await unscheduledRow.count(),0);
+    assert.equal(await page.locator('#post-'+f.posts.priorArchive).count(),0);
+    const flyerRow=page.locator('#post-'+f.posts.flyer);
+    await flyerRow.hover();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),flyerRow.getByRole('link',{name:'Archive ad',exact:true}).click()]);
+    const communityArchive=await server.playground.run({code:`<?php require '/wordpress/wp-load.php';
+        $data=HPADS_Core::get(${f.flyerAd},'creative')['data'];
+        echo wp_json_encode(['status'=>HPADS_Community_Sections::info(${f.flyer})['status'],
+            'membership'=>(int)$data['rotation_id'],'former'=>(int)$data['former_community_submission']]);`});
+    assert.deepEqual(JSON.parse(communityArchive.text),{status:'removed',membership:0,former:f.flyer});
+    await flyerRow.hover();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),flyerRow.getByRole('link',{name:'Restore ad',exact:true}).click()]);
+    await page.goto(base+'/wp-admin/post.php?post='+f.posts.flyer+'&action=edit',{waitUntil:'domcontentloaded'});
+    assert.equal(await page.locator('select[name="hwads[rotation_id]"]').inputValue(),'0',
+        'A restored legacy ad can choose its next playlist');
+    await page.goto(allAds,{waitUntil:'domcontentloaded'});
     const archive=expiredRow.getByRole('link',{name:'Archive ad',exact:true});
+    const failureUrl=new URL(await archive.getAttribute('href'));
+    failureUrl.searchParams.set('test_fail_slot_update','1');
+    const failure=await admin.request.get(failureUrl.href);
+    assert.equal(failure.status(),409,'A paid slot write failure must abort the archive');
+    assert.equal((await community()).metrics.version,updated.metrics.version,
+        'A failed slot write must roll back both playlist and publication changes');
+    await page.reload({waitUntil:'domcontentloaded'});
+    assert.match(await expiredRow.innerText(), /Expired/);
     await expiredRow.hover();
     await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),archive.click()]);
-    const archivedList=new URL(page.url());
-    archivedList.searchParams.set('hivertise_status','archived');
-    await page.goto(archivedList.href,{waitUntil:'domcontentloaded'});
+    assert.match(page.url(), /hivertise_status=archived/);
     const restore=expiredRow.getByRole('link',{name:'Restore ad',exact:true});
     await restore.waitFor({state:'attached'});
     assert.match(await expiredRow.innerText(),/Archived/);
-    assert.equal((await community()).metrics.version,updated.metrics.version,'Archiving an expired placement must not republish the playlist');
+    const detached=await community();
+    assert.notEqual(detached.metrics.version,updated.metrics.version);
+    assert.equal(item(detached,f.ad),undefined,'The current manifest must no longer carry the archived ad');
+    assert.deepEqual(detached.items.map(entry=>entry.id),updated.items.filter(entry=>entry.id!==f.ad).map(entry=>entry.id),
+        'Removing the archived ad must preserve other published positions');
     const historyResponse=await guest.request.get(f.historical);
     assert.equal(historyResponse.status(),200);
     assert.match(await historyResponse.text(),/QR placement landing page/);
     const membership=await server.playground.run({code:`<?php require '/wordpress/wp-load.php';
         $playlist=HPADS_Core::get(${f.playlist},'playlist');
-        echo wp_json_encode(array_column($playlist['data']['items'],'creative_id'));`});
-    assert(JSON.parse(membership.text).includes(f.ad),'Archiving should retain the membership for reuse');
+        echo wp_json_encode($playlist['data']['items']);`});
+    const positions=JSON.parse(membership.text);
+    assert.deepEqual(positions[0],[]);
+    assert.equal(positions[1].creative_id,f.control);
     const reserved=await server.playground.run({code:`<?php require '/wordpress/wp-load.php';
         wp_set_current_user(1);
         $slot=HPADS_Ad_Slots::get(${f.reservation});
-        $version=HPADS_Ad_Slots::publish(${f.paid});
+        $paid=HPADS_Core::get(${f.paid},'playlist');
+        $prior=HPADS_Core::version(${f.paidVersion});
         echo wp_json_encode(['status'=>$slot['status'],'approval'=>(int)$slot['approval_id'],
-            'items'=>HPADS_Core::version($version)['items']]);`});
-    assert.deepEqual(JSON.parse(reserved.text), {status:'active',approval:f.approval,items:[]},
-        'Archiving should retain the paid booking and skip the archived creative on a later publication');
+            'pending'=>(int)$slot['pending_ad_id'],'prior'=>(int)$prior['items'][0]['placement_id'],
+            'items'=>HPADS_Core::version($paid['data']['published_version'])['items']]);`});
+    assert.deepEqual(JSON.parse(reserved.text), {status:'active',approval:0,pending:f.scheduled,prior:f.ad,items:[]},
+        'Archiving should open the reserved slot and keep its booking, unrelated pending replacement, and history');
     await expiredRow.hover();
     await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),restore.click()]);
     await expiredRow.getByRole('link',{name:'Archive ad',exact:true}).waitFor({state:'attached'});
     assert.match(await expiredRow.innerText(),/Expired/);
-    assert.equal((await community()).metrics.version,updated.metrics.version,'Restoring must respect the expired schedule');
+    assert.equal((await community()).metrics.version,detached.metrics.version,'Restoring must leave the playlist untouched');
 
     await page.goto(base + '/wp-admin/admin.php?page=hpads-device-exports&device=' + f.device, { waitUntil: 'domcontentloaded' });
     await page.getByText('Saved exports', { exact: false }).first().waitFor();
@@ -228,7 +299,7 @@ try {
     const zip = await download.path();
     const manifest = JSON.parse(execFileSync('unzip', ['-p', zip, 'adpoc-export.json'], { encoding: 'utf8' }));
     assert.deepEqual(manifest.placement_ids, [f.control,f.pending]);
-    assert.deepEqual(manifest.published_version_ids, [updated.metrics.version]);
+    assert.deepEqual(manifest.published_version_ids, [detached.metrics.version]);
     const files = execFileSync('unzip', ['-Z1', zip], {encoding: 'utf8'}).trim().split('\n');
     assert.equal(files.filter(name => name.endsWith('.jpg')).length, 2);
 
@@ -242,8 +313,22 @@ try {
     await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#publish').click()]);
     assert.doesNotMatch(page.url(),/adpoc_editor_error/);
     const reused=await community();
-    assert.equal(item(reused,f.ad).end,null,'A restored ad can be scheduled again in its original playlist');
-    console.log('PASS schedule repair, archive and restore with playlist membership, live/future protection, historical landing, reuse, and USB export');
+    assert.equal(item(reused,f.ad),undefined,'A schedule change after restoring must not assign the ad automatically');
+    const playlistEdit=base+'/wp-admin/post.php?post='+f.playlistPost+'&action=edit';
+    await page.goto(playlistEdit,{waitUntil:'domcontentloaded'});
+    const code=await page.evaluate(()=>HivertiseSlots);
+    const chosen=await server.playground.run({code:`<?php require '/wordpress/wp-load.php';
+        $ad=HPADS_Core::get(${f.ad},'creative');$playlist=HPADS_Core::get(${f.playlist},'playlist');
+        echo wp_json_encode(['revision'=>$ad['data']['content_revision'],'record_revision'=>$ad['revision'],'token'=>$playlist['revision']]);`});
+    const params=JSON.parse(chosen.text);
+    const reassigned=await admin.request.post(code.ajax,{form:{
+        action:code.action,nonce:code.nonce,playlist:String(f.playlist),operation:'choose',reservation:'1',
+        ad:String(f.ad),orientation:'horizontal', ...params,
+    }});
+    const choice=await reassigned.json();
+    assert.equal(choice.success,true,JSON.stringify(choice));
+    assert.equal(item(await community(),f.ad).end,null,'The restored ad can be assigned again when chosen explicitly');
+    console.log('PASS expired and undated archive, booking preservation, restore, explicit reuse, history, and playback protection');
 } finally {
     await browser?.close();
     await server[Symbol.asyncDispose]?.();

@@ -11,7 +11,7 @@ function reportRender(item,media,link,token){
    if(token!==run||document.visibilityState!=='visible'||!link.isConnected)return;
    if(item.video?(media.readyState<2||media.paused):(media.naturalWidth===0))return;
    done=true;watch.disconnect();document.removeEventListener('visibilitychange',visibility);
-   const event={...cfg,placement_id:item.id,revision:item.revision,event_id:crypto.randomUUID(),source};delete event.endpoint;delete event.host;
+   const event={...cfg,placement_id:item.id,revision:item.revision,variant_id:item.variant_id||0,event_id:crypto.randomUUID(),source};delete event.endpoint;delete event.host;
    fetch(cfg.endpoint,{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(event),keepalive:true}).catch(()=>{});
   },1000);
  },{threshold:[0,.5]});

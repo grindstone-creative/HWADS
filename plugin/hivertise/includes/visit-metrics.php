@@ -13,7 +13,7 @@ final class HPADS_Visit_Metrics {
 
     static function table(){global $wpdb;return $wpdb->prefix.'hwads_visit_events';}
     static function init(){add_action('template_redirect',['HPADS_Landing_Links','route'],-2);add_action('init',[__CLASS__,'install'],32);add_action('template_redirect',[__CLASS__,'route'],-1);add_action('hwads_analytics_cleanup',[__CLASS__,'cleanup']);add_action('hwads_visit_cleanup_batch',[__CLASS__,'cleanup']);}
-    static function install(){if(get_option('hwads_visit_schema')==='5')return;global $wpdb;require_once ABSPATH.'wp-admin/includes/upgrade.php';dbDelta('CREATE TABLE '.self::table().' (
+    static function install(){if(get_option('hwads_visit_schema')==='6')return;global $wpdb;require_once ABSPATH.'wp-admin/includes/upgrade.php';dbDelta('CREATE TABLE '.self::table().' (
  id bigint unsigned NOT NULL AUTO_INCREMENT,
  event_id varchar(36) DEFAULT NULL,
  device_id bigint unsigned NOT NULL DEFAULT 0,
@@ -21,6 +21,7 @@ final class HPADS_Visit_Metrics {
  journey_id varchar(36) NOT NULL DEFAULT \'\',
  origin varchar(16) NOT NULL DEFAULT \'unknown\',
  placement_id bigint unsigned NOT NULL,
+ variant_id bigint unsigned NOT NULL DEFAULT 0,
  playlist_id bigint unsigned NOT NULL,
  version_id bigint unsigned NOT NULL,
  revision bigint unsigned NOT NULL,
@@ -35,15 +36,16 @@ final class HPADS_Visit_Metrics {
  KEY placement_day (placement_id,report_day),
  KEY device_day (device_id,report_day),
  KEY playlist_day (playlist_id,report_day)
-) '.$wpdb->get_charset_collate().';');if(HPADS_Event_Ledger::unique_index(self::table())&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','device_id'))==='device_id'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','link_id'))==='link_id'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','event_id'))==='event_id'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','journey_id'))==='journey_id'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','origin'))==='origin'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','source'))==='source'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','partner'))==='partner'&&$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',self::table()))===self::table())update_option('hwads_visit_schema','5',false);}
-    static function ready(){return get_option('hwads_visit_schema')==='5';}
+) '.$wpdb->get_charset_collate().';');if(HPADS_Event_Ledger::unique_index(self::table())&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','device_id'))==='device_id'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','link_id'))==='link_id'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','event_id'))==='event_id'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','journey_id'))==='journey_id'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','origin'))==='origin'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','source'))==='source'&&$wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','partner'))==='partner'&& $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','variant_id'))==='variant_id' &&$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',self::table()))===self::table())update_option('hwads_visit_schema','6',false);}
+    static function ready(){return get_option('hwads_visit_schema')==='6';}
     static function valid_qr_context($source,$partner=''){
         return in_array($source,['box','client','third_party','unknown','screensaver'],true)&&is_string($partner)&&strlen($partner)<=64&&($partner===''||preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/D',$partner))&&($source==='third_party'||$partner==='');
     }
-    static function token($channel,$id,$version,$source='',$partner='',$origin='',$journey='',$box_ref=''){
+    static function token($channel,$id,$version,$source='',$partner='',$origin='',$journey='',$box_ref='',$variant_id=0){
         $context=self::qr_channel($channel)&&$source!==''?'|qr-origin-v1|'.$source.'|'.$partner:'';
         if(!self::qr_channel($channel)&&$source!=='')$context='|visit-origin-v2|'.$source.'|'.$partner.'|'.$origin.'|'.$journey;
         if($box_ref!=='')$context.='|box-v1|'.$box_ref;
+        if($variant_id)$context.='|creative-v1|'.(int)$variant_id;
         return hash_hmac('sha256','hwads-visit:'.$channel.':'.$id.':'.$version.$context,wp_salt('auth'));
     }
     static function valid_context($context) {
@@ -65,27 +67,30 @@ final class HPADS_Visit_Metrics {
     static function qr_url($item,$version,$playlist,$context=[]){
         $id=(int)($item['placement_id']??0);
         if(!$id||!$version)return '';
-        if($playlist&&!empty($item['qr_enabled'])&&!empty($item['qr_fixed']))return self::url('fixed_qr',$id,$playlist,$context);
-        return self::url('qr',$id,$version,$context);
+        $variant=(int)($item['variant_id']??0);
+        if($playlist&&!empty($item['qr_enabled'])&&!empty($item['qr_fixed'])&&empty($item['legacy_photo']))return self::url('fixed_qr',$id,$playlist,$context,$variant);
+        return self::url('qr',$id,$version,$context,$variant);
     }
-    static function url($channel,$id,$version,$context=[]){
+    static function url($channel,$id,$version,$context=[],$variant=0){
         $source=$context['source']??'';$partner=$context['partner']??'';
         if($context&&(!self::valid_box_context($context)||(self::qr_channel($channel)?!self::valid_qr_context($source,$partner):!self::valid_context($context))))return '';
-        $query=['adpoc_visit'=>$channel,'placement'=>(int)$id,($channel==='fixed_qr'?'playlist':'publication')=>(int)$version,'grant'=>self::token($channel,(int)$id,(int)$version,$source,$partner,$context['origin']??'',$context['journey']??'',$context['box_ref']??'')];
+        $query=['adpoc_visit'=>$channel,'placement'=>(int)$id,($channel==='fixed_qr'?'playlist':'publication')=>(int)$version,'grant'=>self::token($channel,(int)$id,(int)$version,$source,$partner,$context['origin']??'',$context['journey']??'',$context['box_ref']??'',$variant)];
+        if ($variant) { $query['creative']=(int)$variant; }
         if(self::qr_channel($channel)&&$source!==''){$query['qr_source']=$source;$query['qr_partner']=$partner;if(isset($context['box_ref']))$query['qr_box']=$context['box_ref'];}
         elseif($context)$query+=self::context_query($context);
         return HIVE_URLs::query($query,home_url('/'));
     }
-    static function landing_url($id,$version,$context=[]){
+    static function landing_url($id,$version,$context=[],$variant=0){
         if($context&&!self::valid_context($context))return '';
-        $query=['pla'=>(int)$id,'pub'=>(int)$version,'lan'=>self::token('landing',(int)$id,(int)$version,$context['source']??'',$context['partner']??'',$context['origin']??'',$context['journey']??'',$context['box_ref']??'')];
+        $query=['pla'=>(int)$id,'pub'=>(int)$version,'lan'=>self::token('landing',(int)$id,(int)$version,$context['source']??'',$context['partner']??'',$context['origin']??'',$context['journey']??'',$context['box_ref']??'',$variant)];
+        if ($variant) { $query['creative']=(int)$variant; }
         // Keep the signed publication on the placement's native permalink so
         // WordPress and Divi receive the same singular page context as “View Ad”.
         $base=class_exists('HPADS_Native_Landing')?HPADS_Native_Landing::url((int)$id):home_url('/');
         return HIVE_URLs::query($query+($context?self::context_query($context):[]),$base);
     }
     static function item($id,$version){$manifest=HPADS_Core::version($version);if(!$manifest)return null;foreach($manifest['items']??[] as $item)if((int)($item['placement_id']??0)===(int)$id){$item['version_id']=(int)$version;$item['playlist_id']=(int)$manifest['playlist_id'];return $item;}return null;}
-    static function resolve($channel,$id,$version,$grant,$context=null){
+    static function resolve($channel,$id,$version,$grant,$context=null,$variant=0){
         $source='';$partner='';$origin='';$journey='';$box_ref='';
         if($context===false)return null;
         if($context!==null){
@@ -93,8 +98,9 @@ final class HPADS_Visit_Metrics {
             elseif(!self::valid_context($context))return null;
             $source=$context['source'];$partner=$context['partner']??'';$origin=$context['origin']??'';$journey=$context['journey']??'';$box_ref=$context['box_ref']??'';
         }
-        if(!in_array($channel,['qr','fixed_qr','link','landing','landing_link'],true)||!$id||!$version||!is_string($grant)||!hash_equals(self::token($channel,$id,$version,$source,$partner,$origin,$journey,$box_ref),$grant))return null;
-        if($channel==='fixed_qr'){
+        if(!in_array($channel,['qr','fixed_qr','link','landing','landing_link'],true)||!$id||!$version||!is_string($grant)||!hash_equals(self::token($channel,$id,$version,$source,$partner,$origin,$journey,$box_ref,$variant),$grant))return null;
+        $fixed=$channel==='fixed_qr';
+        if($fixed){
             // The signed scope is the playlist, while the event belongs to its current publication.
             $playlist=HPADS_Core::get($version,'playlist');
             $current=(int)($playlist['data']['published_version']??0);
@@ -104,6 +110,12 @@ final class HPADS_Visit_Metrics {
         }else{
             $item=self::item($id,$version);
             if(!$item||($channel==='qr'&&empty($item['qr_enabled'])))return null;
+        }
+        if ($variant) {
+            $photo=HPADS_Placement_Photos::variant($item,$variant);
+            if ($fixed && !empty($photo['legacy_photo'])) { $photo=null; }
+            if ($photo) { $item=$photo; }
+            elseif (!$fixed) { return null; }
         }
         $item['tracking_context']=['source'=>$source?:'unknown','partner'=>$partner,'origin'=>$channel==='qr'?'qr':($origin?:'unknown'),'journey'=>$journey];
         if($box_ref!=='')$item['tracking_context']['box_ref']=$box_ref;
@@ -120,13 +132,13 @@ final class HPADS_Visit_Metrics {
         return empty($item['gallery'])?self::external_destination($item):'';
     }
     static function destination($channel,$item){
-        if ($channel==='qr') return self::qr_destination($item)?:self::landing_url($item['placement_id'],$item['version_id'],$item['tracking_context']??[]);
+        if ($channel==='qr') return self::qr_destination($item)?:self::landing_url($item['placement_id'],$item['version_id'],$item['tracking_context']??[],(int)($item['variant_id']??0));
         return self::external_destination($item);
     }
     static function route(){
         if(!isset($_GET['adpoc_visit']))return;$channel=sanitize_key($_GET['adpoc_visit']);
         $context=self::qr_channel($channel)?((isset($_GET['qr_source'])||isset($_GET['qr_partner'])||isset($_GET['qr_box']))?(['source'=>$_GET['qr_source']??'','partner'=>$_GET['qr_partner']??'']+(array_key_exists('qr_box',$_GET)?['box_ref'=>$_GET['qr_box']]:[])):null):self::query_context($_GET);
-        $item=self::resolve($channel,absint($_GET['placement']??0),absint($_GET[$channel==='fixed_qr'?'playlist':'publication']??0),$_GET['grant']??'',$context);
+        $item=self::resolve($channel,absint($_GET['placement']??0),absint($_GET[$channel==='fixed_qr'?'playlist':'publication']??0),$_GET['grant']??'',$context,absint($_GET['creative']??0));
         if($channel==='fixed_qr')$channel='qr';
         if($item)$item['tracking_context']=HPADS_Event_Ledger::journey($item,$channel==='qr'?'qr':'unknown');
         $url=$item&&in_array($channel,['qr','link','landing_link'],true)?self::destination($channel,$item):null;

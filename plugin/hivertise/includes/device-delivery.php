@@ -163,7 +163,7 @@ final class HIVE_Device_Delivery {
             $status=!empty($installed['export'])&&!in_array($installed['export'],$known,true)?'Installed version unavailable':(!$rows||!$present?'Export required':($needs?'Update available':(($installed['published_playlist_fingerprint']??'')===($plan['published_playlist_fingerprint']??'')?'Current':'Update available')));
             $current=self::published_playlist_versions($device);
             $catalog=['device'=>$id,'title'=>$device['title'],'content_version'=>self::version($device),'published_playlist_fingerprint'=>$plan['published_playlist_fingerprint']??'','published_playlists'=>$plan['published_playlists']??[],'current_published_playlists'=>$current,'placement_ids'=>$plan['placement_ids']??[],'filters'=>$plan['filters']??[],'latest_export_id'=>$rows[0]['id']??'','installed_export_id'=>$installed['export']??'','status'=>$status,'export_version'=>$version,
-                'usb_delivery'=>$usb,'box_delivery'=>self::device_state('hive_delivery_state_',$device),'needs_generation'=>$needs,'error'=>$error,
+                'photo_coverage'=>$plan['photo_coverage']??null,'usb_delivery'=>$usb,'box_delivery'=>self::device_state('hive_delivery_state_',$device),'needs_generation'=>$needs,'error'=>$error,
                 'history'=>array_map(function($row)use($id,$actor){unset($row['file']);if(isset($actor['user']))$row['download_nonce']=wp_create_nonce('hive_export_'.$id);return $row;},$rows)];
             if (isset($actor['user'])) {
                 $ids=array_column($current,'playlist_id');
@@ -292,7 +292,7 @@ final class HIVE_Device_Delivery {
         echo '<p><label for="hive-export-device">Device</label><br><select id="hive-export-device">';
         if($writer)echo '<option value="all">All devices at selected location</option>';
         foreach($devices as $d)echo '<option data-location="'.(int)$d['parent_id'].'" value="'.(int)$d['id'].'">'.esc_html($d['title']).'</option>';
-        echo '</select></p><p><label><input type="checkbox" id="hive-include-all-photos"> Include every album photo</label><br><span class="description">Adds slides when the weighted rotation would otherwise leave out album photos.</span></p><button type="button" class="button button-primary" id="hive-generate">Generate updated export</button><p id="hive-delivery-status" role="status"></p><div id="hive-export-history"></div></div></div>';
+        echo '</select></p><p><label><input type="checkbox" id="hive-include-all-photos"> Include every photo</label><br><span class="description">Adds slides when the weighted rotation would otherwise leave out photos from an album or ad rotation.</span></p><button type="button" class="button button-primary" id="hive-generate">Generate updated export</button><p id="hive-delivery-status" role="status"></p><div id="hive-export-history"></div></div></div>';
     }
     static function heartbeat($device,$body) {
         $state=['state'=>'not_reported','seen_at'=>time(),'location_id'=>(int)$device['parent_id'],'company_id'=>HPADS_Core::company($device)];

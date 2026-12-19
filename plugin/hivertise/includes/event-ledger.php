@@ -69,11 +69,12 @@ final class HPADS_Event_Ledger {
         $event=$kind==='impression'?$id:self::identity($id,$kind);
         $kind_key=$web?'event_kind':'channel';
         $row=['event_id'=>$event,'placement_id'=>(int)($item['placement_id']??0),'playlist_id'=>(int)($item['playlist_id']??0),'version_id'=>(int)($item['version_id']??0),'revision'=>(int)($item['placement_revision']??0),'source'=>$source,$kind_key=>$kind,'partner'=>$partner,'origin'=>$origin,'journey_id'=>$journey,'received_at'=>gmdate('Y-m-d H:i:s'),'report_day'=>wp_date('Y-m-d')];
+        if (!empty($item['variant_id'])) { $row['variant_id']=(int)$item['variant_id']; }
         if(!$web)$row['device_id']=HPADS_Box_Attribution::device($context);
         if(!$web)$row['link_id']=$item['link_id']??($kind==='landing_link'?'website':'');
         if($row['placement_id']<1)return false;
         if(self::skip_automated($kind))return true; // Acknowledge excluded writes; never make clients retry them.
-        global $wpdb;$table=$web?HPADS_Web_Metrics::table():HPADS_Visit_Metrics::table();$formats=[];foreach($row as $key=>$value)$formats[]=in_array($key,['placement_id','playlist_id','version_id','revision','device_id'],true)?'%d':'%s';
+        global $wpdb;$table=$web?HPADS_Web_Metrics::table():HPADS_Visit_Metrics::table();$formats=[];foreach($row as $key=>$value)$formats[]=in_array($key,['placement_id','playlist_id','version_id','revision','device_id','variant_id'],true)?'%d':'%s';
         $ok=$wpdb->query($wpdb->prepare('INSERT IGNORE INTO '.$table.' ('.implode(',',array_keys($row)).') VALUES ('.implode(',',$formats).')',array_values($row)));
         if($ok===false){
             error_log('HIVE engagement event could not be stored ('.$kind.'). Navigation continues.');

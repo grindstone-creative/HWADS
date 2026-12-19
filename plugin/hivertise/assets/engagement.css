@@ -18,7 +18,24 @@
 .hwads-engagement-comparison-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
 .hwads-filter-apply{grid-column:1/-1}.hwads-filter-apply .button{min-height:36px}.hwads-filter-apply .submit{padding:0;margin:0}
 .hwads-box-filter{margin-top:12px}.hwads-box-filter summary{color:#2271b1}.hwads-box-filter>label{margin-top:8px;max-width:360px}
+.hwads-album-engagement{margin:12px 0 20px;padding:14px;background:#fff;border:1px solid #c3c4c7}
+.hwads-album-engagement>.hwads-widget-kpi{border:0;box-shadow:none;display:flex;align-items:center;gap:16px;margin:0}
+.hwads-album-engagement>.hwads-widget-kpi .hwads-widget-heading{padding:0;background:none;border:0}
+.hwads-album-engagement>.hwads-widget-kpi .inside{display:flex;align-items:center;gap:12px;margin:0;padding:0}
+.hwads-album-engagement h3{margin:14px 0 8px}
+.hwads-album-landing-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.hwads-rotation-engagement{margin-top:20px}
+.hwads-creative-breakdown th:not(:first-child),.hwads-creative-breakdown td{text-align:right;font-variant-numeric:tabular-nums}
+.hwads-album-scan-photo{object-fit:contain;vertical-align:middle;margin-inline-end:8px}
 @media(max-width:650px){
+ .hwads-album-engagement{padding:10px}
+ .hwads-album-engagement>.hwads-widget-kpi,.hwads-album-engagement>.hwads-widget-kpi .inside{flex-wrap:wrap;column-gap:10px;row-gap:0}
+ .hwads-creative-breakdown{table-layout:fixed}
+ .hwads-engagement .hwads-creative-breakdown th,.hwads-engagement .hwads-creative-breakdown td{padding:8px 6px;overflow-wrap:anywhere}
+ .hwads-engagement .hwads-creative-breakdown thead th{font-size:12px;padding-inline:4px}
+ .hwads-creative-breakdown thead th:first-child{width:22%}
+ .hwads-rotation-engagement .hwads-creative-breakdown thead th:nth-child(3){width:22%}
+ .hwads-creative-breakdown thead th:first-child:nth-last-child(2){width:65%}
  .hwads-landing-link-details table{width:100%;min-width:0;table-layout:fixed}
  .hwads-landing-link-details thead th:first-child{width:46%}
  .hwads-landing-link-details thead th:nth-child(2){width:22%}

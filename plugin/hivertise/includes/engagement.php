@@ -98,7 +98,18 @@ final class HPADS_Engagement {
         foreach(array_chunk(array_values(array_unique(array_filter(array_map('intval',$ids)))),100) as $chunk){
             $rows=$wpdb->get_results('SELECT id,manifest FROM '.self::report_table('versions',HPADS_Core::table(true)).' WHERE id IN ('.implode(',',$chunk).')',ARRAY_A);
             if($rows===null||$wpdb->last_error)return HPADS_Core::error('Published reporting context is unavailable.',503);
-            foreach($rows as $r){$m=json_decode($r['manifest'],true);if(!is_array($m))continue;$items=[];foreach($m['items']??[] as $item)if(!empty($item['placement_id']))$items[(int)$item['placement_id']]=array_intersect_key($item,array_flip(['placement_id','mime','play_rule','media_duration_seconds','landing']));$out[(int)$r['id']]=['location_id'=>(int)($m['location_id']??0),'playlist_id'=>(int)($m['playlist_id']??0),'items'=>$items];}
+            foreach($rows as $r){$m=json_decode($r['manifest'],true);if(!is_array($m))continue;$items=[];
+                foreach($m['items']??[] as $item)if(!empty($item['placement_id'])){
+                    $visible=array_intersect_key($item,array_flip(['placement_id','mime','play_rule','media_duration_seconds','landing']));
+                    $visible['album']=!empty($item['gallery']);
+                    foreach (HPADS_Placement_Photos::published_photos($item) as $photo) {
+                        if (!empty($photo['variant_id'])) {
+                            $visible['variants'][(int)$photo['variant_id']]=['title'=>$photo['variant_title']??'','url'=>$photo['url']??''];
+                        }
+                        if (!empty($photo['legacy_photo'])) { $visible['legacy_album']=true; }
+                    }
+                    $items[(int)$item['placement_id']]=$visible;
+                }$out[(int)$r['id']]=['location_id'=>(int)($m['location_id']??0),'playlist_id'=>(int)($m['playlist_id']??0),'published_at'=>$m['published_at']??'','items'=>$items];}
         }
         return $out;
     }
@@ -124,26 +135,70 @@ final class HPADS_Engagement {
     }
     static function data($f,$catalog) {
         global $wpdb;$result=['totals'=>self::blank(),'rows'=>[],'rules'=>[],'partners'=>[],'boxes'=>[],'links'=>[],'screen_ready'=>self::snapshot() || get_option('hwads_analytics_schema')===HPADS_Analytics::SCHEMA,'web_ready'=>self::snapshot() || HPADS_Web_Metrics::ready(),'visit_ready'=>self::snapshot() || HPADS_Visit_Metrics::ready(),'last_received'=>'','daily'=>self::series_blank($f),'hourly'=>array_fill(0,24,self::blank())];
+        $creative_field=$f['placement']&&!self::snapshot()?',variant_id':'';
+        $result['variants']=[];
+        $result['album_scans']=[];
+        $result['has_album']=false;
         $placements=$f['placement']?array_intersect_key($catalog['placements'],[$f['placement']=>true]):$catalog['placements'];$locations=self::location_ids($f,$catalog);
         if(!$placements||!$locations)return $result;
         $where=$wpdb->prepare('placement_id IN ('.self::ids($placements).') AND report_day>=%s AND report_day<=%s',$f['from'],$f['to']);
         if($f['playlist'])$where.=$wpdb->prepare(' AND playlist_id=%d',$f['playlist']);
         $screen_where=$where.' AND location_id IN ('.self::ids($locations).')';
         if($f['box'])$screen_where.=$wpdb->prepare(' AND device_id=%d',$f['box']);
-        $screen=$result['screen_ready']?$wpdb->get_results('SELECT report_day,placement_id,playlist_id,version_id,location_id,COUNT(*) observations,SUM(elapsed_ms) elapsed_ms,MAX(received_at) last_received FROM '.self::report_table('plays',HPADS_Analytics::table()).' WHERE '.$screen_where.' GROUP BY report_day,placement_id,playlist_id,version_id,location_id',ARRAY_A):[];
+        $screen=$result['screen_ready']?$wpdb->get_results('SELECT report_day,placement_id,playlist_id,version_id,location_id'.$creative_field.',COUNT(*) observations,SUM(elapsed_ms) elapsed_ms,MAX(received_at) last_received FROM '.self::report_table('plays',HPADS_Analytics::table()).' WHERE '.$screen_where.' GROUP BY report_day,placement_id,playlist_id,version_id,location_id'.$creative_field,ARRAY_A):[];
         $read_failed=$screen===null||!empty($wpdb->last_error);
         $hour=self::local_hour_sql('received_at',$f['from'],$f['to']);
-        $web=$result['web_ready']&&!$f['box']?$wpdb->get_results('SELECT report_day,'.$hour.' event_hour,placement_id,playlist_id,version_id,source,event_kind,partner,COUNT(*) n FROM '.self::report_table('web',HPADS_Web_Metrics::table()).' WHERE '.$where.' GROUP BY report_day,event_hour,placement_id,playlist_id,version_id,source,event_kind,partner',ARRAY_A):[];
+        $web=$result['web_ready']&&!$f['box']?$wpdb->get_results('SELECT report_day,'.$hour.' event_hour,placement_id,playlist_id,version_id,source,event_kind,partner'.$creative_field.',COUNT(*) n FROM '.self::report_table('web',HPADS_Web_Metrics::table()).' WHERE '.$where.' GROUP BY report_day,event_hour,placement_id,playlist_id,version_id,source,event_kind,partner'.$creative_field,ARRAY_A):[];
         $read_failed=$read_failed||$web===null||!empty($wpdb->last_error);
         $visit_where=$where.($f['box']?$wpdb->prepare(' AND device_id=%d',$f['box']):'');
-        $visits=$result['visit_ready']?$wpdb->get_results('SELECT report_day,'.$hour.' event_hour,placement_id,playlist_id,version_id,channel,source,partner,link_id,device_id,COUNT(*) n FROM '.self::report_table('visits',HPADS_Visit_Metrics::table()).' WHERE '.$visit_where.' GROUP BY report_day,event_hour,placement_id,playlist_id,version_id,channel,source,partner,link_id,device_id',ARRAY_A):[];
+        $visits=$result['visit_ready']?$wpdb->get_results('SELECT report_day,'.$hour.' event_hour,placement_id,playlist_id,version_id,channel,source,partner,link_id,device_id'.$creative_field.',COUNT(*) n FROM '.self::report_table('visits',HPADS_Visit_Metrics::table()).' WHERE '.$visit_where.' GROUP BY report_day,event_hour,placement_id,playlist_id,version_id,channel,source,partner,link_id,device_id'.$creative_field,ARRAY_A):[];
         if($read_failed||$visits===null||$wpdb->last_error)return HPADS_Core::error('Engagement storage could not be read. Ask HIVE staff to check the database upgrade.',503);
-        $versions=self::versions(array_column(array_merge($screen,$web,$visits),'version_id'));if(is_wp_error($versions))return $versions;
+        $current_versions=[];
+        if ($creative_field) {
+            foreach ($catalog['memberships'][$f['placement']]??[] as $playlist=>$memberships) {
+                if ((!$f['playlist'] || $f['playlist']===(int)$playlist) && array_intersect_key($locations,$memberships)) {
+                    $current_versions[]=(int)($catalog['playlists'][$playlist]['data']['published_version']??0);
+                }
+            }
+        }
+        $event_versions=array_column(array_merge($screen,$web,$visits),'version_id');
+        $versions=self::versions(array_merge($event_versions,$current_versions));if(is_wp_error($versions))return $versions;
         $ensure=function($id)use(&$result,$placements){if(!isset($result['rows'][$id]))$result['rows'][$id]=['id'=>$id,'title'=>$placements[$id]['title'],'record'=>$placements[$id]]+self::blank();};
         $add=function($id,$key,$n,$day=null,$hour=null)use(&$result,$ensure){$ensure($id);$result['rows'][$id][$key]+=(int)$n;$result['totals'][$key]+=(int)$n;if($day!==null&&isset($result['daily'][$day]))$result['daily'][$day][$key]+=(int)$n;if($hour!==null&&isset($result['hourly'][(int)$hour]))$result['hourly'][(int)$hour][$key]+=(int)$n;};
+        $creative=function($row,$counter,$n)use(&$result,$versions) {
+            $id=(int)($row['variant_id']??0);
+            $item=$versions[(int)$row['version_id']]['items'][(int)$row['placement_id']]??[];
+            $labels=$item['variants']??[];
+            if (!empty($item['album'])) { $result['has_album']=true; }
+            if (!$id || !array_key_exists($id,$labels)) { return; }
+            if (!empty($item['album'])) {
+                if ($counter==='qr') {
+                    $key=!empty($item['legacy_album'])?$row['version_id'].':'.$id:$id;
+                    $label=$labels[$id]['title']?:'Photo '.$id;
+                    if (!empty($item['legacy_album'])) { $label.=' (version #'.$row['version_id'].')'; }
+                    $result['album_scans'][$key]??=['title'=>$label,'url'=>$labels[$id]['url'],'qr'=>0];
+                    $result['album_scans'][$key]['qr']+=(int)$n;
+                }
+                return;
+            }
+            if (!isset($result['variants'][$id])) {
+                $result['variants'][$id]=['title'=>$labels[$id]['title']?:'Creative '.$id,'plays'=>0,'impressions'=>0,'clicks'=>0,'qr'=>0];
+            }
+            $result['variants'][$id][$counter]+=(int)$n;
+        };
+        // Include unscanned photos and creatives from published content in scope.
+        foreach (array_unique($current_versions) as $version) {
+            $publication=$versions[$version]??[];
+            $item=$publication['items'][$f['placement']]??[];
+            $published=strtotime($publication['published_at']??'');
+            if (!$item || !isset($locations[$publication['location_id']]) || !$published || wp_date('Y-m-d',$published)>$f['to']) { continue; }
+            foreach (array_keys($item['variants']??[]) as $variant) {
+                $creative(['version_id'=>$version,'placement_id'=>$f['placement'],'variant_id'=>$variant],'qr',0);
+            }
+        }
         $specs=[];
         foreach($screen as $r){$id=(int)$r['placement_id'];$add($id,'elapsed_ms',$r['elapsed_ms'],$r['report_day']);$add($id,'observations',$r['observations'],$r['report_day']);if($r['last_received']>$result['last_received'])$result['last_received']=$r['last_received'];$v=$versions[(int)$r['version_id']]??[];$spec=self::spec($v['items'][$id]??null);if(!$spec)continue;
-            if($spec['kind']==='image'){$add($id,'plays',$r['observations'],$r['report_day']);$add($id,'assessed',$r['observations'],$r['report_day']);}
+            if($spec['kind']==='image'){$creative($r,'plays',$r['observations']);$add($id,'plays',$r['observations'],$r['report_day']);$add($id,'assessed',$r['observations'],$r['report_day']);}
             else {$pair=(int)$r['version_id'].':'.$id;$specs[$pair]=['version'=>(int)$r['version_id'],'placement'=>$id]+$spec;$result['rules'][$spec['percent']]=true;}
         }
         // At most one query per 100 publication/placement pairs, never one per play or ad.
@@ -157,6 +212,10 @@ final class HPADS_Engagement {
         // Web location means the immutable publication's location, never the visitor's location.
         foreach(['web'=>$web,'visits'=>$visits] as $type=>$rows)foreach($rows as $r){$id=(int)$r['placement_id'];$v=$versions[(int)$r['version_id']]??null;
             if(!$v||!isset($locations[$v['location_id']])||$v['playlist_id']!==(int)$r['playlist_id']||!isset($v['items'][$id]))continue;
+            if ($type==='web' && in_array($r['event_kind'],['impression','click'],true)) {
+                $creative($r,$r['event_kind']==='impression'?'impressions':'clicks',$r['n']);
+            }
+            if ($type==='visits' && $r['channel']==='qr') { $creative($r,'qr',$r['n']); }
             $key=null;if($type==='web'&&in_array($r['source'],['client','third_party','unknown','local','remote'],true)&&in_array($r['event_kind'],['impression','click'],true))$key=$r['source'].($r['event_kind']==='click'?'_clicks':'');
             if($type==='visits'){$channel=$r['channel'];if(in_array($channel,['qr','qr_legacy','landing','landing_link','landing_content','link'],true)){$key=$channel;if(in_array($channel,['qr','qr_legacy'],true)){$add($id,'qr',$r['n'],$r['report_day'],$r['event_hour']);$source=in_array($r['source'],['box','client','third_party'],true)?$r['source']:'unknown';$add($id,'qr_'.$source,$r['n'],$r['report_day'],$r['event_hour']);if($channel==='qr')$key=null;}}}
             if($key!==null)$add($id,$key,$r['n'],$r['report_day'],$r['event_hour']);
@@ -190,6 +249,51 @@ final class HPADS_Engagement {
     static function url($f,$extra=[]) { return HIVE_URLs::query(array_merge(['page'=>self::report_page()],$f,$extra),admin_url('admin.php')); }
     static function record_data($kind,$id,$from,$to) {
         $catalog=self::catalog();$f=self::filters(['record'=>$kind.':'.$id,'from'=>$from,'to'=>$to],$catalog);return is_wp_error($f)?$f:self::data($f,$catalog);
+    }
+    private static function album_report($data,$comparison) {
+        $rows=$data['album_scans'];
+        $rotation=array_sum(array_column($data['variants'],'qr'));
+        $shared=$data['totals']['qr']-array_sum(array_column($rows,'qr'))-$rotation;
+        if ($rotation>0) { $rows[]=['title'=>'Ad rotation codes','qr'=>$rotation]; }
+        if ($shared>0) { $rows[]=['title'=>'Shared or older codes','qr'=>$shared]; }
+        echo '<section class="hwads-album-engagement" aria-labelledby="hwads-album-engagement-title">';
+        echo HPADS_Engagement_Widgets::kpi('Total QR arrivals','qr',$data,$comparison);
+        echo '<h3 id="hwads-album-engagement-title">Scans by photo</h3>';
+        if (!$rows) { echo '<p class="description">No photo scans recorded for these filters.</p>'; }
+        else { self::creative_table('Photo or code','hwads-album-engagement-title',$rows,['qr'=>['QR arrivals',$data['visit_ready']]]); }
+        if ($shared>0) { echo '<p class="description">Shared or older codes identify the placement only.</p>'; }
+        if ($comparison) { echo '<p class="description">Photo counts show the current date range.</p>'; }
+        echo '</section>';
+    }
+    private static function rotation_report($data,$f) {
+        if (!$data['variants']) { return; }
+        echo '<section class="hwads-rotation-engagement" aria-labelledby="hwads-rotation-engagement-title"><h3 id="hwads-rotation-engagement-title">Compare creatives</h3>';
+        self::creative_table('Creative','hwads-rotation-engagement-title',$data['variants'],[
+            'plays'=>['Hivertise Box plays',$data['screen_ready']],
+            'impressions'=>['Website impressions',$data['web_ready']&&!$f['box']],
+            'clicks'=>['Website clicks',$data['web_ready']&&!$f['box']],
+            'qr'=>['QR arrivals',$data['visit_ready']],
+        ]);
+        echo '<p class="description">Counts show activity attributed to each creative'.($f['compare']?' in the current date range':'').'.</p></section>';
+    }
+    private static function creative_table($row_label,$label_id,$rows,$metrics) {
+        echo '<table aria-labelledby="'.esc_attr($label_id).'" class="widefat striped hwads-creative-breakdown"><thead><tr><th scope="col">'.esc_html($row_label).'</th>';
+        foreach ($metrics as [$label]) {
+            echo '<th scope="col">'.esc_html($label).'</th>';
+        }
+        echo '</tr></thead><tbody>';
+        foreach ($rows as $row) {
+            echo '<tr><th scope="row">';
+            if (!empty($row['url'])) {
+                echo '<img class="hwads-album-scan-photo" src="'.esc_url($row['url']).'" alt="" width="64" height="36" loading="lazy">';
+            }
+            echo esc_html($row['title']).'</th>';
+            foreach ($metrics as $metric=>[$label,$ready]) {
+                echo '<td>'.esc_html(self::metric($row[$metric],$ready)).'</td>';
+            }
+            echo '</tr>';
+        }
+        echo '</tbody></table>';
     }
     static function metric($n,$ready=true,$decimals=0) { return $ready?number_format_i18n($n,$decimals):'—'; }
     static function select($label,$name,$records,$selected,$all) { echo '<label class="hwads-filter-'.esc_attr($name).'">'.esc_html($label).'<select name="'.esc_attr($name).'"><option value="0">'.esc_html($all).'</option>';foreach($records as $r)echo '<option value="'.(int)$r['id'].'" '.selected($selected,$r['id'],false).'>'.esc_html($r['title']).'</option>';echo '</select></label>'; }
@@ -225,7 +329,10 @@ final class HPADS_Engagement {
         $data=self::data($f,$catalog);if($f['box'])echo '<p class="description">Hive device selection includes its recorded playback and Hive device-attributed QR/landing activity. Website embeds have no Hive device assignment and are excluded. Historical records without Hive device attribution are excluded.</p>';if(is_wp_error($data)){echo '<div class="notice notice-error"><p>'.esc_html($data->get_error_message()).'</p></div></div>';return;}
         $comparison=null;if($f['compare']){$cf=$f;$cf['from']=$f['compare_from'];$cf['to']=$f['compare_to'];$comparison=self::data($cf,$catalog);if(is_wp_error($comparison)){echo '<div class="notice notice-error"><p>'.esc_html($comparison->get_error_message()).'</p></div></div>';return;}}
         $link_details=is_scalar($_GET['link_details']??null)?absint($_GET['link_details']):0;
-        HPADS_Engagement_Widgets::render($data,$f,$comparison);self::report_notes($data,$comparison);self::table($data,$f,$comparison,$link_details);self::sources($data);echo '<p class="description">Counts describe recorded events, not unique viewers or guaranteed exposure. Offline uploads can delay totals; missing reports do not establish that no playback occurred. Screen time includes all reported playback, even when a video has not qualified as one play. QR arrivals, landing loads and clicks can overlap and must not be added together.</p>';
+        if ($f['placement']) { self::table($data,$f,$comparison,$link_details); }
+        HPADS_Engagement_Widgets::render($data,$f,$comparison);self::report_notes($data,$comparison);
+        if (!$f['placement']) { self::table($data,$f,$comparison,$link_details); }
+        self::sources($data);echo '<p class="description">Counts describe recorded events, not unique viewers or guaranteed exposure. Offline uploads can delay totals; missing reports do not establish that no playback occurred. Screen time includes all reported playback, even when a video has not qualified as one play. QR arrivals, landing loads and clicks can overlap and must not be added together.</p>';
         echo '<p class="description">Venue website and third-party classifications follow the issued embed code. Impressions require one second of visible media. Landing-page link clicks include published content links and the advertiser’s external URL. Use View links to see each destination separately. Source follows the issued link. Counts represent recorded actions, not unique visitors or confirmed purchases.</p></div>';
     }
     static function panel($title,$content,$note) { echo '<section class="postbox hwads-engagement-panel"><h2 class="hndle">'.esc_html($title).'</h2><div class="inside">'.$content.'<p class="description">'.esc_html($note).'</p></div></section>'; }
@@ -254,20 +361,35 @@ final class HPADS_Engagement {
             $preview=self::snapshot()?'—':HPADS_Post_Types::preview($r['record']);
             $thumbnails[$id]=preg_replace('~^<a[^>]*>(.*)</a>$~s','$1',$preview);
         }
-        foreach($defs as $key=>$columns){echo '<div id="hwads-engagement-panel-'.$key.'" data-engagement-panel="'.$key.'" '.($f['tab']!==$key?'hidden':'').'><div class="hwads-engagement-tablewrap"><table class="widefat striped"><caption class="screen-reader-text">'.esc_html($key).' metrics by placement</caption><thead><tr><th scope="col">Placement</th><th scope="col" class="hwads-engagement-thumbnail">Thumbnail</th>';foreach($columns as $label=>$metric)echo '<th scope="col" class="hwads-engagement-numeric">'.esc_html($label).'</th>';echo '</tr></thead><tbody>';
+        foreach($defs as $key=>$columns){echo '<div id="hwads-engagement-panel-'.$key.'" data-engagement-panel="'.$key.'" '.($f['tab']!==$key?'hidden':'').'>';
+            if ($key==='visits' && $f['placement'] && !empty($data['has_album'])) {
+                self::album_report($data,$comparison);
+                $link=self::has_link_details($f['placement'],$data,$comparison)?self::link_control($f['placement'],$f,$open_details):'';
+                echo '<div class="hwads-album-landing-totals">';
+                echo HPADS_Engagement_Widgets::kpi('Landing-page loads','landing',$data,$comparison);
+                echo HPADS_Engagement_Widgets::kpi('Landing-page link clicks','landing_clicks',$data,$comparison,0,$link);
+                echo '</div></div>';
+                continue;
+            }
+            echo '<div class="hwads-engagement-tablewrap"><table class="widefat striped"><caption class="screen-reader-text">'.esc_html($key).' metrics by placement</caption><thead><tr><th scope="col">Placement</th><th scope="col" class="hwads-engagement-thumbnail">Thumbnail</th>';foreach($columns as $label=>$metric)echo '<th scope="col" class="hwads-engagement-numeric">'.esc_html($label).'</th>';echo '</tr></thead><tbody>';
             foreach($rows as $r){echo '<tr><td><a href="'.esc_url(self::url($f,['placement'=>$r['id'],'record'=>'','id'=>0,'tab'=>$key])).'">'.esc_html($r['title']).'</a><br><small class="description">Placement ID: #'.(int)$r['id'].'</small></td><td class="hwads-engagement-thumbnail">';$thumb=$thumbnails[$r['id']];echo '<a href="'.esc_url(self::url($f,['placement'=>$r['id'],'record'=>'','id'=>0,'tab'=>$key])).'" aria-label="'.esc_attr('View metrics for '.$r['title']).'">'.$thumb.'</a></td>';foreach($columns as $label=>$metric){$ready=$key==='playback'?$data['screen_ready']:($key==='web'?$data['web_ready']:$data['visit_ready']);$value=$metric==='elapsed_ms'?$r[$metric]/60000:$r[$metric];echo '<td class="hwads-engagement-numeric">'.esc_html(self::metric($value,$ready,$metric==='elapsed_ms'?1:0));if($metric==='landing_clicks'&&self::has_link_details($r['id'],$data,$comparison)){
-                    $id=(int)$r['id'];$open=$f['tab']==='visits'&&$open_details===$id;
-                    $url=self::url($f,['tab'=>'visits','link_details'=>$id]).'#hwads-links-'.$id;
-                    echo ' <a class="hwads-view-links" href="'.esc_url($url).'" data-link-placement="'.$id.'" aria-controls="hwads-links-'.$id.'" aria-expanded="'.($open?'true':'false').'">View links</a>';
+                    echo self::link_control((int)$r['id'],$f,$open_details);
                 }if($comparison){$before=$comparison['rows'][$r['id']][$metric]??0;if($metric==='elapsed_ms')$before/=60000;echo '<small class="hwads-widget-comparison">'.esc_html(($ready&&($key==='playback'?$comparison['screen_ready']:($key==='web'?$comparison['web_ready']:$comparison['visit_ready'])))?HPADS_Engagement_Widgets::delta($value,$before,$metric==='elapsed_ms'?1:0):'Unavailable').' vs comparison</small>';}echo '</td>';}echo '</tr>';}
             if(!$rows)echo '<tr><td colspan="'.(count($columns)+2).'">No observations reported for these filters.</td></tr>';echo '</tbody></table></div></div>';
         }
         foreach($rows as $r)if(self::has_link_details($r['id'],$data,$comparison))self::link_details($r,$data,$comparison,$f['tab']==='visits'&&$open_details===(int)$r['id']);
+        if ($f['placement']) { self::rotation_report($data,$f); }
         $count=count($rows);
-        echo '<p class="description">'.number_format_i18n($count).($count===1?' placement':' placements').'</p></section>';
+        if (!$f['placement']) { echo '<p class="description">'.number_format_i18n($count).($count===1?' placement':' placements').'</p>'; }
+        echo '</section>';
     }
     private static function has_link_details($id,$data,$comparison) {
         return !empty($data['links'][$id])||!empty($comparison['links'][$id]);
+    }
+    private static function link_control($id,$f,$open_details) {
+        $open=$f['tab']==='visits'&&$open_details===$id;
+        $url=self::url($f,['tab'=>'visits','link_details'=>$id]).'#hwads-links-'.$id;
+        return ' <a class="hwads-view-links" href="'.esc_url($url).'" data-link-placement="'.$id.'" aria-controls="hwads-links-'.$id.'" aria-expanded="'.($open?'true':'false').'">View links</a>';
     }
     static function link_details($placement,$data,$comparison=null,$open=false) {
         $id=(int)$placement['id'];$links=$data['links'][$id]??[];$prior=$comparison['links'][$id]??[];

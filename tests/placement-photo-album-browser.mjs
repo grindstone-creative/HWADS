@@ -10,7 +10,7 @@ const port = Number(process.env.HIVERTISE_ALBUM_PORT || 9592);
 const base = 'http://127.0.0.1:' + port;
 const server = await runCLI({
     command: 'server', php: '8.3', wp: '6.8', port, workers: 3, login: true, skipBrowser: true,
-    mount: [{hostPath: resolve('plugin/hivertise'), vfsPath: '/wordpress/wp-content/plugins/hivertise'}],
+    mount: [{hostPath: process.env.HIVERTISE_TEST_PLUGIN || resolve('plugin/hivertise'), vfsPath: '/wordpress/wp-content/plugins/hivertise'}],
     blueprint: {steps: [
         {step: 'defineWpConfigConsts', consts: {HIVERTISE_USB_BATCH_DIR: '/tmp/album-usb', WP_DEBUG_DISPLAY: false}},
         {step: 'activatePlugin', pluginPath: 'hivertise/hpads.php'},
@@ -21,6 +21,14 @@ try {
     await server.playground.mkdir('/tmp/album-usb');
     await server.playground.writeFile('/wordpress/ad-save-fixture.php', readFileSync(resolve('tests/qr-position-save-fixture.php'), 'utf8'));
     await server.playground.writeFile('/wordpress/album-fixture.php', readFileSync(resolve('tests/placement-photo-album-fixture.php'), 'utf8'));
+    if (!await server.playground.fileExists('/wordpress/wp-content/mu-plugins')) {
+        await server.playground.mkdir('/wordpress/wp-content/mu-plugins');
+    }
+    await server.playground.writeFile('/wordpress/wp-content/mu-plugins/000-album-fixture.php', `<?php
+        if (isset($_GET['hive_website_playlist']) || str_contains($_SERVER['REQUEST_URI']??'', 'embed-events')) {
+            $_COOKIE['playground_auto_login_already_happened']='1';
+        }
+    `);
     browser = await chromium.launch({
         executablePath: process.env.HIVERTISE_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
         headless: true,
@@ -75,6 +83,8 @@ try {
     assert(fit.publication > f.version, 'Automatically approved ad must refresh its existing publication');
     assert.equal(fit.weighted.length, 1);
     assert.deepEqual(fit.all, fit.urls);
+    assert.deepEqual(fit.weightedCoverage, {included:1,total:3});
+    assert.deepEqual(fit.allCoverage, {included:3,total:3});
     assert.equal(fit.albumFormat, true);
     assert.equal(fit.effectiveVersion, fit.publication);
     assert(fit.qr.startsWith(base + '/'));
@@ -97,6 +107,60 @@ try {
     assert(landing.url().startsWith(base + '/'), 'The QR must lead to the album even when an external URL is set');
     const album = landing.getByRole('region', {name:'Photo album'});
     assert.equal(await album.getByRole('img').count(), 3);
+    const engagement = base + '/wp-admin/admin.php?page=hwads-engagement';
+    await page.goto(engagement, {waitUntil:'domcontentloaded'});
+    const reportTabs = page.locator('[data-engagement-tab]');
+    const scansByPhoto = page.getByRole('region', {name:'Scans by photo'});
+    assert.equal(await reportTabs.count(),3);
+    assert.equal(await scansByPhoto.count(),0,'All placements should only show placement totals');
+    await reportTabs.filter({hasText:'QR & landing'}).click();
+    await page.locator('[data-engagement-panel="visits"]').getByRole('link', {name:'Ad with a movable QR',exact:true}).click();
+    await scansByPhoto.waitFor();
+    assert.equal(await scansByPhoto.locator('.hwads-engagement-value').innerText(),'1');
+    assert.equal(await scansByPhoto.locator('img').count(),3,'The published photos appear before the first photo-specific scan');
+    assert.equal(await scansByPhoto.getByRole('row',{name:'Shared or older codes 1'}).count(),1);
+    assert.equal(await scansByPhoto.getByRole('row',{name:'Third photo 0'}).count(),1);
+    await reportTabs.filter({hasText:'Website embeds'}).click();
+    assert.equal(await scansByPhoto.isVisible(),false);
+    await reportTabs.filter({hasText:'QR & landing'}).click();
+    assert.equal(await scansByPhoto.isVisible(),true);
+
+    assert.deepEqual(fit.usbCodes.map(url=>Number(new URL(url).searchParams.get('creative'))), fit.ids);
+    for (const code of fit.usbCodes) {
+        await landing.goto(code, {waitUntil:'domcontentloaded'});
+        assert.equal(await album.getByRole('img').count(), 3);
+    }
+    const scans = (await read(details)).albumScans;
+    for (const id of fit.ids) { assert.equal(scans[id].qr, 1); }
+    const legacy = await read(details + '&legacy_export=1');
+    assert.deepEqual(legacy.codes.map(url=>Number(new URL(url).searchParams.get('creative'))), [1,2,3]);
+    await landing.goto(legacy.codes[1], {waitUntil:'domcontentloaded'});
+    assert.equal(await album.getByRole('img').count(), 3);
+    assert.equal((await read(details)).albumScans[legacy.version+':2'].qr, 1);
+    const visitWebsite = await landing.getByRole('link',{name:'Visit website',exact:true}).getAttribute('href');
+    assert.equal((await guest.request.get(visitWebsite,{maxRedirects:0})).status(),302);
+    await page.reload({waitUntil:'domcontentloaded'});
+    assert.equal(await scansByPhoto.locator('.hwads-engagement-value').innerText(),'5');
+    assert.equal(await scansByPhoto.getByRole('row',{name:'Third photo 1'}).count(),1);
+    assert.equal(await scansByPhoto.getByRole('row',{name:/Photo 2 \(version #\d+\) 1/}).count(),1);
+    assert.equal(await page.locator('.hwads-album-landing-totals section').first().locator('.hwads-engagement-value').innerText(),'5');
+    const linkTotal = page.locator('.hwads-album-landing-totals section').last();
+    assert.equal(await linkTotal.locator('.hwads-engagement-value').innerText(),'1');
+    await linkTotal.getByRole('link',{name:'View links'}).click();
+    assert.equal(await page.getByRole('region',{name:'Landing-page link breakdown'}).isVisible(),true);
+    await reportTabs.filter({hasText:'Playback'}).click();
+    await reportTabs.filter({hasText:'QR & landing'}).click();
+    for (const viewport of [{width:390,height:820},{width:1440,height:1000}]) {
+        await page.setViewportSize(viewport);
+        await reportTabs.first().scrollIntoViewIfNeeded();
+        await reportTabs.first().evaluate(tab=>{
+            tab.scrollIntoView({block:'start'});
+            window.scrollBy({top:-45});
+        });
+        const right = await scansByPhoto.locator('table').evaluate(table=>table.getBoundingClientRect().right);
+        assert(right<=viewport.width, 'Photo scan columns must fit the viewport');
+        await page.screenshot({path:'/private/tmp/hivertise-072-wp/album-scan-report-'+viewport.width+'.png'});
+    }
     await album.getByRole('link').first().click();
     assert.match(landing.url(), /hpads-snapshots/);
     await landing.goBack({waitUntil: 'domcontentloaded'});
@@ -126,10 +190,12 @@ try {
         await display.clock.runFor(8500);
     }
     assert.equal(images.size, 3, 'Website must rotate the photos of one placement: '+[...images].join(' / '));
+    await display.close();
     console.log('Verified all three album photos rotate on the website.');
 
     await page.bringToFront();
     await page.setViewportSize({width: 1440, height: 1000});
+    await page.goto(edit,{waitUntil:'domcontentloaded'});
     await page.locator('#hwads-photos').scrollIntoViewIfNeeded();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.locator('#hwads-photos').screenshot({path:'/private/tmp/hivertise-072-wp/album-editor.png'});
@@ -139,18 +205,112 @@ try {
     assert(panelFits, 'Album controls must fit a mobile editor');
 
     await page.goto(base + '/wp-admin/admin.php?page=hpads-device-exports&device=' + f.device, {waitUntil:'domcontentloaded'});
-    await page.getByLabel('Include every album photo').check();
+    await page.getByLabel('Include every photo').check();
     const generated = page.getByRole('button', {name:'Generate updated export'});
     await generated.click();
     await page.getByRole('link', {name:'Download latest recommended export'}).waitFor();
     const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', {name:'Download latest recommended export'}).click()]);
     assert.match(file.suggestedFilename(), /^TV-\d+.*\.zip$/i);
+    if (process.env.HIVERTISE_TEST_USB_ZIP) await file.saveAs(process.env.HIVERTISE_TEST_USB_ZIP);
     const archive = JSON.parse(execFileSync('python3',['-c',
         'import json, sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); print(json.dumps({"entries": z.namelist(), "manifest": json.loads(z.read("adpoc-export.json"))} ))',
         await file.path()],{encoding:'utf8'}));
     assert.equal(archive.entries.filter(name=>/^TV-\d+\/\d+\.jpg$/.test(name)).length, 3);
     assert.equal(archive.manifest.filters.include_all_photos,true);
     console.log('Verified native album saves, photo sizing, immutable signed QR gallery, website rotation and full-photo USB ZIP.');
+
+    await page.setViewportSize({width: 1440, height: 1000});
+    await page.goto(edit, {waitUntil:'domcontentloaded'});
+    await page.getByLabel('Playback type', {exact:true}).selectOption('rotation');
+    await page.locator('[name="hwads[link_url]"]').fill('');
+    await save();
+    assert.equal(await page.getByLabel('Playback type', {exact:true}).inputValue(), 'rotation');
+    await page.locator('#hwads-photos').screenshot({path:'/private/tmp/hivertise-072-wp/rotation-editor.png'});
+    await page.setViewportSize({width: 390, height: 820});
+    await page.locator('#hwads-photos').screenshot({path:'/private/tmp/hivertise-072-wp/rotation-editor-mobile.png'});
+
+    const rotation = await read(details + '&observe=1');
+    assert.deepEqual(rotation.variants, fit.ids);
+    assert.deepEqual(rotation.usbCodes.map(url=>Number(new URL(url).searchParams.get('creative'))), fit.ids);
+    const rotationDisplay = await guest.newPage();
+    await rotationDisplay.emulateMedia({reducedMotion:'reduce'});
+    const impressions = new Set();
+    const impressionErrors = [];
+    rotationDisplay.on('pageerror', error => impressionErrors.push(error.message));
+    rotationDisplay.on('response', async response=>{
+        if (response.url().includes('embed-events') && response.request().method()==='POST') {
+            if (response.ok()) impressions.add(response.request().postDataJSON().variant_id);
+            else impressionErrors.push(response.status() + ' ' + (await response.text()).slice(0,400));
+        }
+    });
+    await rotationDisplay.goto(embed, {waitUntil:'domcontentloaded'});
+    await rotationDisplay.bringToFront();
+    const creativeLink = rotationDisplay.locator('#hive-cards a');
+    const feed = await (await guest.request.get(embed + '&format=json')).json();
+    const creatives = feed.groups[0].items[0].photos;
+    for (const [index, creative] of creatives.entries()) {
+        await creativeLink.waitFor();
+        assert.equal(Number(new URL(await creativeLink.getAttribute('href')).searchParams.get('creative')), creative.variant_id);
+        const deadline = Date.now() + 5500;
+        while (!impressions.has(creative.variant_id) && Date.now() < deadline) {
+            await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        assert(impressions.has(creative.variant_id),'Missing browser impression for creative '+creative.variant_id+' '+impressionErrors.join(', '));
+        await landing.goto(creative.href, {waitUntil:'domcontentloaded'});
+        assert.equal(new URL(landing.url()).searchParams.get('creative'), String(creative.variant_id));
+        assert.equal(await landing.getByRole('region', {name:'Photo album'}).count(), 0);
+        assert.equal(await landing.getByText('QR placement landing page', {exact:true}).count(), 1);
+        await landing.goto(creative.qr_url, {waitUntil:'domcontentloaded'});
+        assert.equal(new URL(landing.url()).searchParams.get('creative'), String(creative.variant_id));
+        if (index + 1 < creatives.length) {
+            await rotationDisplay.bringToFront();
+            await rotationDisplay.locator('#hive-next').evaluate(button=>button.click());
+        }
+    }
+    const reporting = await read(details);
+    for (const variant of rotation.variants) {
+        const {title,...counts} = reporting.report[variant];
+        assert(title);
+        assert.deepEqual(counts, {plays:1,impressions:1,clicks:1,qr:1});
+    }
+    await page.goto(engagement+'&record=placement:'+f.ad, {waitUntil:'domcontentloaded'});
+    const breakdown = page.getByRole('region', {name:'Compare creatives'});
+    await breakdown.waitFor();
+    assert.equal(await breakdown.getByRole('table').count(),1);
+    assert.equal(await scansByPhoto.isVisible(),false);
+    await reportTabs.filter({hasText:'QR & landing'}).click();
+    assert.equal(await breakdown.isVisible(),true);
+    assert.equal(await scansByPhoto.locator('.hwads-engagement-value').innerText(),'8');
+    assert.equal(await scansByPhoto.getByRole('row',{name:'Ad rotation codes 3'}).count(),1);
+    await reportTabs.filter({hasText:'Playback'}).click();
+    for (const viewport of [{width:390,height:820},{width:1440,height:1000}]) {
+        await page.setViewportSize(viewport);
+        await breakdown.scrollIntoViewIfNeeded();
+        const right = await breakdown.locator('table').evaluate(table=>table.getBoundingClientRect().right);
+        assert(right<=viewport.width, 'Creative columns must fit the viewport');
+        await page.screenshot({path:'/private/tmp/hivertise-072-wp/rotation-report-'+viewport.width+'.png'});
+    }
+    console.log('Verified separate website, QR and playback reporting for creatives in one placement.');
+
+    const shuffle = base + '/album-fixture.php' + details + '&shuffle=1';
+    for (const [random, first, preview] of [[0,'Group A',false],[0.02,'Group B',false],[0.02,'Group A',true]]) {
+        const context = await browser.newContext();
+        await context.addCookies(await admin.cookies());
+        await context.addInitScript(seed=>{ Math.random=()=>seed; }, random);
+        const shufflePage = await context.newPage();
+        await shufflePage.goto(shuffle + (preview ? '&preview=1' : ''), {waitUntil:'domcontentloaded'});
+        const link = shufflePage.locator('#hive-cards a');
+        await link.getByRole('img', {name:first}).waitFor();
+        const counts = {};
+        for (let i=0;i<60;i++) {
+            const name = await link.locator('img').getAttribute('alt');
+            counts[name] = (counts[name]||0)+1;
+            await shufflePage.locator('#hive-next').evaluate(button=>button.click());
+        }
+        assert.deepEqual(counts, {'Group A':40,'Group B':20});
+        await context.close();
+    }
+    console.log('Verified different starting ads and the same 40–20 split across a full weighted loop.');
 } catch (error) {
     console.error(error);
     await page?.screenshot({path:'/private/tmp/hivertise-072-wp/failure.png',fullPage:false}).catch(()=>{});

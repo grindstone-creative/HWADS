@@ -2,7 +2,8 @@
     'use strict';
     const panel = document.querySelector('#hwads-photos');
     if (!panel) return;
-    const sizing = panel.querySelector('select');
+    const sizing = panel.querySelector('#hwads-image-sizing');
+    const mode = panel.querySelector('#hwads-photo-mode');
     const list = panel.querySelector('ol');
     const help = panel.querySelector('.hwads-photo-help');
     const status = panel.querySelector('[role="status"]');
@@ -43,7 +44,11 @@
     function draw() {
         input.value = JSON.stringify(photos.map(photo => photo.id));
         sizing.disabled = photos.length === 0;
-        list.hidden = help.hidden = photos.length < 2;
+        list.hidden = help.hidden = mode.closest('p').hidden = photos.length < 2;
+        mode.disabled = photos.length < 2;
+        help.textContent = mode.value === 'rotation'
+            ? 'Creatives take turns in this placement. Each creative has its own tracking.'
+            : 'Photos play in this order, one per turn. The first photo is the cover. A QR on any photo opens the full album.';
         list.replaceChildren();
         photos.forEach((photo, index) => {
             const item = document.createElement('li');
@@ -104,6 +109,7 @@
         if (photos.length) updatePreview(photos[0]);
     });
     const refresh = () => { if (photos.length) updatePreview(photos[0]); };
+    mode.addEventListener('change', draw);
     sizing.addEventListener('change', refresh);
     orientation?.addEventListener('change', refresh);
     draw();

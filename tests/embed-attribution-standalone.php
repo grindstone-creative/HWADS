@@ -53,7 +53,7 @@ function get_user_by($key,$id){return $id===7?(object)['ID'=>7,'display_name'=>'
 function get_users($args=[]){return [];}
 function add_option($key,$value,...$args){if(isset($GLOBALS['fixture_options'][$key]))return false;$GLOBALS['fixture_options'][$key]=$value;return true;}
 function delete_option($key){unset($GLOBALS['fixture_options'][$key]);}
-function get_option($key,$default=null){if(isset($GLOBALS['fixture_options'][$key]))return $GLOBALS['fixture_options'][$key];return $key==='hwads_web_metrics_schema'?'4':($key==='hwads_visit_schema'?'5':$default);}
+function get_option($key,$default=null){if(isset($GLOBALS['fixture_options'][$key]))return $GLOBALS['fixture_options'][$key];return $key==='hwads_web_metrics_schema'?'5':($key==='hwads_visit_schema'?'6':$default);}
 function update_option($key,$value,...$args){$GLOBALS['health_options'][$key]=$value;}
 function wp_salt($x){return 'fixture-salt';}
 function home_url($p){return 'https://hwads.example/';}

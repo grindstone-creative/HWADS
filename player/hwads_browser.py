@@ -100,6 +100,8 @@ class Handler(BaseHTTPRequestHandler):
         if row.get('photo_files'):
             value['photos'] = [{'file': name, 'url': 'media/'+urllib.parse.quote(name, safe='')}
                                for name in row['photo_files']]
+            for photo, metadata in zip(value['photos'], row.get('photo_metadata', [])):
+                photo.update(metadata)
         value['overlays']=[dict(o,**({'url':'media/'+urllib.parse.quote(o['file'],safe='')} if o.get('file') else {})) for o in row.get('overlays',[])]
         for overlay in value['overlays']:
             if overlay.get('font_asset',{}).get('file'):

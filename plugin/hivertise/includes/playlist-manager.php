@@ -54,6 +54,9 @@ final class HPADS_Playlist_Manager {
     }return $out;}
     static function save($p,$entries){$d=$p['data'];$d['items']=array_values($entries);$d['managed_editor']=1;return HPADS_Core::put('playlist',$p['title'],$p['parent_id'],$d,$p['id'],$p['revision']);}
     static function update($p,$in){
+        return HPADS_Ad_Slots::locked(static function()use($p,$in){return self::update_membership($p,$in);});
+    }
+    private static function update_membership($p,$in){
         $result=HPADS_Playlist_Limits::locked($p['id'],function()use($p,$in){
             $fresh=HPADS_Playlist_Limits::fresh($p['id'],'playlist');if(!$fresh||!self::can_manage($fresh))return HPADS_Core::error('Playlist management access required.',403);
             if((string)$fresh['revision']!==(string)($in['token']??''))return HPADS_Core::error('Playlist changed. Reload before managing its ads.',409);
@@ -62,7 +65,7 @@ final class HPADS_Playlist_Manager {
                 $ads=$in['ads']??[];if(is_string($ads))$ads=json_decode($ads,true);if(!is_array($ads)||!$ads||count($ads)>HPADS_Playlist_Limits::TOTAL)return HPADS_Core::error('Select between 1 and 100 ads.');
                 $limit=max(HPADS_Playlist_Limits::cap($p),count($entries));$open=[];for($n=0;$n<$limit;$n++)if(empty($entries[$n]['creative_id'])&&empty($entries[$n]['pending_id']))$open[]=$n;
                 if(count($ads)>count($open))return HPADS_Core::error('There are only '.count($open).' open playlist positions. Remove ads or select fewer.');
-                $seen=[];$prepared=[];foreach($ads as $choice){if(!is_array($choice))return HPADS_Core::error('Reload the ad list and try again.');$ad=HPADS_Core::get(absint($choice['id']??0),'creative');if(!$ad||isset($seen[(int)$ad['id']])||!self::can_use($ad,$p))return HPADS_Core::error('Every selected ad must be approved and available for this playlist.');
+                $seen=[];$prepared=[];foreach($ads as $choice){if(!is_array($choice))return HPADS_Core::error('Reload the ad list and try again.');$ad=HPADS_Playlist_Limits::fresh(absint($choice['id']??0),'creative');if(!$ad||isset($seen[(int)$ad['id']])||!self::can_use($ad,$p))return HPADS_Core::error('Every selected ad must be approved and available for this playlist.');
                     $approved=HPADS_Approvals::approved_version($ad,(int)$p['parent_id'])??$ad;
                     if((int)$ad['revision']!==absint($choice['record_revision']??0)||(int)$approved['data']['content_revision']!==absint($choice['revision']??0))return HPADS_Core::error('An ad changed. Reload the picker and try again.',409);
                     if(!HPADS_Menu_Manager::fits($approved,$in['orientation']??'horizontal')||!HPADS_Workflow::approved($approved,(int)$p['parent_id']))return HPADS_Core::error('Every selected ad must be approved and available for this playlist.');
@@ -82,7 +85,7 @@ final class HPADS_Playlist_Manager {
                 while(count($entries)<=$index)$entries[]=[];
                 if($op==='remove')$entries[$index]=[];
                 elseif($op==='choose'){
-                    $ad=HPADS_Core::get(absint($in['ad']??0),'creative');if(!self::can_use($ad,$p))return HPADS_Core::error('Ad unavailable for this location.',403);
+                    $ad=HPADS_Playlist_Limits::fresh(absint($in['ad']??0),'creative');if(!self::can_use($ad,$p))return HPADS_Core::error('Ad unavailable for this location.',403);
                     $revision=absint($in['revision']??0);
                     if(!$revision||(int)$ad['revision']!==absint($in['record_revision']??0))return HPADS_Core::error('Ad changed. Reload the picker.',409);
                     $approved=HPADS_Approvals::approved_version($ad,(int)$p['parent_id'],$revision);
@@ -137,6 +140,8 @@ final class HPADS_Playlist_Manager {
             $source_manifest=$source_version?HPADS_Core::version($source_version):null;
             if(!$source_manifest||(int)($source_manifest['playlist_id']??0)!==$source_id||(int)($source_manifest['location_id']??0)!==(int)$l['id'])return HPADS_Core::error('An included playlist has no valid published version. Publish it again, then update this playlist.');
             foreach($source_manifest['items']??[] as $included){
+                $included_ad=HPADS_Core::get((int)($included['placement_id']??0),'creative');
+                if (!empty($included_ad['data']['archived'])) { continue; }
                 $included['source_playlist_id']=$source_id;$included['source_version_id']=$source_version;$included['source_playlist_title']=$source['title'];
                 $items[]=$included;
                 if(count($items)>HPADS_Playlist_Limits::TOTAL)return HPADS_Core::error('Included playlists exceed the 100-placement maximum. Remove a source playlist or reduce its contents.');

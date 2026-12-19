@@ -225,7 +225,10 @@ def main():
                     if photos:
                         key = (item.get('placement_id'), item.get('version_id'))
                         index = photo_turns.get(key, 0)
+                        metadata = item.get('photo_metadata', [])
                         item = dict(item, file=photos[index])
+                        if index < len(metadata):
+                            item.update(metadata[index])
                         photo_turns[key] = (index + 1) % len(photos)
                     # Discard prior stop events before loading the next item.
                     while select.select([client], [], [], 0)[0]:

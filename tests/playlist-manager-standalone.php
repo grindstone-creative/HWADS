@@ -10,7 +10,7 @@ class HPADS_Core{
 class HPADS_Workflow{static function team_owns(...$args){return current_user_can('read');}static function owner_ref($ad){return ['company',20];}static function can_ad($ad,...$args){return $ad&&current_user_can('read');}static function approved($ad,$lid){return ($ad['data']['approval']??'')==='approved';}}
 class HPADS_Content_Access{static function grant(...$args){return false;}}
 class HPADS_View_As{static function state(){return $GLOBALS['preview'];}}
-class HPADS_Ad_Slots{static function enabled(){return true;}static function playlist($p){return !empty($p['data']['ad_slots']);}static function library($ad){return !empty($ad['data']['slot_library']);}static function location_allowed(...$args){return true;}}
+class HPADS_Ad_Slots{static function locked($callback){return $callback();}static function enabled(){return true;}static function playlist($p){return !empty($p['data']['ad_slots']);}static function library($ad){return !empty($ad['data']['slot_library']);}static function location_allowed(...$args){return true;}}
 class HPADS_Placements{static function is_template($ad){return false;}}
 class HPADS_Menu_Manager{static function fits($ad,$orientation){return ($ad['data']['orientation']??'horizontal')===$orientation;}}
 class HPADS_Playlist_Limits{const TOTAL=100;static function locked($id,$fn){return $fn();}static function fresh($id,$kind){return HPADS_Core::get($id,$kind);}static function cap($p){return 2;}static function sources($id,$location,$sources){return $sources;}}

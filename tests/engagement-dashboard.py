@@ -6,9 +6,9 @@ root=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='hwads-engagement-') as folder:
     db=Path(folder)/'events.sqlite';con=sqlite3.connect(db);day=datetime.datetime.now(ZoneInfo('America/Chicago')).date().isoformat()
     con.executescript('''CREATE TABLE wp_hpads_versions(id INTEGER,manifest TEXT);
-CREATE TABLE wp_hpads_plays(placement_id INTEGER,playlist_id INTEGER,version_id INTEGER,location_id INTEGER,elapsed_ms INTEGER,received_at TEXT,report_day TEXT,outcome TEXT,duration_ms INTEGER,device_id INTEGER DEFAULT 0);
-CREATE TABLE wp_hwads_web_events(placement_id INTEGER,playlist_id INTEGER,version_id INTEGER,source TEXT,event_kind TEXT,partner TEXT,report_day TEXT,received_at TEXT);
-CREATE TABLE wp_hwads_visit_events(link_id TEXT DEFAULT '',placement_id INTEGER,playlist_id INTEGER,version_id INTEGER,channel TEXT,source TEXT,partner TEXT,report_day TEXT,received_at TEXT,device_id INTEGER DEFAULT 0);''')
+CREATE TABLE wp_hpads_plays(placement_id INTEGER,playlist_id INTEGER,version_id INTEGER,location_id INTEGER,elapsed_ms INTEGER,received_at TEXT,report_day TEXT,outcome TEXT,duration_ms INTEGER,device_id INTEGER DEFAULT 0,variant_id INTEGER DEFAULT 0);
+CREATE TABLE wp_hwads_web_events(placement_id INTEGER,playlist_id INTEGER,version_id INTEGER,source TEXT,event_kind TEXT,partner TEXT,report_day TEXT,received_at TEXT,variant_id INTEGER DEFAULT 0);
+CREATE TABLE wp_hwads_visit_events(link_id TEXT DEFAULT '',placement_id INTEGER,playlist_id INTEGER,version_id INTEGER,channel TEXT,source TEXT,partner TEXT,report_day TEXT,received_at TEXT,device_id INTEGER DEFAULT 0,variant_id INTEGER DEFAULT 0);''')
     for version,pid,mime,percent,duration,location in [(101,11,'image/jpeg',None,None,2),(102,12,'video/mp4',75,40,2),(103,13,'video/mp4',90,None,2),(104,12,'video/mp4',None,None,2),(105,12,'video/mp4',75,40,98)]:
         item={'placement_id':pid,'mime':mime,'media_duration_seconds':duration}
         if version==102:item['landing']={'links':{'schema':1,'items':{'content_abc':{'id':'content_abc','label':'Buy tickets','url':'https://tickets.example/event','type':'content'}}}}
@@ -20,8 +20,8 @@ CREATE TABLE wp_hwads_visit_events(link_id TEXT DEFAULT '',placement_id INTEGER,
     con.execute('INSERT INTO wp_hpads_plays(placement_id,playlist_id,version_id,location_id,elapsed_ms,received_at,report_day,outcome,duration_ms) VALUES (12,201,105,98,40000,?,?,?,40000)',(day+' 12:00:00',day,'completed'))
     con.execute('INSERT INTO wp_hpads_plays(placement_id,playlist_id,version_id,location_id,elapsed_ms,received_at,report_day,outcome,duration_ms) VALUES (99,201,102,2,40000,?,?,?,40000)',(day+' 12:00:00',day,'completed'))
     for source,kind,partner,n in [('client','impression','',3),('client','click','',1),('third_party','impression','partner-a',4),('third_party','click','partner-a',1),('unknown','impression','',2),('local','impression','',1)]:
-        for _ in range(n):con.execute('INSERT INTO wp_hwads_web_events VALUES (12,201,102,?,?,?,?,?)',(source,kind,partner,day,day+' 20:15:00'))
-    con.execute('INSERT INTO wp_hwads_web_events VALUES (12,201,105,?,?,?,?,?)',('client','impression','',day,day+' 20:15:00'))
+        for _ in range(n):con.execute('INSERT INTO wp_hwads_web_events VALUES (12,201,102,?,?,?,?,?,0)',(source,kind,partner,day,day+' 20:15:00'))
+    con.execute('INSERT INTO wp_hwads_web_events VALUES (12,201,105,?,?,?,?,?,0)',('client','impression','',day,day+' 20:15:00'))
     for channel,source,partner,n in [('qr','box','',2),('qr','third_party','partner-a',1),('landing','third_party','partner-a',1),('landing_link','third_party','partner-a',1)]:
         for _ in range(n):con.execute("INSERT INTO wp_hwads_visit_events(link_id,placement_id,playlist_id,version_id,channel,source,partner,report_day,received_at) VALUES ('',12,201,102,?,?,?,?,?)",(channel,source,partner,day,day+' 20:15:00'))
     for source,partner,n in [('third_party','partner-a',2),('unknown','',1)]:

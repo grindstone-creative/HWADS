@@ -2,7 +2,7 @@
 if (!defined('ABSPATH')) { exit; }
 /** Screen playback accounting. Independent of publication, heartbeats and updater commands. */
 final class HPADS_Analytics {
-    const SCHEMA='3';
+    const SCHEMA='4';
     const RETENTION_DAYS=90;
     static function table() { global $wpdb;return $wpdb->prefix.'hpads_plays'; }
     static function daily_table() { global $wpdb;return $wpdb->prefix.'hpads_play_totals'; }
@@ -29,6 +29,7 @@ final class HPADS_Analytics {
             device_id bigint(20) unsigned NOT NULL,
             play_id varchar(36) NOT NULL,
             placement_id bigint(20) unsigned NOT NULL,
+            variant_id bigint(20) unsigned NOT NULL DEFAULT 0,
             playlist_id bigint(20) unsigned NOT NULL,
             version_id bigint(20) unsigned NOT NULL,
             location_id bigint(20) unsigned NOT NULL,
@@ -63,7 +64,7 @@ final class HPADS_Analytics {
             KEY placement_day (placement_id,report_day),
             KEY playlist_day (playlist_id,report_day)
         ) ENGINE=InnoDB $c;");
-        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',self::table()))===self::table() && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',self::daily_table()))===self::daily_table() && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','duration_ms'))==='duration_ms') { update_option('hwads_analytics_schema',self::SCHEMA,false); }
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',self::table()))===self::table() && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',self::daily_table()))===self::daily_table() && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','duration_ms'))==='duration_ms' && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM '.self::table().' LIKE %s','variant_id'))==='variant_id') { update_option('hwads_analytics_schema',self::SCHEMA,false); }
     }
     static function cleanup() {
         global $wpdb;
@@ -98,24 +99,28 @@ final class HPADS_Analytics {
         $m=HPADS_Core::version($p['version_id']);$item=null;
         foreach (($m['items'] ?? []) as $candidate) { if ((int)($candidate['placement_id'] ?? 0)===$p['placement_id']) { $item=$candidate;break; } }
         if (!$item) { return new WP_Error('placement','Placement is absent from the published version.'); }
+        $variant=$p['variant_id']??0;
+        if (!is_int($variant) || $variant<0 || ($variant && (!empty($item['gallery']) || !HPADS_Placement_Photos::variant($item,$variant)))) {
+            return new WP_Error('variant','Creative is absent from the published placement.');
+        }
         $r=HPADS_Core::get($p['placement_id'],'creative');if ($r && HPADS_Placements::is_template($r)) { return new WP_Error('template','Templates cannot own playback.'); }
         $image=strpos($item['mime'] ?? '','video/')!==0;$expected=(int)round((float)($item['duration_seconds'] ?? 0)*1000);
         if ($image && ($p['elapsed_ms']>$expected+1000 || ($p['outcome']==='completed' && $p['elapsed_ms']<$expected))) { return new WP_Error('duration','Image duration does not match the published version.'); }
         $duration=$p['duration_ms']??0;if(!is_int($duration)||$duration<0||$duration>86400000)return new WP_Error('duration','Invalid media duration.');
-        return ['device_id'=>(int)$device,'play_id'=>$p['play_id'],'placement_id'=>$p['placement_id'],'playlist_id'=>(int)$m['playlist_id'],'version_id'=>$p['version_id'],'location_id'=>(int)$a['location'],'venue_id'=>(int)$a['venue'],'started_at'=>gmdate('Y-m-d H:i:s',(int)$stamp),'received_at'=>gmdate('Y-m-d H:i:s'),'report_day'=>wp_date('Y-m-d',(int)$stamp),'seq'=>$p['seq'],'elapsed_ms'=>$p['elapsed_ms'],'outcome'=>$p['outcome'],'engine'=>$p['engine'],'duration_ms'=>$duration];
+        return ['device_id'=>(int)$device,'play_id'=>$p['play_id'],'placement_id'=>$p['placement_id'],'playlist_id'=>(int)$m['playlist_id'],'version_id'=>$p['version_id'],'location_id'=>(int)$a['location'],'venue_id'=>(int)$a['venue'],'started_at'=>gmdate('Y-m-d H:i:s',(int)$stamp),'received_at'=>gmdate('Y-m-d H:i:s'),'report_day'=>wp_date('Y-m-d',(int)$stamp),'seq'=>$p['seq'],'elapsed_ms'=>$p['elapsed_ms'],'outcome'=>$p['outcome'],'engine'=>$p['engine'],'duration_ms'=>$duration,'variant_id'=>$variant];
     }
     static function store($row) {
-        $row+=['duration_ms'=>0];
+        $row+=['duration_ms'=>0,'variant_id'=>0];
         global $wpdb;$t=self::table();
         if ($wpdb->query('START TRANSACTION')===false) { return false; }
         // Establish the row, then lock it: racing retries must never add starts or elapsed time.
         $seed=$row;$seed['seq']=0;$seed['elapsed_ms']=0;$seed['outcome']='playing';$seed['duration_ms']=0;
-        $sql=$wpdb->prepare("INSERT INTO $t (device_id,play_id,placement_id,playlist_id,version_id,location_id,venue_id,started_at,received_at,report_day,seq,elapsed_ms,outcome,engine,duration_ms) VALUES (%d,%s,%d,%d,%d,%d,%d,%s,%s,%s,%d,%d,%s,%s,%d) ON DUPLICATE KEY UPDATE play_id=VALUES(play_id)",array_values($seed));
+        $sql=$wpdb->prepare("INSERT INTO $t (device_id,play_id,placement_id,playlist_id,version_id,location_id,venue_id,started_at,received_at,report_day,seq,elapsed_ms,outcome,engine,duration_ms,variant_id) VALUES (%d,%s,%d,%d,%d,%d,%d,%s,%s,%s,%d,%d,%s,%s,%d,%d) ON DUPLICATE KEY UPDATE play_id=VALUES(play_id)",array_values($seed));
         if ($wpdb->query($sql)===false) { $wpdb->query('ROLLBACK');return false; }
         $old=$wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE device_id=%d AND play_id=%s FOR UPDATE",$row['device_id'],$row['play_id']),ARRAY_A);
         if (!$old) { $wpdb->query('ROLLBACK');return false; }
-        foreach (['placement_id','playlist_id','version_id','location_id','venue_id','started_at','engine'] as $key) {
-            if ((string)$old[$key] !== (string)$row[$key]) { $wpdb->query('ROLLBACK');return new WP_Error('identity','Play identity cannot change.'); }
+        foreach (['placement_id','playlist_id','version_id','location_id','venue_id','started_at','engine','variant_id'] as $key) {
+            if ((string)($old[$key]??0) !== (string)$row[$key]) { $wpdb->query('ROLLBACK');return new WP_Error('identity','Play identity cannot change.'); }
         }
         if ((int)$old['seq']===$row['seq'] && ((int)$old['elapsed_ms']!==$row['elapsed_ms'] || $old['outcome']!==$row['outcome'])) { $wpdb->query('ROLLBACK');return new WP_Error('conflict','Same checkpoint cannot have different values.'); }
         if ((int)$old['seq']<$row['seq']) {
@@ -261,9 +266,12 @@ final class HPADS_Analytics {
         $dates=self::dates($from,$to);if(!$dates){echo '<p>Choose a valid date range.</p>';return;}
         $record=HPADS_Core::get($id);echo '<h2>'.esc_html($record['title']).'</h2>';
         HPADS_Web_Metrics::report($kind,$id,$from,$to);HPADS_Visit_Metrics::report($kind,$id,$from,$to);
+        $qualified=HPADS_Engagement::record_data($kind,$id,$from,$to);
+        if (!is_wp_error($qualified) && (!empty($qualified['has_album']) || !empty($qualified['variants']))) {
+            echo '<p><a href="'.esc_url(HPADS_Engagement::url(['record'=>$kind.':'.$id,'from'=>$from,'to'=>$to,'tab'=>!empty($qualified['has_album'])?'visits':'playback'])).'">View placement engagement</a></p>';
+        }
         $totals=self::totals($kind,$id,$dates[0],$dates[1]);$total=$totals[0] ?? [];
         if (empty($total['starts'])) { echo '<p><strong>Not reporting for this range.</strong> No screen observations received. This does not establish that no playback occurred.</p>';return; }
-        $qualified=HPADS_Engagement::record_data($kind,$id,$from,$to);
         if(is_wp_error($qualified))echo '<p>'.esc_html($qualified->get_error_message()).'</p>';
         else { $q=$qualified['totals'];echo '<p><strong>Plays: '.esc_html(HPADS_Engagement::metric($q['plays'],$qualified['screen_ready'])).' · Screen-minutes: '.esc_html(HPADS_Engagement::metric($q['elapsed_ms']/60000,$qualified['screen_ready'],2)).'</strong></p>';if($q['observations']>$q['assessed'])echo '<p>Some historical video records lack a frozen qualification rule or usable duration. Their screen time is included, but they are not counted as qualifying plays.</p>'; }
         echo '<h3>Playback upload diagnostics</h3><p>Starts and completions below are diagnostic observations, not qualifying play counts.</p><table class="widefat striped"><thead><tr><th>Device</th><th>Location</th><th>Channel</th><th>Recorded starts</th><th>Completed</th><th>Screen-minutes</th><th>Last received</th><th>Queue status <abbr title="Pending: awaiting confirmation. Rejected: refused observations retained on the Hive device. Dropped: observations discarded by the Hive device. These counts describe upload health, not qualifying plays." tabindex="0" aria-label="Upload queue definitions">(?)</abbr></th></tr></thead><tbody>';

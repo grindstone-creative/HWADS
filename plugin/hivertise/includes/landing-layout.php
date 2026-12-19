@@ -127,7 +127,8 @@ final class HPADS_Landing_Layout {
         $d=$r['data'];$builder=$d['review_divi_builder']??HPADS_Divi::custom_layout($r['id']);
         [$owner_type,$owner_id]=HPADS_Workflow::owner_ref($r);$playlist=HPADS_Core::get($d['rotation_id']??0,'playlist');$location=HPADS_Core::get($playlist['parent_id']??($d['locations'][0]??0),'location');
         $gallery=[];
-        foreach ($d['photo_ids']??[] as $id) {
+        $gallery_ids=($d['photo_mode']??'album')==='album'?($d['photo_ids']??[]):[];
+        foreach ($gallery_ids as $id) {
             $photo=HPADS_Placement_Photos::gallery_info($id);
             if (!is_wp_error($photo)) { $gallery[]=$photo; }
         }
@@ -201,7 +202,7 @@ final class HPADS_Landing_Layout {
             if(!empty($landing['caption']))$header.='<p class="hivertise-landing-caption">'.esc_html($landing['caption']).'</p>';
         }
         if(!empty($landing['external_url'])){
-            $url=HPADS_Visit_Metrics::url('landing_link',$item['placement_id'],$item['version_id'],$item['tracking_context']);
+            $url=HPADS_Visit_Metrics::url('landing_link',$item['placement_id'],$item['version_id'],$item['tracking_context'],(int)($item['variant_id']??0));
             if($url)$content.='<p><a rel="noopener noreferrer" href="'.esc_url($url).'">Visit website</a></p>';
         }
         return HPADS_Landing_Links::rewrite($header.$content,$item);

@@ -105,7 +105,7 @@ final class HPADS_Placements {
         if($id&&(!$native||$requested===$id)){
             if($signed){
                 $version=is_scalar($publication)&&ctype_digit((string)$publication)?(int)$publication:0;
-                $item=HPADS_Visit_Metrics::resolve('landing',$id,$version,$grant,HPADS_Visit_Metrics::query_context($_GET));
+                $item=HPADS_Visit_Metrics::resolve('landing',$id,$version,$grant,HPADS_Visit_Metrics::query_context($_GET),absint($_GET['creative']??0));
             }else{
                 $item=self::published_item($id);
             }
@@ -229,6 +229,7 @@ final class HPADS_Placements {
         $result=HPADS_Core::put('creative',$title?:$source['title'].($mode==='template'?' — Template':' — Copy'),$type==='advertiser'?$oid:0,$d);if (!is_wp_error($result)) { HPADS_Divi::copy_meta($source['id'],$result); }return $result;
     }
     static function prepare($in,$r) {
+        if (!empty($r['data']['archived'])) { return HPADS_Core::error('Restore this ad before editing it.',409); }
         $mode=sanitize_key($in['record_type'] ?? 'placement');
         if (!in_array($mode,['placement','template'],true) || ($r && $mode!==($r['data']['record_type'] ?? 'placement'))) { return HPADS_Core::error('An existing entry cannot change between placement and template. Use Save as Template or Create Placement.'); }
         $source_id=absint($in['source_template_id'] ?? 0); $source=null;
@@ -242,7 +243,7 @@ final class HPADS_Placements {
         if ($mode==='placement' && !$is_library) {
             $rotation=HPADS_Core::get(absint($in['rotation_id'] ?? 0),'playlist');
             if (!self::can_bind($type,$oid,$rotation) && !($r && $rotation && (int)($r['data']['rotation_id']??0)===(int)$rotation['id'] && HPADS_Content_Access::grant($r,true))) { return HPADS_Core::error('Choose a playlist at a location connected to this owner.',403); }
-            if ($r && (int)($r['data']['rotation_id'] ?? 0)!==(int)$rotation['id']) { return HPADS_Core::error('This placement belongs to one playlist. Duplicate it to create an independent entry elsewhere.'); }
+            if (!empty($r['data']['rotation_id']) && (int)$r['data']['rotation_id']!==(int)$rotation['id']) { return HPADS_Core::error('This placement belongs to one playlist. Duplicate it to create an independent entry elsewhere.'); }
         }
         $limited=$r && (HPADS_Content_Access::designer() || (!self::author_owner($type,$oid) && HPADS_Content_Access::grant($r,true)));
         if ($limited) { foreach(['duration','active','start','end'] as $key){$in[$key]=$r['data'][$key]??($key==='active'?true:($key==='duration'?null:''));}$in['_local_dates']=0; }
@@ -320,7 +321,7 @@ final class HPADS_Placements {
         $rollback=function() use (&$seen,$wpdb) { $wpdb->query('ROLLBACK');foreach (array_keys($seen) as $id) { $pid=HPADS_Storage::post_id($id);if ($pid) { clean_post_cache($pid); } } };
         foreach ($items as $item) {
             $id=absint($item['creative_id'] ?? 0);$entry=HPADS_Core::get($id,'creative');
-            if (!$entry || !empty($entry['data']['community_submission']) || isset($seen[$id]) || ($entry['data']['record_type'] ?? '')!=='placement' || (int)($entry['data']['rotation_id'] ?? 0)!==(int)$r['id'] || !HPADS_Workflow::can_ad($entry,true)) { $rollback();return HPADS_Core::error('Choose independent placements belonging to this playlist that you can edit.'); }
+            if (!$entry || !empty($entry['data']['archived']) || !empty($entry['data']['community_submission']) || isset($seen[$id]) || ($entry['data']['record_type'] ?? '')!=='placement' || (int)($entry['data']['rotation_id'] ?? 0)!==(int)$r['id'] || !HPADS_Workflow::can_ad($entry,true)) { $rollback();return HPADS_Core::error('Choose independent placements belonging to this playlist that you can edit.'); }
             $seen[$id]=true;
             if ($purpose==='house' && HPADS_Workflow::owner_ref($entry)[0]!=='company') { $rollback();return HPADS_Core::error('Remove advertiser placements before changing to House / Placeholder.'); }
             if (isset($item['revision'])) {

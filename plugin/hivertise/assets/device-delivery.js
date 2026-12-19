@@ -73,6 +73,12 @@ async function refresh(){if(busy)return;const id=++refreshId;generate.disabled=t
  catalog=results;
  for(const entry of catalog){
   const section=document.createElement('section'),title=document.createElement('h2');title.textContent=entry.title;section.append(title,deliverySummary(entry));
+  const coverage=entry.photo_coverage;
+  if(coverage?.total){
+   const detail=document.createElement('p');
+   detail.textContent='The current settings include '+coverage.included+' of '+coverage.total+' photos from multi-photo placements.';
+   section.append(detail);
+  }
   if(entry.error){const warning=document.createElement('p');warning.textContent=entry.error;section.append(warning);}
   const [latest,...older]=entry.history;
   if(latest)formatHistory(section,entry,latest,older);

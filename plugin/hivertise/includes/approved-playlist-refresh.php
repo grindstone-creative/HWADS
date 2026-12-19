@@ -91,7 +91,7 @@ final class HPADS_Approved_Playlist_Refresh {
     }
 
     /** Merge ads hidden by a prior approval back into their published positions. */
-    private static function positions($manifest) {
+    static function positions($manifest) {
         $items=$manifest['items'];
         foreach ($manifest['hidden_items']??[] as $position=>$item) {
             array_splice($items,(int)$position,0,[$item]);
@@ -99,9 +99,9 @@ final class HPADS_Approved_Playlist_Refresh {
         return $items;
     }
 
-    private static function manifest($playlist) {
+    static function manifest($playlist,$include_trash=false) {
         if (!$playlist || empty($playlist['data']['published_version']) ||
-            (HPADS_Storage::active() && get_post_status(HPADS_Storage::post_id($playlist['id']))==='trash')) { return null; }
+            (!$include_trash && HPADS_Storage::active() && get_post_status(HPADS_Storage::post_id($playlist['id']))==='trash')) { return null; }
         $manifest=HPADS_Core::version((int)$playlist['data']['published_version']);
         return $manifest && (int)$manifest['playlist_id']===(int)$playlist['id'] &&
             (int)$manifest['location_id']===(int)$playlist['parent_id']?$manifest:null;
@@ -186,20 +186,25 @@ final class HPADS_Approved_Playlist_Refresh {
 
     private static function store($playlist,$data,$manifest) {
         global $wpdb;
+        $wpdb->query('START TRANSACTION');
+        $saved=self::write_version($playlist,$data,$manifest);
+        $wpdb->query(is_wp_error($saved)?'ROLLBACK':'COMMIT');
+        if (!is_wp_error($saved)) { HPADS_Website_Playlists::warm_images($manifest['items']); }
+        return $saved;
+    }
+
+    /** Write a filtered publication inside the caller's transaction. */
+    static function write_version($playlist,$data,$manifest) {
+        global $wpdb;
         unset($manifest['version_id']);
         $manifest['published_at']=gmdate('c');
-        $wpdb->query('START TRANSACTION');
         if (!$wpdb->insert(HPADS_Core::table(true),[
             'playlist_id'=>$playlist['id'],'manifest'=>wp_json_encode($manifest),
             'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>get_current_user_id(),
         ])) {
-            $wpdb->query('ROLLBACK');
-            return HPADS_Core::error('Could not publish the approved ad.',503);
+            return HPADS_Core::error('Could not save the new playlist publication.',503);
         }
         $data['published_version']=(int)$wpdb->insert_id;
-        $saved=HPADS_Core::put('playlist',$playlist['title'],$playlist['parent_id'],$data,$playlist['id'],$playlist['revision']);
-        $wpdb->query(is_wp_error($saved)?'ROLLBACK':'COMMIT');
-        if (!is_wp_error($saved)) { HPADS_Website_Playlists::warm_images($manifest['items']); }
-        return $saved;
+        return HPADS_Core::put('playlist',$playlist['title'],$playlist['parent_id'],$data,$playlist['id'],$playlist['revision']);
     }
 }

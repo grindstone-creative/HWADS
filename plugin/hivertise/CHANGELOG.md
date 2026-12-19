@@ -1,3 +1,9 @@
+## 0.0.74
+- See Scans by photo under QR & landing for a selected placement. Shared and older codes reconcile to the placement total.
+- Ad Rotation shows one creative per turn and tracks plays, website activity and QR arrivals by creative. Photo albums still open the full gallery from each QR.
+- USB export settings show photo coverage. Website embeds vary the first ad while preserving the weighted rotation.
+- Archiving frees current playlist positions and preserves reservations and engagement history. Restore makes the ad available for explicit reassignment.
+
 ## 0.0.73
 
 - Archive expired ads from the Ads list even when they are still in playlists. Restore an ad to reuse those memberships and set a new schedule.

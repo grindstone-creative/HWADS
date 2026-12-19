@@ -1,4 +1,4 @@
-> **Hivertise Box 0.6.17** displays one photo per album turn and caches every photo for offline playback. Pair with Hivertise 0.0.72.
+> **Hivertise Box 0.6.18** supports photo-specific QR codes and reports Ad Rotation plays by creative. Pair with Hivertise 0.0.74.
 
 > **Hivertise Box 0.6.11:** adds the standalone Writer playlist screensaver. Run `python3 hwads-control.py screensaver configure` and `python3 hwads-control.py screensaver run` on the Writer desktop. Hivertise 0.0.24 is required for screensaver downloads.
 

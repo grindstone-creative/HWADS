@@ -18,10 +18,10 @@ final class HPADS_Engagement_Widgets {
     static function box($title,$html,$class='',$header='') {
         return '<section class="postbox hwads-engagement-panel '.$class.'"><div class="hwads-widget-heading"><h2 class="hndle">'.esc_html($title).'</h2>'.$header.'</div><div class="inside">'.$html.'</div></section>';
     }
-    static function kpi($title,$key,$data,$compare=null,$decimals=0) {
+    static function kpi($title,$key,$data,$compare=null,$decimals=0,$footer='') {
         $ready=self::ready($data,$key);$n=self::metric($data,$key);$html='<div class="hwads-engagement-value">'.esc_html(HPADS_Engagement::metric($n,$ready,$decimals)).'</div>';
         if($compare){$before=self::metric($compare,$key);$html.='<div class="hwads-widget-comparison">'.esc_html(($ready&&self::ready($compare,$key))?self::delta($n,$before,$decimals):'Comparison unavailable').'<span> vs comparison period</span></div>';}
-        return self::box($title,$html,'hwads-widget-kpi');
+        return self::box($title,$html.$footer,'hwads-widget-kpi');
     }
     static function compact($number) {
         if($number>=1000000)return number_format_i18n($number/1000000,1).'M';
@@ -59,9 +59,11 @@ final class HPADS_Engagement_Widgets {
         return self::box('Website embed activity',$html.'</tbody></table><p class="description">CTR is embedded-ad clicks ÷ impressions. Sources follow issued embed codes, not visitor identity.</p>','hwads-widget-embed-table');
     }
     static function render($data,$f,$compare=null) {
-        echo '<div class="hwads-engagement-kpis">';foreach(['Plays'=>'plays','Screen-minutes'=>'screen_minutes','Total QR arrivals'=>'qr','Landing-page link clicks'=>'landing_clicks'] as $title=>$metric)echo self::kpi($title,$metric,$data,$compare,$metric==='screen_minutes'?1:0);echo '</div>';
+        if (empty($f['placement']) || empty($data['has_album'])) {
+            echo '<div class="hwads-engagement-kpis">';foreach(['Plays'=>'plays','Screen-minutes'=>'screen_minutes','Total QR arrivals'=>'qr','Landing-page link clicks'=>'landing_clicks'] as $title=>$metric)echo self::kpi($title,$metric,$data,$compare,$metric==='screen_minutes'?1:0);echo '</div>';
+        }
         if($compare){$days=function($a,$b){return (int)(new DateTimeImmutable($a))->diff(new DateTimeImmutable($b))->days+1;};echo '<p class="hwads-widget-periods"><strong>Current:</strong> '.esc_html($f['from'].' – '.$f['to']).' ('.$days($f['from'],$f['to']).' days) <span>vs</span> <strong>Comparison:</strong> '.esc_html($f['compare_from'].' – '.$f['compare_to']).' ('.$days($f['compare_from'],$f['compare_to']).' days). Changes compare period totals, not daily averages.</p>';}
-        $landing='';foreach(['Landing-page loads'=>'landing'] as $label=>$key)$landing.=self::kpi($label,$key,$data,$compare);
+        $landing=empty($f['placement']) || empty($data['has_album'])?self::kpi('Landing-page loads','landing',$data,$compare):'';
         echo '<div class="hwads-widget-columns"><div class="hwads-widget-column">'.self::ring('QR arrivals by source',$data,$compare,'qr').self::embed_table($data,$compare).'<div class="hwads-widget-landing">'.$landing.'</div></div><div class="hwads-widget-column hwads-widget-center">'.self::chart('daily').self::chart('hourly').'</div><div class="hwads-widget-column">'.self::ring('Embed impressions by source',$data,$compare,'impressions').self::ring('Embedded-ad clicks by source',$data,$compare,'clicks').'</div></div>';
         $payload=['daily'=>self::series($data,'daily'),'hourly'=>self::series($data,'hourly'),'comparison_daily'=>$compare?self::series($compare,'daily'):null,'comparison_hourly'=>$compare?self::series($compare,'hourly'):null,'ready'=>['screen'=>$data['screen_ready'],'web'=>$data['web_ready'],'visit'=>$data['visit_ready']],'timezone'=>wp_timezone_string()];
         echo '<script type="application/json" id="hwads-engagement-charts">'.wp_json_encode($payload,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script>';

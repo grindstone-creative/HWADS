@@ -102,12 +102,17 @@ final class HPADS_Ads {
             $quality=self::resolution($g);
             if (is_wp_error($quality)) { if ($new) { wp_delete_attachment($aid,true); } return $quality; }
         }
-        unset($d['photo_ids'],$d['image_sizing']);
+        $photo_mode=$in['photo_mode']??$d['photo_mode']??'album';
+        if (!in_array($photo_mode,['album','rotation'],true)) { return HPADS_Core::error('Choose Photo album or Ad rotation.'); }
+        unset($d['photo_ids'],$d['image_sizing'],$d['photo_mode']);
         if ($frame) {
             $d['image_sizing']=$mode;
             [$g['width'],$g['height']]=HPADS_Placement_Photos::dimensions($g['orientation']);
         }
-        if (count($photos)>1) { $d['photo_ids']=$photos; }
+        if (count($photos)>1) {
+            $d['photo_ids']=$photos;
+            if ($photo_mode==='rotation') { $d['photo_mode']='rotation'; }
+        }
         return array_merge($d,$g,['workflow'=>2,'owner_type'=>$type,'owner_id'=>(int)$oid,'attachment_id'=>(int)$aid,'location_id'=>0,'locations'=>$targets,'target_mode'=>sanitize_key($in['target_mode'] ?? 'selected'),'state'=>'draft','content_revision'=>(int)($d['content_revision'] ?? 0)+1,'submission_revision'=>0,'manager_review'=>[],'reviews'=>[],'approved_locations'=>[],'created_by'=>$d['created_by'] ?? get_current_user_id()]);
     }
     static function controls($r) {

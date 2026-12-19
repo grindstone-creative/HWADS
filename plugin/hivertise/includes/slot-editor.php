@@ -95,7 +95,22 @@ final class HPADS_Slot_Editor {
         }
         $context=HPADS_Approvals::context($ad,(int)$r['location_id']);
         if($context['status']!=='pending'){$submitted=HPADS_Approvals::submit($ad);if(is_wp_error($submitted))return $submitted;}
-        $queued=HPADS_Ad_Slots::locked(function()use($id,$adid,$revision,$expected){global $wpdb;$r=HPADS_Ad_Slots::get($id);if(!$r||!hash_equals(self::token($r),(string)$expected)||!self::can_manage($r))return HPADS_Core::error('The ad was submitted, but this Ad Slot changed. Reload and select it again.',409);$token=wp_generate_uuid4();if($wpdb->update(HPADS_Ad_Slots::table(),['pending_ad_id'=>$adid,'pending_revision'=>$revision,'pending_by'=>get_current_user_id(),'pending_token'=>$token],['id'=>$id,'pending_token'=>$r['pending_token']])!==1)return HPADS_Core::error('Could not save the pending replacement.',503);HPADS_Ad_Slots::audit($id,'replacement_requested',['ad_id'=>$adid,'revision'=>$revision]);return true;});
+        $queued=HPADS_Ad_Slots::locked(function()use($id,$adid,$revision,$expected) {
+            global $wpdb;
+            $r=HPADS_Ad_Slots::get($id);
+            $current=HPADS_Playlist_Limits::fresh($adid,'creative');
+            if (!$r || !hash_equals(self::token($r),(string)$expected) || !self::can_manage($r) ||
+                !self::can_use($current,$r) || (int)$current['data']['content_revision']!==$revision) {
+                return HPADS_Core::error('The ad or Ad Slot changed. Reload and select it again.',409);
+            }
+            $token=wp_generate_uuid4();
+            if ($wpdb->update(HPADS_Ad_Slots::table(),['pending_ad_id'=>$adid,'pending_revision'=>$revision,
+                'pending_by'=>get_current_user_id(),'pending_token'=>$token],['id'=>$id,'pending_token'=>$r['pending_token']])!==1) {
+                return HPADS_Core::error('Could not save the pending replacement.',503);
+            }
+            HPADS_Ad_Slots::audit($id,'replacement_requested',['ad_id'=>$adid,'revision'=>$revision]);
+            return true;
+        });
         if(!is_wp_error($queued))self::activate_pending($adid);return $queued;
     }
     static function activate_pending($adid=0){

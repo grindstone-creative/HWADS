@@ -52,3 +52,22 @@ class PlacementPhotosTest(unittest.TestCase):
                 finally:
                     server.shutdown()
                     thread.join(3)
+
+    def test_per_photo_qr_and_optional_creative_id_survive_sync(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            client = Sync(dict(site_url='https://example.test', device_id=1, device_key='test'), root)
+            photos = []
+            for number in [1, 2]:
+                body = f'photo {number}'.encode()
+                digest = hashlib.sha256(body).hexdigest()
+                (client.media / (digest + '.jpg')).write_bytes(body)
+                photos.append(dict(sha256=digest, mime='image/jpeg', bytes=len(body), width=1920, height=1080,
+                                   qr_url=f'https://example.test/photos/{number}'))
+            photos[1]['variant_id'] = 42
+            item = dict(photos[0], placement_id=14, duration_seconds=8, photos=photos)
+            rows = client.cache_items(dict(version_id=3, items=[item]))
+            self.assertEqual(rows[0]['photo_metadata'], [
+                {'qr_url': photos[0]['qr_url']},
+                {'qr_url': photos[1]['qr_url'], 'variant_id': 42},
+            ])

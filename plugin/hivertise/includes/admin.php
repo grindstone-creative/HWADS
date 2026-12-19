@@ -182,7 +182,7 @@ final class HPADS_Admin {
         if (!$rotation_id || !$location_id) { return $out; }
         foreach (HPADS_Core::all('creative') as $entry) {
             $e=$entry['data'];
-            if (($e['record_type'] ?? '')!=='placement' || (int)($e['rotation_id'] ?? 0)!==$rotation_id || !in_array($location_id,$e['locations'] ?? [],true)) { continue; }
+            if (!empty($e['archived']) || ($e['record_type'] ?? '')!=='placement' || (int)($e['rotation_id'] ?? 0)!==$rotation_id || !in_array($location_id,$e['locations'] ?? [],true)) { continue; }
             [$owner_type,$owner_id]=HPADS_Workflow::owner_ref($entry);
             if ($purpose==='house' && $owner_type!=='company') { continue; }
             $state=HPADS_Workflow::approved($entry,$location_id)?'Approved':HPADS_Workflow::summary($entry);
@@ -302,7 +302,7 @@ final class HPADS_Admin {
             echo '<p>Placement schedules and duration come from each entry. Use the arrows or drag to order eligible placements. Dates and times use the WordPress site timezone. Start is inclusive; end is exclusive. Empty duration uses the location default; videos always play full-length. Save a new playlist with its location before adding media.</p>';
             $location_id=$r['parent_id'] ?? 0;
             $choices=self::rotation_choices((int)($r['id'] ?? 0),(int)$location_id,$d['purpose'] ?? 'primary');
-            $bound=[]; foreach (HPADS_Core::all('creative') as $entry) { if (empty($entry['data']['community_submission']) && ($entry['data']['record_type'] ?? '')==='placement' && (int)$entry['data']['rotation_id']===(int)($r['id'] ?? 0)) { $bound[$entry['id']]=HPADS_Placements::card($entry['id']); } }
+            $bound=[]; foreach (HPADS_Core::all('creative') as $entry) { if (empty($entry['data']['archived']) && empty($entry['data']['community_submission']) && ($entry['data']['record_type'] ?? '')==='placement' && (int)$entry['data']['rotation_id']===(int)($r['id'] ?? 0)) { $bound[$entry['id']]=HPADS_Placements::card($entry['id']); } }
             if ($r && $write) {
                 $owners=[]; foreach (HPADS_Ads::owners(true) as $key=>$label) { [$ot,$oi]=explode(':',$key); if (HPADS_Placements::can_bind($ot,(int)$oi,$r)) { $owners[$key]=$label; } }
                 echo '<div class="hpads-playlist-import hpads-upload-panel" id="hpads-placement-picker"><h3>Add Placement</h3>'; self::select('Owner for new uploads','upload_owner',$owners,isset($owners['company:'.HPADS_Core::company(HPADS_Core::get($location_id,'location'))])?'company:'.HPADS_Core::company(HPADS_Core::get($location_id,'location')):array_key_first($owners));

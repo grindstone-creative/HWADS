@@ -184,7 +184,7 @@ final class HPADS_Ad_Slots {
             global $wpdb;$r=self::get((int)$reservation);$m=$r?HPADS_Credits::bounds($r):null;
             if($r&&$expected!==null&&!hash_equals(HPADS_Slot_Editor::token($r),(string)$expected))return HPADS_Core::error('The Ad Slot changed. Reload and choose again.',409);
             if(!$r||$r['status']!=='active'||!$m||$m['end']<=time()||HPADS_View_As::state()||!HPADS_Slot_Editor::can_manage($r)||!self::location_allowed($r['advertiser_id'],$r['location_id']))return HPADS_Core::error('This Ad Slot cannot be managed by your account.',403);
-            if($approval){$a=self::approval((int)$approval);$ad=$a?HPADS_Core::get((int)$a['ad_id'],'creative'):null;[$type,$oid]=$ad?HPADS_Workflow::owner_ref($ad):['',0];
+            if($approval){$a=self::approval((int)$approval);$ad=$a?HPADS_Playlist_Limits::fresh((int)$a['ad_id'],'creative'):null;[$type,$oid]=$ad?HPADS_Workflow::owner_ref($ad):['',0];
                 if(!$a||!$ad||!self::library($ad)||!HPADS_Slot_Editor::can_use($ad,$r)||(int)$a['location_id']!==(int)$r['location_id'])return HPADS_Core::error('Choose an accessible ad approved for this location.',403);
             }
             if($approval&&class_exists('HIVE_Credit_Pilot')&&!HIVE_Credit_Pilot::creative_allowed($r,json_decode($a['manifest'],true)?:[]))return HPADS_Core::error('This ad exceeds the reserved media type or duration allowance.',409);

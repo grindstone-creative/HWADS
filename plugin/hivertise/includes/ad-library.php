@@ -103,9 +103,16 @@ final class HPADS_Ad_Library {
         ]);
         foreach (['all'=>'All','templates'=>'Templates','placements'=>'Placements'] as $tab=>$label) {
             $url=HIVE_URLs::query($filters,self::url($tab));
-            $out[$tab]='<a href="'.esc_url($url).'"'.(self::tab()===$tab?' class="current" aria-current="page"':'').'>'.esc_html($label).' <span class="count">('.count(self::rows($tab)).')</span></a>';
+            $out[$tab]='<a href="'.esc_url($url).'"'.(self::tab()===$tab && ($_GET['hivertise_status']??'all')==='all'?' class="current" aria-current="page"':'').'>'.esc_html($label).' <span class="count">('.count(self::rows($tab)).')</span></a>';
         }
-        if(class_exists('HPADS_Navigation')){echo '<p>';foreach(HPADS_Navigation::ADS as $view=>$label)echo '<a href="'.esc_url(HPADS_Navigation::ad_url($view)).'">'.esc_html($label).'</a> &nbsp; ';echo '</p>';}
+        if (class_exists('HPADS_Navigation')) {
+            $current=sanitize_key($_GET['hivertise_status']??'all');
+            echo '<p>';
+            foreach (HPADS_Navigation::ADS as $view=>$label) {
+                echo '<a href="'.esc_url(HPADS_Navigation::ad_url($view)).'"'.($current===$view?' aria-current="page"':'').'>'.esc_html($label).'</a> &nbsp; ';
+            }
+            echo '</p>';
+        }
         echo '<p>Templates are reusable designs. Placements are independent ads assigned to playlists. Inactive and expired ads remain available here.</p>';
         if (HPADS_Admin::can_add('creative')) { echo '<p><a class="button" href="'.esc_url(HPADS_Native_Editor::url('hpads_template',0)).'">Add Template</a> <a class="button" href="'.esc_url(HPADS_Native_Editor::url('hpads_placement',0)).'">Add Placement</a></p>'; }
         if (self::tab()==='templates') { HPADS_Placements::template_upload_panel(); }

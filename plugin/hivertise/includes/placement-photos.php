@@ -5,6 +5,28 @@ final class HPADS_Placement_Photos {
     const MIMES = ['image/jpeg','image/png','image/webp'];
     const SIZING = ['fit','fill','none'];
 
+    /** Older album publications have media in order but no attachment IDs. */
+    static function published_photos($item) {
+        $photos=$item['photos']??[];
+        if (empty($item['gallery']) || !$photos || isset($photos[0]['variant_id'])) { return $photos; }
+        foreach ($photos as $index=>&$photo) {
+            $photo['variant_id']=$index+1;
+            $photo['variant_title']='Photo '.($index+1);
+            $photo['legacy_photo']=true;
+        }
+        unset($photo);
+        return $photos;
+    }
+
+    /** Select an immutable published creative, keeping placement-level context. */
+    static function variant($item,$id) {
+        if (!$id || !$item) { return $item; }
+        foreach ($item['photos']??[] as $photo) {
+            if (($photo['variant_id']??0)===$id) { return array_replace($item,$photo); }
+        }
+        return null;
+    }
+
     static function dimensions($orientation) {
         return $orientation==='vertical' ? [1080,1920] : [1920,1080];
     }

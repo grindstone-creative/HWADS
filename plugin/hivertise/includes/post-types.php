@@ -56,6 +56,7 @@ final class HPADS_Post_Types {
         $type=$q->get('post_type');if (!is_string($type) || !isset(self::KINDS[$type])) { return; }
         $ids=[];foreach (HPADS_Core::all(self::KINDS[$type]) as $r) {
             if (HPADS_Storage::type($r['kind'],$r['data'])!==$type) { continue; }
+            if ($type==='hpads_placement' && !empty($r['data']['archived'])) { continue; }
             if ($type==='hpads_placement' && empty($_GET['show_past']) && in_array(HPADS_Placements::time_state($r),['past','inactive'],true)) { continue; }
             if ($type==='hpads_placement' && !empty($_GET['approval_filter'])) { $match=false;foreach ($r['data']['locations'] ?? [] as $lid) { if (HPADS_Approvals::context($r,$lid)['status']===sanitize_key($_GET['approval_filter'])) { $match=true;break; } }if (!$match) { continue; } }
             if($type==='hpads_playlist'&&!empty($_GET['hivertise_category'])){$category=sanitize_key($_GET['hivertise_category']);$actual=HPADS_Playlist_Limits::category($r);if($category==='house'?!in_array($actual,['house','menus'],true):$category!==$actual)continue;}

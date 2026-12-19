@@ -2,11 +2,13 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.72**, **USB Writer 1.0.19**, **Hivertise Box 0.6.17**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.73**, **USB Writer 1.0.19**, **Hivertise Box 0.6.17**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
+
+- [Hivertise 0.0.73](dist/hivertise-0.0.73.zip). Archive and restore expired ads directly from the Ads list. [Checksum](dist/hivertise-0.0.73.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.73.md).
 
 - [Hivertise 0.0.72](dist/hivertise-0.0.72.zip). Adds single-placement photo albums, image sizing and an option to include every album photo in a USB export. [Checksum](dist/hivertise-0.0.72.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.72.md).
 

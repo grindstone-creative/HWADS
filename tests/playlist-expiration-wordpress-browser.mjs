@@ -34,6 +34,9 @@ try {
         $data['qr_enabled']=false;
         $control=fixture_ok(HPADS_Core::put('creative','Long-running placement',0,$data));
         $new=fixture_ok(HPADS_Core::put('creative','Placement saved today',0,$data));
+        $scheduled=fixture_ok(HPADS_Core::put('creative','Scheduled placement',0,array_replace($data,[
+            'start'=>substr(gmdate('c',time()+2*DAY_IN_SECONDS),0,16),
+        ])));
         $venue=HPADS_Core::get($data['owner_id'],'company');
         $policy=$venue['data'];$policy['ad_approval_policy']=['required'=>true,'mode'=>'any','reviewers'=>[]];
         fixture_ok(HPADS_Core::put('company',$venue['title'],0,$policy,$venue['id'],$venue['revision']));
@@ -45,7 +48,7 @@ try {
         ]);
         $pending=fixture_ok(HPADS_Core::put('creative','Unapproved end date', $advertiser,$approvedData));
         $d=$p['data'];
-        foreach([$control,$new,$pending] as $id) {
+        foreach([$control,$new,$pending,$scheduled] as $id) {
             $d['items'][]=['creative_id'=>$id,'snapshot'=>fixture_ok(HPADS_Playlist_Manager::snapshot(HPADS_Core::get($id,'creative'),$p))];
         }
         fixture_ok(HPADS_Core::put('playlist',$p['title'],$location,$d,$p['id'],$p['revision']));
@@ -57,6 +60,18 @@ try {
         $d=$ad['data'];$d['end']=$end;$d['content_revision']=6;
         $d=HPADS_Approvals::authored($d,$ad,$ad['title']);
         fixture_ok(HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$d,$ad['id'],$ad['revision']));
+        global $wpdb;
+        $paid=fixture_ok(HPADS_Core::put('playlist','Paid test slots',$location,['purpose'=>'primary','ad_slots'=>1]));
+        $approval=fixture_ok(HPADS_Ad_Slots::capture(HPADS_Core::get($ad['id'],'creative'),$location));
+        $inserted=$wpdb->insert(HPADS_Ad_Slots::table(),[
+            'playlist_id'=>$paid,'location_id'=>$location,'advertiser_id'=>$advertiser,'month_key'=>wp_date('Y-m'),
+            'slot_no'=>1,'status'=>'active','approval_id'=>$approval,'assignment_id'=>wp_generate_uuid4(),
+            'starts_at'=>time()-4*DAY_IN_SECONDS,'ends_at'=>time()+4*DAY_IN_SECONDS,'created_at'=>gmdate('Y-m-d H:i:s'),
+        ]);
+        if (!$inserted) { wp_die('Could not create the paid test reservation.'); }
+        $reservation=(int)$wpdb->insert_id;
+        $paidVersion=fixture_ok(HPADS_Ad_Slots::publish($paid));
+        if (count(HPADS_Core::version($paidVersion)['items'])!==1) { wp_die('Expected an expired ad in the paid publication.'); }
         $review=HPADS_Core::get($pending,'creative');
         $d=$review['data'];$d['end']=$end;$d['content_revision']=2;unset($d['approval_override']);
         $d['approved_revisions'][1]=['title'=>$review['title'],'parent_id'=>$advertiser,'data'=>$approvedData];
@@ -65,13 +80,21 @@ try {
             'type'=>'mixed','enabled'=>true,'orientation'=>'horizontal','primary_playlist'=>$p['id'],'playback_mix_mode'=>'legacy',
         ]));
         $posts=[];
-        foreach (['new'=>$new,'control'=>$control,'pending'=>$pending] as $name=>$id) {
+        foreach (['new'=>$new,'control'=>$control,'pending'=>$pending,'scheduled'=>$scheduled] as $name=>$id) {
             $posts[$name]=HPADS_Storage::post_id($id);
             fixture_ok(wp_update_post(['ID'=>$posts[$name],'post_status'=>'publish'],true));
         }
-        echo wp_json_encode($fixture+compact('device','new','control','old','date','end','pending','posts'));
+        $historical=HPADS_Visit_Metrics::landing_url($fixture['ad'],$old);
+        echo wp_json_encode($fixture+compact('device','new','control','old','date','end','pending','scheduled','posts','historical','paid','approval','reservation'));
     ` });
     const f = JSON.parse(result.text);
+    await server.playground.writeFile('/wordpress/archive-test.php', `<?php
+        require __DIR__.'/wp-load.php';
+        if (!current_user_can('manage_options')) { wp_die('Local test only.',null,['response'=>403]); }
+        $id=absint($_GET['id']??0);
+        $ad=HPADS_Core::get($id,'creative');
+        echo wp_nonce_url(add_query_arg(['action'=>'hivertise_archive_ad','ad'=>$id,'revision'=>$ad['revision']],admin_url('admin-post.php')),'hivertise_archive_'.$id);
+    `);
     const embed = f.frame.match(/src="([^"]+)"/)[1].replaceAll('&#038;', '&').replaceAll('&amp;', '&');
     const feed = embed + '&format=json';
 
@@ -142,9 +165,21 @@ try {
     assert.match(await expiredRow.innerText(), /Expired/);
     assert.match(await runningRow.innerText(), /Active \/ Running/);
     assert.match(await pendingRow.innerText(), /Running · saved end date passed/);
+    assert.equal(await runningRow.getByRole('link',{name:'Archive ad',exact:true}).count(),0);
+    assert.equal(await pendingRow.getByRole('link',{name:'Archive ad',exact:true}).count(),0);
+    assert.equal(await page.locator('#post-'+f.posts.scheduled).getByRole('link',{name:'Archive ad',exact:true}).count(),0);
+    for (const id of [f.pending,f.scheduled]) {
+        const signed=await admin.request.get(base+'/archive-test.php?id='+id);
+        assert.equal(signed.status(),200);
+        const url=(await signed.text()).replaceAll('&amp;','&');
+        const response=await admin.request.get(url);
+        assert.equal(response.status(),400);
+        assert.match(await response.text(), /current or scheduled playback/);
+    }
     const screens = process.env.HIVERTISE_EXPIRY_SCREENSHOTS;
     if (screens) {
         mkdirSync(screens, { recursive: true });
+        await expiredRow.hover();
         await expiredRow.screenshot({ path: resolve(screens, 'ads-list-desktop.png') });
         await page.setViewportSize({ width: 390, height: 844 });
         await expiredRow.locator('.toggle-row').click();
@@ -152,6 +187,37 @@ try {
         await expiredRow.screenshot({ path: resolve(screens, 'ads-list-mobile.png') });
         await page.setViewportSize({ width: 1280, height: 720 });
     }
+
+    const archive=expiredRow.getByRole('link',{name:'Archive ad',exact:true});
+    await expiredRow.hover();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),archive.click()]);
+    const archivedList=new URL(page.url());
+    archivedList.searchParams.set('hivertise_status','archived');
+    await page.goto(archivedList.href,{waitUntil:'domcontentloaded'});
+    const restore=expiredRow.getByRole('link',{name:'Restore ad',exact:true});
+    await restore.waitFor({state:'attached'});
+    assert.match(await expiredRow.innerText(),/Archived/);
+    assert.equal((await community()).metrics.version,updated.metrics.version,'Archiving an expired placement must not republish the playlist');
+    const historyResponse=await guest.request.get(f.historical);
+    assert.equal(historyResponse.status(),200);
+    assert.match(await historyResponse.text(),/QR placement landing page/);
+    const membership=await server.playground.run({code:`<?php require '/wordpress/wp-load.php';
+        $playlist=HPADS_Core::get(${f.playlist},'playlist');
+        echo wp_json_encode(array_column($playlist['data']['items'],'creative_id'));`});
+    assert(JSON.parse(membership.text).includes(f.ad),'Archiving should retain the membership for reuse');
+    const reserved=await server.playground.run({code:`<?php require '/wordpress/wp-load.php';
+        wp_set_current_user(1);
+        $slot=HPADS_Ad_Slots::get(${f.reservation});
+        $version=HPADS_Ad_Slots::publish(${f.paid});
+        echo wp_json_encode(['status'=>$slot['status'],'approval'=>(int)$slot['approval_id'],
+            'items'=>HPADS_Core::version($version)['items']]);`});
+    assert.deepEqual(JSON.parse(reserved.text), {status:'active',approval:f.approval,items:[]},
+        'Archiving should retain the paid booking and skip the archived creative on a later publication');
+    await expiredRow.hover();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),restore.click()]);
+    await expiredRow.getByRole('link',{name:'Archive ad',exact:true}).waitFor({state:'attached'});
+    assert.match(await expiredRow.innerText(),/Expired/);
+    assert.equal((await community()).metrics.version,updated.metrics.version,'Restoring must respect the expired schedule');
 
     await page.goto(base + '/wp-admin/admin.php?page=hpads-device-exports&device=' + f.device, { waitUntil: 'domcontentloaded' });
     await page.getByText('Saved exports', { exact: false }).first().waitFor();
@@ -171,7 +237,13 @@ try {
         echo wp_json_encode(array_column($before['items'],'end_utc','placement_id'));
     `});
     assert.equal(JSON.parse(history.text)[f.ad], null);
-    console.log('PASS schedule repair, approved save, unpublished draft protection, desktop and mobile rotation and Ads status, downloaded ZIP contents, and historical publication');
+    await page.goto(base+'/wp-admin/post.php?post='+f.pid+'&action=edit',{waitUntil:'domcontentloaded'});
+    await page.getByLabel('End date',{exact:true}).fill('');
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#publish').click()]);
+    assert.doesNotMatch(page.url(),/adpoc_editor_error/);
+    const reused=await community();
+    assert.equal(item(reused,f.ad).end,null,'A restored ad can be scheduled again in its original playlist');
+    console.log('PASS schedule repair, archive and restore with playlist membership, live/future protection, historical landing, reuse, and USB export');
 } finally {
     await browser?.close();
     await server[Symbol.asyncDispose]?.();

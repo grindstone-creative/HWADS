@@ -1,3 +1,8 @@
+## 0.0.73
+
+- Archive expired ads from the Ads list even when they are still in playlists. Restore an ad to reuse those memberships and set a new schedule.
+- Protect ads with current or scheduled playback. Archiving an expired ad retains paid reservations.
+
 ## 0.0.72
 
 - Add and reorder multiple photos in a placement. The first photo is the cover. Website playlists and Hivertise Box advance to the next photo each time the placement plays. QR scans open the full album.

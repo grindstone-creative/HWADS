@@ -9,7 +9,6 @@ final class HPADS_Ad_Trash {
         add_filter('pre_trash_post',[__CLASS__,'trash'],10,2);add_filter('pre_untrash_post',[__CLASS__,'restore'],10,2);
         add_filter('pre_delete_post',[__CLASS__,'delete'],10,3);add_filter('post_row_actions',[__CLASS__,'actions'],50,2);
         add_action('admin_head',[__CLASS__,'styles']);
-        add_filter('bulk_actions-edit-hpads_placement',[__CLASS__,'bulk']);
     }
     static function eligible($post){
         if(!$post||$post->post_type!=='hpads_placement'||HPADS_View_As::state())return false;
@@ -47,5 +46,4 @@ final class HPADS_Ad_Trash {
         return $actions;
     }
     static function styles(){$screen=get_current_screen();if($screen&&$screen->post_type==='hpads_placement'&&($_GET['post_status']??'')==='trash')echo '<style>.post-type-hpads_placement [name=delete_all]{display:none!important}</style>';}
-    static function bulk($actions){unset($actions['delete']);return $actions;}
 }

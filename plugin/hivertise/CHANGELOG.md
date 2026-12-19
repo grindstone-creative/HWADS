@@ -1,3 +1,7 @@
+## 0.0.75
+
+- Use **Archive ads** in Ads and **Restore ads** in Archived. Bulk results identify skipped ads and explain why they were skipped.
+
 ## 0.0.74
 - See Scans by photo under QR & landing for a selected placement. Shared and older codes reconcile to the placement total.
 - Ad Rotation shows one creative per turn and tracks plays, website activity and QR arrivals by creative. Photo albums still open the full gallery from each QR.

@@ -129,6 +129,10 @@ try {
     browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
     const guest = await browser.newContext();
     await guest.addCookies([{ name: 'playground_auto_login_already_happened', value: '1', url: base }]);
+    await guest.addInitScript(()=>{
+        Math.random=()=>0;
+        Object.defineProperty(document,'visibilityState',{get:()=> 'visible'});
+    });
     const display = await guest.newPage();
     const admin = await browser.newContext();
     for (const context of [guest,admin]) {
@@ -174,9 +178,14 @@ try {
     assert.notEqual(updated.metrics.version, repairedVersion);
     assert.equal(item(updated, f.new).end, f.end + ':00Z');
 
-    await display.clock.fastForward(61000);
+    await display.bringToFront();
+    await Promise.all([
+        display.waitForResponse(response=>new URL(response.url()).searchParams.get('format')==='json'&&response.ok()),
+        display.clock.fastForward(61000),
+    ]);
     await card('Long-running placement').waitFor();
     await card('Ad with a movable QR').waitFor({ state: 'detached' });
+    await card('Placement saved today').waitFor({state:'detached'});
     assert.equal(await card('Ad with a movable QR').count(), 0);
     assert.equal(await card('Placement saved today').count(), 0);
     await display.setViewportSize({ width: 390, height: 844 });
@@ -328,7 +337,49 @@ try {
     const choice=await reassigned.json();
     assert.equal(choice.success,true,JSON.stringify(choice));
     assert.equal(item(await community(),f.ad).end,null,'The restored ad can be assigned again when chosen explicitly');
+
+    await page.goto(allAds,{waitUntil:'domcontentloaded'});
+    const options = name => page.locator('#bulk-action-selector-'+name+' option').allTextContents();
+    assert.deepEqual(await options('top'),['Bulk actions','Archive ads']);
+    assert.deepEqual(await options('bottom'),['Bulk actions','Archive ads']);
+    const endedRow=page.locator('#post-'+f.posts.new);
+    await endedRow.getByRole('checkbox').check();
+    await runningRow.getByRole('checkbox').check();
+    await page.locator('#bulk-action-selector-top').selectOption({label:'Archive ads'});
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#doaction').click()]);
+    const resultNotice=page.locator('.notice').filter({hasText:'1 ad archived.'});
+    await resultNotice.getByText('1 skipped',{exact:true}).waitFor();
+    assert.equal(await resultNotice.getByText(/Long-running placement.*current or scheduled playback/).isVisible(),true);
+    assert.match(await resultNotice.innerText(),/Long-running placement.*current or scheduled playback/);
+    assert.equal(await endedRow.count(),0);
+    assert.match(await runningRow.innerText(),/Active \/ Running/);
+    if (screens) {
+        await page.screenshot({path:resolve(screens,'ads-bulk-desktop.png')});
+        await page.setViewportSize({width:390,height:844});
+        await page.locator('#bulk-action-selector-top').scrollIntoViewIfNeeded();
+        await page.screenshot({path:resolve(screens,'ads-bulk-mobile.png')});
+        await page.setViewportSize({width:1280,height:720});
+    }
+
+    await Promise.all([
+        page.waitForNavigation({waitUntil:'domcontentloaded'}),
+        page.getByRole('link',{name:'Archived',exact:true}).click(),
+    ]);
+    assert.match(page.url(),/hivertise_status=archived/);
+    await endedRow.waitFor({state:'visible'});
+    assert.deepEqual(await options('top'),['Bulk actions','Restore ads']);
+    await endedRow.getByRole('checkbox').check();
+    await unscheduledRow.getByRole('checkbox').check();
+    await page.locator('#bulk-action-selector-bottom').selectOption({label:'Restore ads'});
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#doaction2').click()]);
+    await page.getByText('2 ads restored.',{exact:true}).waitFor();
+    assert.equal(await endedRow.count(),0);
+    await page.goto(allAds,{waitUntil:'domcontentloaded'});
+    assert.match(await endedRow.innerText(),/Expired/);
+    assert.match(await unscheduledRow.innerText(),/Inactive/);
+    assert.equal(item(await community(),f.new),undefined,'Bulk restore must leave the ad out of published playback');
     console.log('PASS expired and undated archive, booking preservation, restore, explicit reuse, history, and playback protection');
+    console.log('PASS native Ads bulk menus, mixed archive results, and bulk restore');
 } finally {
     await browser?.close();
     await server[Symbol.asyncDispose]?.();

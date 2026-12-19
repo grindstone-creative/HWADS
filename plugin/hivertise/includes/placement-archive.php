@@ -4,9 +4,76 @@ if (!defined('ABSPATH')) { exit; }
 /** Close current assignments and retain the ad and its historical publications. */
 final class HPADS_Placement_Archive {
     private const REPAIR = 'hivertise_archive_detachment_v1';
+    private const BULK_ARCHIVE = 'hivertise_archive_ads';
+    private const BULK_RESTORE = 'hivertise_restore_ads';
 
     static function init() {
         add_action('admin_init',[self::class,'repair'],45);
+        add_filter('bulk_actions-edit-hpads_placement',[self::class,'bulk_actions'],50);
+        add_filter('handle_bulk_actions-edit-hpads_placement',[self::class,'handle_bulk'],10,3);
+        add_action('admin_notices',[self::class,'bulk_notice']);
+    }
+
+    static function bulk_actions($actions) {
+        global $wp_query;
+        if (HPADS_View_As::state() || HPADS_Ad_Library::tab()==='templates') { return []; }
+        if (($_GET['post_status']??'')==='trash') {
+            return isset($actions['untrash'])?['untrash'=>'Restore from Trash']:[];
+        }
+        $archive=($_GET['hivertise_status']??'')!=='archived';
+        foreach ($wp_query->posts??[] as $post) {
+            $ad=self::editable_placement($post);
+            if ($ad && empty($ad['data']['archived'])===$archive && (!$archive || !isset(self::playing()[(int)$ad['id']]))) {
+                return $archive?[self::BULK_ARCHIVE=>'Archive ads']:[self::BULK_RESTORE=>'Restore ads'];
+            }
+        }
+        return [];
+    }
+
+    private static function editable_placement($post) {
+        if (!$post || $post->post_type!=='hpads_placement' || $post->post_status==='trash') { return null; }
+        $ad=HPADS_Post_Types::record($post->ID);
+        return $ad && !HPADS_Placements::is_template($ad) && HPADS_Workflow::can_ad($ad,true)?$ad:null;
+    }
+
+    static function handle_bulk($redirect,$action,$post_ids) {
+        if (!in_array($action,[self::BULK_ARCHIVE,self::BULK_RESTORE],true)) { return $redirect; }
+        $archive=$action===self::BULK_ARCHIVE;
+        $updated=0;$skipped=[];
+        $read_only=HPADS_View_As::state();
+        foreach (array_unique(array_map('absint',$post_ids)) as $pid) {
+            $ad=$pid&&!$read_only?self::editable_placement(get_post($pid)):null;
+            if (!$ad) { $skipped[]='One selected ad is unavailable.';continue; }
+            if (empty($ad['data']['archived'])!==$archive) {
+                $skipped[]=$ad['title'].' — '.($archive?'Already archived.':'Already restored.');
+                continue;
+            }
+            $result=self::change((int)$ad['id'],(int)$ad['revision']);
+            if (is_wp_error($result)) { $skipped[]=$ad['title'].' — '.$result->get_error_message(); }
+            else { $updated++; }
+        }
+        $token=wp_generate_uuid4();
+        set_transient('hivertise_bulk_archive_'.get_current_user_id().'_'.$token,compact('archive','updated','skipped'),120);
+        return HIVE_URLs::query('hivertise_bulk_result',$token,$redirect);
+    }
+
+    static function bulk_notice() {
+        $token=$_GET['hivertise_bulk_result']??'';
+        if (($_GET['post_type']??'')!=='hpads_placement' || !is_string($token) || !wp_is_uuid($token,4)) { return; }
+        $key='hivertise_bulk_archive_'.get_current_user_id().'_'.$token;
+        $result=get_transient($key);
+        if (!$result) { return; }
+        delete_transient($key);
+        $count=$result['updated'];$skipped=$result['skipped'];
+        $message=number_format_i18n($count).($count===1?' ad ':' ads ').($result['archive']?'archived.':'restored.');
+        echo '<div class="notice notice-'.($skipped?'warning':'success').'"><p>'.esc_html($message).'</p>';
+        if ($skipped) {
+            $skipped_count=count($skipped);
+            echo '<details'.($skipped_count<=3?' open':'').'><summary>'.esc_html(number_format_i18n($skipped_count).' skipped').'</summary><ul>';
+            foreach ($skipped as $reason) { echo '<li>'.esc_html($reason).'</li>'; }
+            echo '</ul></details>';
+        }
+        echo '</div>';
     }
 
     static function playing() {

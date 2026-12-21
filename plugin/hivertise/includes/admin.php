@@ -50,6 +50,9 @@ final class HPADS_Admin {
         wp_enqueue_script('hwads-video-thumbnails',plugins_url('assets/video-thumbnails.js',HPADS_FILE),[],HPADS_VERSION,true);
         wp_enqueue_style('edit');
         wp_enqueue_style('hpads',plugins_url('assets/admin.css',HPADS_FILE),[],HPADS_VERSION);
+        if ($hook==='toplevel_page_hpads-dashboard') {
+            wp_enqueue_style('hivertise-dashboard',plugins_url('assets/dashboard.css',HPADS_FILE),[],HPADS_VERSION);
+        }
         wp_enqueue_script('hpads',plugins_url('assets/admin.js',HPADS_FILE),['jquery','jquery-ui-sortable'],HPADS_VERSION,true);
         wp_localize_script('hpads','HPADSAdmin',['ajaxUrl'=>admin_url('admin-ajax.php'),'ownerNonce'=>wp_create_nonce('hpads_owner_playlists'),'createNonce'=>wp_create_nonce('hpads_playlist_create'),'transitions'=>HPADS_Placements::TRANSITIONS,'fixedQrHelp'=>HPADS_Visit_Metrics::FIXED_QR_HELP,'timezone'=>wp_timezone_string()]);
     }
@@ -121,12 +124,13 @@ final class HPADS_Admin {
     static function page() {
         if (!current_user_can('hpads_access')) { self::fail('Access denied.'); }
         $kind=substr(sanitize_key($_GET['page'] ?? ''),6);
+        if ($kind==='dashboard') { echo '<div class="wrap hpads">'; self::dashboard(); echo '</div>'; return; }
         if($kind==='billing'){HPADS_Slot_Commerce::billing();return;}
         if ($kind==='playlist' && isset($_GET['copy_playlist'])) { HPADS_Venue_Workspace::render(absint($_GET['copy_playlist']));return; }
         if ($kind==='playlist' && isset($_GET['revision'])) { self::revision_page(absint($_GET['revision']));return; }
         if (!isset(self::PAGES[$kind])) { return; }
         $is_list=in_array($kind,HPADS_Core::KINDS,true) && !isset($_GET['edit']);
-        echo '<div class="wrap hpads'.($is_list?' hpads-list-page':'').'"><h1 class="wp-heading-inline">'.esc_html($kind==='dashboard'?'Main HIVE Dashboard':'HIVE · '.self::PAGES[$kind]).'</h1>';
+        echo '<div class="wrap hpads'.($is_list?' hpads-list-page':'').'"><h1 class="wp-heading-inline">'.esc_html('HIVE · '.self::PAGES[$kind]).'</h1>';
         if ($is_list && $kind==='device' && HPADS_Player_Updates::owner()) { echo ' <a class="page-title-action" href="'.esc_url(self::url('updates')).'">Player Updates</a>'; }
         if ($is_list && $kind!=='creative' && self::can_add($kind)) {
             $singular=['company'=>'Venue','location'=>'Location','device'=>'Device','advertiser'=>'Advertiser','creative'=>'Media / Ad','playlist'=>'Playlist'];
@@ -139,8 +143,7 @@ final class HPADS_Admin {
             delete_transient('hpads_key_'.get_current_user_id());
             echo '<div class="notice notice-warning"><p><strong>Save this device key now. It is shown once; rotating revokes the previous key.</strong></p><p><code>'.esc_html($secret).'</code></p></div>';
         }
-        if ($kind==='dashboard') { self::dashboard(); }
-        elseif ($kind==='creative' || $kind==='templates') { HPADS_Placements::page($kind==='templates'); }
+        if ($kind==='creative' || $kind==='templates') { HPADS_Placements::page($kind==='templates'); }
         elseif ($kind==='shared') { HPADS_Content_Access::page(); }
         elseif ($kind==='users') { HPADS_Teams::page(); }
         elseif ($kind==='settings') { self::settings(); }

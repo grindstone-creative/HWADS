@@ -1,3 +1,7 @@
+## 0.0.77
+
+- The Hivertise Dashboard puts assigned approvals, requested changes and drafts within reach. Hivertise Box check-ins and updates appear for people who manage them.
+
 ## 0.0.76
 
 - Ads now offers **Delete…** with a confirmation step. Unused placements can be permanently deleted. Placements with tracking, playlist history, or bookings are archived when they are clear of current and scheduled playback.

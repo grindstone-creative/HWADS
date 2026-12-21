@@ -2,13 +2,13 @@
 
 Released the company Pricing tab, global per-second defaults and Today engagement filter in 0.0.37. Remaining approved work is tracked in [Distribution Amendment 01](pending/distribution-amendment-01.md).
 
-Current packaged source: **Hivertise 0.0.76**, **USB Writer 1.0.19**, **Hivertise Box 0.6.18**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
+Current packaged source: **Hivertise 0.0.77**, **USB Writer 1.0.19**, **Hivertise Box 0.6.18**, **Hivertise theme 1.0.5**, and **Site Identity 1.0.0**.
 
 The current plugin source is `plugin/hivertise/`. It replaces the retired `plugin/hpads/` development snapshot; internal HPADS class/API/database names remain for compatibility. Old HWADS version numbers in historical documentation do not identify the current Hivertise release.
 
 ## Installable packages
 
-- [Hivertise 0.0.76](dist/hivertise-0.0.76.zip). Confirm permanent deletion of unused ads or archive ads with history. [Checksum](dist/hivertise-0.0.76.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.76.md).
+- [Hivertise 0.0.77](dist/hivertise-0.0.77.zip). Redesigned Dashboard with direct access to ad work, approvals and Hivertise Box status. [Checksum](dist/hivertise-0.0.77.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.77.md).
 
 - [Hivertise 0.0.75](dist/hivertise-0.0.75.zip). Adds bulk Archive and Restore to Ads. [Checksum](dist/hivertise-0.0.75.zip.sha256) · [Release notes](docs/HIVERTISE-0.0.75.md).
 

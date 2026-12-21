@@ -1,0 +1,9 @@
+.hive-layout-editor { margin: 8px 0 14px; }
+.hive-layout-editor > summary { cursor: pointer; color: #146353; font-weight: 650; padding: 5px 0; }
+.hive-layout-editor form { padding: 10px 14px; border: 1px solid #d8e1de; background: #fff; border-radius: 8px; max-width: 620px; }
+.hive-layout-editor ul { margin: 10px 0 14px; padding: 0; }
+.hive-layout-editor li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; margin: 0; border-bottom: 1px solid #e8eeeb; }
+.hive-layout-editor li strong { flex: 1 1 140px; }
+.hive-layout-editor li label { white-space: nowrap; }
+.hive-layout-editor [hidden] { display: none !important; }
+.hive-layout-editor button { margin-block: 2px; }

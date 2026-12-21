@@ -1,3 +1,9 @@
+## 0.0.79
+
+- Customize widgets on Dashboard and Engagement Overview. Each user can show, hide, pin, and reorder their available widgets.
+- Dashboard adds role-specific schedule, playlist publication, USB verification, ad engagement, and paid booking summaries.
+- Engagement adds placement rankings and most-clicked links using the active report filters. In QR & landing, View links opens inline under the click total with each destination and its sources.
+
 ## 0.0.78
 
 - Engagement opens with a summary and activity chart. Playback, Website embeds, and QR & landing have their own tabs. Placement reports show QR sources and landing-page links on demand, and use stacked rows on phones.

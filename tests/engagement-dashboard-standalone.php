@@ -9,7 +9,7 @@ class WP_Error{function __construct(public $code,public $message,public $data=[]
 function is_wp_error($v){return $v instanceof WP_Error;}function get_option($k,$default=false){return $GLOBALS['options'][$k]??$default;}
 function wp_timezone(){return new DateTimeZone($GLOBALS['test_timezone']??'America/Chicago');}function wp_timezone_string(){return 'America/Chicago';}function sanitize_text_field($s){return trim(strip_tags((string)$s));}function wp_unslash($v){return $v;}
 function wp_salt($key){return 'isolated-test-salt';}function wp_json_encode($v){return json_encode($v);}function wp_date($f,$stamp=null){return (new DateTimeImmutable('@'.($stamp??time())))->setTimezone(wp_timezone())->format($f);}
-function current_user_can(...$args){return true;}function esc_html($s){return htmlspecialchars((string)$s,ENT_QUOTES);}function esc_attr($s){return esc_html($s);}function esc_url($s){return esc_html($s);}function number_format_i18n($n,$d=0){return number_format($n,$d);}
+function current_user_can(...$args){return true;}function get_current_user_id(){return 0;}function esc_html($s){return htmlspecialchars((string)$s,ENT_QUOTES);}function esc_attr($s){return esc_html($s);}function esc_url($s){return esc_html($s);}function number_format_i18n($n,$d=0){return number_format($n,$d);}
 function selected($a,$b,$echo=false){return $a==$b?'selected':'';}function submit_button($label,...$args){echo '<button type="submit" class="button button-primary">'.esc_html($label).'</button>';}
 function admin_url($s){return 'https://example.test/wp-admin/'.$s;}function add_query_arg($args,$url){return $url.'?'.http_build_query($args);}function wp_die($s,...$args){throw new Exception($s);}
 class HPADS_Core{
@@ -30,6 +30,7 @@ class DB{
  function get_results($sql,...$args){if($this->fail_once){$this->fail_once=false;$this->last_error='Simulated read failure';return null;}$this->queries[]=$sql;$cmd=['python3',__DIR__.'/engagement-sql.py',getenv('ENGAGEMENT_SQLITE')];$p=proc_open($cmd,[['pipe','r'],['pipe','w'],['pipe','w']],$pipes);fwrite($pipes[0],$sql);fclose($pipes[0]);$result=json_decode(stream_get_contents($pipes[1]),true);fclose($pipes[1]);$stderr=stream_get_contents($pipes[2]);fclose($pipes[2]);proc_close($p);if(!$result)throw new Exception('SQL adapter failed '.$stderr);$this->last_error=$result['error'];return $result['rows'];}
  function get_var($sql){$rows=$this->get_results($sql);return $rows?array_values($rows[0])[0]:null;}
 }
+require __DIR__.'/../plugin/hivertise/includes/dashboard-layout.php';
 require __DIR__.'/../plugin/hivertise/includes/landing-links.php';
 require __DIR__.'/../plugin/hivertise/includes/placement-photos.php';
 $wpdb=new DB();require __DIR__.'/../plugin/hivertise/includes/play-rules.php';require __DIR__.'/../plugin/hivertise/includes/analytics.php';require __DIR__.'/../plugin/hivertise/includes/engagement.php';
@@ -65,7 +66,7 @@ check($data['totals']['landing_third_party']===1&&$data['totals']['landing_link_
 check($data['totals']['landing_clicks']===4&&$data['totals']['landing_link']===1&&$data['totals']['landing_content']===3,'landing-link total counts editor clicks plus button once');
 check($data['links'][12]['102:content_abc']['count']===3&&$data['links'][12]['102:content_abc']['sources']['third_party']===2&&$data['links'][12]['102:content_abc']['partners']['partner-a']===2,'link identity source and partner reconcile');
 check($data['links'][12]['legacy']['label']==='Unknown / historical link','legacy events do not fabricate link-level destinations');
-ob_start();HPADS_Engagement::table($data,$f);$linkTable=ob_get_clean();check(str_contains($linkTable,'View links')&&str_contains($linkTable,'Buy tickets')&&str_contains($linkTable,'https://tickets.example/event')&&str_contains($linkTable,'Third-party partners (subset)'),'inline link and source breakdown includes frozen destination');
+ob_start();HPADS_Engagement::table($data,$f);$linkTable=ob_get_clean();check(str_contains($linkTable,'View links')&&!str_contains($linkTable,'Placement on page')&&str_contains($linkTable,'Buy tickets')&&str_contains($linkTable,'https://tickets.example/event')&&str_contains($linkTable,'Third-party partners (subset)'),'inline link and source breakdown includes frozen destination');
 $selected=HPADS_Engagement::filters(['placement'=>12],$catalog);$selectedData=HPADS_Engagement::data($selected,$catalog);
 check(count($selectedData['rows'])===1&&$selectedData['totals']['plays']===3&&$selectedData['totals']['client']===3&&$selectedData['totals']['qr']===3&&$selectedData['totals']['landing_clicks']===4,'placement selection scopes playback embed QR landing and link metrics together');
 check(array_sum(array_column($selectedData['daily'],'qr'))===3&&array_sum(array_column($selectedData['hourly'],'landing_clicks'))===4,'placement-filtered chart series reconcile without membership multiplication');
@@ -103,4 +104,12 @@ $policyComparison=$priorData;$policyComparison['rules']=[50=>true];ob_start();HP
 $options['hwads_engagement_last_write_failure']=['at'=>time(),'stream'=>'Embed'];ob_start();HPADS_Engagement::report_notes($data);$failureNote=ob_get_clean();check(str_contains($failureNote,'site-wide warning')&&str_contains($failureNote,'whether the selected report was affected is unknown'),'known recent collection failure is disclosed without claiming scope or completeness');unset($options['hwads_engagement_last_write_failure']);
 $wpdb->fail_once=true;check(is_wp_error(HPADS_Engagement::data($f,$catalog)),'an early failed query cannot be hidden by a later successful query or shown as zero');
 $_GET=[];ob_start();HPADS_Engagement::page();$html=ob_get_clean();check(str_contains($html,'data-engagement-tab="overview"')&&str_contains($html,'id="hwads-engagement-panel-overview" data-engagement-panel="overview" >'),'overview is the visible default report');check(str_contains($html,'hive-report-preview')&&str_contains($html,'hive-report-qr-sources'),'placement thumbnails and expandable QR sources appear in report rows');check(str_contains($html,'data-video-thumbnail')&&str_contains($html,'placement=12'),'saved video thumbnails and placement metric links render');check(!str_contains($html,'Recorded starts')&&!str_contains($html,'Completed plays'),'primary dashboard uses plays and screen time');check(!str_contains($html,'analytics_grant')&&!str_contains($html,'Record 99')&&!str_contains($html,'Record 999'),'dashboard leaks neither grants nor forbidden records');
+check(str_contains($html,'Performance by placement')&&str_contains($html,'Most-clicked links')&&str_contains($html,'link_details=12'),'overview rankings and destination drilldowns use the report scope');
+check(str_contains(HPADS_Engagement_Widgets::rankings($data,$f,$priorData),'Record 12'),'ranking uses scoped qualified-play totals');
+check(!str_contains(HPADS_Engagement_Widgets::rankings($boxData,$boxFilters,null),'value="embed_impressions"'),'Box scope omits website ranking options');
+$acrossPublications=$data;
+$acrossPublications['links'][12]['another-publication:content_abc']=array_replace($data['links'][12]['102:content_abc'],['version'=>321,'count'=>2]);
+$linkWidget=HPADS_Engagement_Widgets::top_links($acrossPublications,$f,null);
+check(substr_count($linkWidget,'Buy tickets')===1&&str_contains($linkWidget,'<strong>5</strong>'),'destination ranking combines matching links on the same placement across publications');
+
 if(($argv[1]??'')==='render'){file_put_contents(getenv('ENGAGEMENT_HTML'),$html);}echo "ENGAGEMENT CHECKS PASSED: $checks\n";

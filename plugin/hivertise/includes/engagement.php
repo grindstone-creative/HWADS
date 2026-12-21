@@ -88,6 +88,8 @@ final class HPADS_Engagement {
         }
         $requested=$in['tab']??'';
         $f['tab']=is_string($requested)&&isset(self::TABS[$requested])?$requested:($f['placement']?'playback':'overview');
+        $f['rank']=is_string($in['rank']??null)&&isset(HPADS_Engagement_Widgets::RANKS[$in['rank']])?$in['rank']:'plays';
+        if (($in['owned']??'')==='1' && !self::snapshot() && HPADS_Workflow::advertiser_member()) { $f['owned']=1; }
         return $f;
     }
     static function ids($values) { return implode(',',array_map('intval',array_keys($values)))?:'0'; }
@@ -304,6 +306,10 @@ final class HPADS_Engagement {
     static function page() {
         if(!self::snapshot()&&(!current_user_can('hpads_access')||!HPADS_Admin::can_section('engagement')))wp_die('Engagement unavailable.','HIVE',['response'=>403]);
         $catalog=self::catalog();
+        if (($_GET['owned']??'')==='1' && !self::snapshot() && HPADS_Workflow::advertiser_member()) {
+            $catalog['placements']=array_filter($catalog['placements'],['HPADS_Workflow','owns_advertiser_content']);
+            $catalog['memberships']=array_intersect_key($catalog['memberships'],$catalog['placements']);
+        }
         $f=self::filters(wp_unslash($_GET),$catalog);
         echo '<div class="wrap hwads-engagement"><header class="hive-report-header"><h1>'.(self::snapshot()?'Snapshot Engagement':'Engagement').'</h1></header><hr class="wp-header-end">';
         if ($snapshot=self::snapshot()) echo '<p>Imported observations for '.esc_html($snapshot['from'].' through '.$snapshot['to']).' · '.number_format_i18n($snapshot['count']).' rows. This report uses the imported snapshot.</p>';
@@ -317,7 +323,13 @@ final class HPADS_Engagement {
         if ($title) {
             echo '<nav class="hive-report-breadcrumb" aria-label="Placement"><a href="'.esc_url(self::url($f,['placement'=>0,'record'=>'','id'=>0])).'">All placements</a><span aria-hidden="true">›</span><strong>'.esc_html($title).'</strong></nav>';
         }
-        echo '<form method="get" class="hwads-engagement-filters hive-report-filters"><input type="hidden" name="page" value="'.esc_attr(self::report_page()).'"><input type="hidden" name="tab" value="'.esc_attr($f['tab']).'"><div class="hive-report-date-grid">';
+        if (!empty($f['owned'])) {
+            echo '<p class="hive-report-breadcrumb"><strong>My placements</strong><a href="'.esc_url(self::url($f,['owned'=>0,'placement'=>0])).'">View all accessible placements</a></p>';
+        }
+        echo '<form method="get" class="hwads-engagement-filters hive-report-filters"><input type="hidden" name="page" value="'.esc_attr(self::report_page()).'"><input type="hidden" name="tab" value="'.esc_attr($f['tab']).'">';
+        echo '<input type="hidden" name="rank" value="'.esc_attr($f['rank']).'">';
+        if (!empty($f['owned'])) { echo '<input type="hidden" name="owned" value="1">'; }
+        echo '<div class="hive-report-date-grid">';
         echo '<label class="hwads-filter-preset">Date range<select data-engagement-preset><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="month">This month</option><option value="custom" selected>Custom range</option></select></label>';
         $today=new DateTimeImmutable('today',wp_timezone());
         $min=$today->modify('-89 days')->format('Y-m-d');$max=$today->format('Y-m-d');
@@ -400,7 +412,7 @@ final class HPADS_Engagement {
             } elseif ($key==='web' && $f['box']) {
                 echo '<p class="hive-report-empty">Website activity is unavailable while a Hivertise Box is selected. Clear the Box filter to see website activity.</p>';
             } elseif ($key==='visits' && $f['placement'] && !empty($data['has_album'])) {
-                $link=self::has_link_details($f['placement'],$data,$comparison)?self::link_control($f['placement'],$f,$open_details):'';
+                $link=self::link_accordion($f['placement'],$data,$comparison,$open_details===$f['placement']);
                 echo '<div class="hwads-album-landing-totals">';
                 echo HPADS_Engagement_Widgets::kpi('Landing-page loads','landing',$data,$comparison);
                 echo HPADS_Engagement_Widgets::kpi('Landing-page link clicks','landing_clicks',$data,$comparison,0,$link);
@@ -417,11 +429,6 @@ final class HPADS_Engagement {
                 echo '</div>';
             }
             if ($key==='visits') {
-                foreach ($rows as $row) {
-                    if (self::has_link_details($row['id'],$data,$comparison)) {
-                        self::link_details($row,$data,$comparison,$f['tab']==='visits'&&$open_details===(int)$row['id']);
-                    }
-                }
                 echo HPADS_Engagement_Widgets::ring('QR arrivals by source',$data,$comparison,'qr');
                 self::sources($data);
             }
@@ -457,19 +464,20 @@ final class HPADS_Engagement {
             foreach ($columns as $label=>$metric) {
                 $decimals=$metric==='elapsed_ms'?1:0;
                 $value=$decimals?$row[$metric]/60000:$row[$metric];
-                echo '<td role="cell" class="hwads-engagement-numeric"><span class="hive-report-mobile-label" aria-hidden="true">'.esc_html($label).'</span>';
+                $cell_class=$metric==='landing_clicks'?' hive-report-landing-clicks':'';
+                echo '<td role="cell" class="hwads-engagement-numeric'.$cell_class.'"><span class="hive-report-mobile-label" aria-hidden="true">'.esc_html($label).'</span>';
                 echo '<strong>'.esc_html(self::metric($value,$ready,$decimals)).'</strong>';
                 if ($metric==='qr' && $ready && ($value || !empty($comparison['rows'][$id]['qr']))) {
                     self::qr_sources($row,$comparison['rows'][$id]??null,$comparison['visit_ready']??false);
-                }
-                if ($metric==='landing_clicks' && self::has_link_details($id,$data,$comparison)) {
-                    echo self::link_control($id,$f,$open_details);
                 }
                 if ($comparison) {
                     $before=$comparison['rows'][$id][$metric]??0;
                     if ($decimals) { $before/=60000; }
                     $delta=$ready&&$comparison[$stream]?HPADS_Engagement_Widgets::delta($value,$before,$decimals):'Unavailable';
                     echo '<small class="hwads-widget-comparison">'.esc_html($delta).' vs comparison</small>';
+                }
+                if ($metric==='landing_clicks') {
+                    echo self::link_accordion($id,$data,$comparison,$open_details===$id);
                 }
                 echo '</td>';
             }
@@ -489,26 +497,59 @@ final class HPADS_Engagement {
         }
         echo '</dl></details>';
     }
-    private static function has_link_details($id,$data,$comparison) {
-        return !empty($data['links'][$id])||!empty($comparison['links'][$id]);
-    }
-    private static function link_control($id,$f,$open_details) {
-        $open=$f['tab']==='visits'&&$open_details===$id;
-        $url=self::url($f,['tab'=>'visits','link_details'=>$id]).'#hwads-links-'.$id;
-        return ' <a class="hwads-view-links" href="'.esc_url($url).'" data-link-placement="'.$id.'" aria-controls="hwads-links-'.$id.'" aria-expanded="'.($open?'true':'false').'">View links</a>';
-    }
-    static function link_details($placement,$data,$comparison=null,$open=false) {
-        $id=(int)$placement['id'];$links=$data['links'][$id]??[];$prior=$comparison['links'][$id]??[];
-        echo '<section id="hwads-links-'.$id.'" class="postbox hwads-landing-link-details" data-link-details="'.$id.'" tabindex="-1" '.($open?'':'hidden').' aria-label="Landing-page link breakdown"><h3 class="hndle">Landing-page links — '.esc_html($placement['title']).'</h3><div class="inside"><p>'.esc_html(self::metric($data['rows'][$id]['landing_clicks']??0,$data['visit_ready'])).' clicks</p><div class="hwads-engagement-tablewrap"><table class="widefat striped"><thead><tr><th>Link / destination</th><th>Placement on page</th><th class="hwads-engagement-numeric">Clicks</th></tr></thead><tbody>';
-        foreach($prior as $key=>$row)if(!isset($links[$key])){$row['count']=0;$row['sources']=[];$row['partners']=[];$links[$key]=$row;}
-        foreach($links as $key=>$link){
-            echo '<tr><td>'.esc_html($link['label']);if($link['url']!=='')echo '<small class="hwads-link-destination">'.esc_html($link['url']).'</small>';if($link['version'])echo '<small class="hwads-link-destination">Publication #'.(int)$link['version'].'</small>';echo '</td><td>'.esc_html(['button'=>'Advertiser external URL','content'=>'Editor content','unknown'=>'Unknown / historical'][$link['type']]??'Unknown / historical').'</td><td class="hwads-engagement-numeric">'.esc_html(self::metric($link['count'],$data['visit_ready']));
-            if($comparison)echo '<small class="hwads-widget-comparison">'.esc_html($comparison['visit_ready']&&$data['visit_ready']?HPADS_Engagement_Widgets::delta($link['count'],$prior[$key]['count']??0):'Unavailable').' vs comparison</small>';
-            echo '<details class="hwads-link-sources"><summary>Sources</summary><table class="widefat striped"><tbody>';
-            foreach(['client'=>'Venue website','third_party'=>'Third-party website','box'=>'Hivertise Box / TV','unknown'=>'Unknown'] as $source=>$label)if(!empty($link['sources'][$source]))echo '<tr><th>'.esc_html($label).'</th><td>'.number_format_i18n($link['sources'][$source]).'</td></tr>';
-            echo '</tbody></table>';if($link['partners']){echo '<p>Third-party partners (subset)</p><table class="widefat striped"><tbody>';foreach($link['partners'] as $partner=>$n)echo '<tr><th>'.esc_html($partner).'</th><td>'.number_format_i18n($n).'</td></tr>';echo '</tbody></table>';}echo '</details></td></tr>';
+    private static function link_accordion($id,$data,$comparison,$open) {
+        $links=$data['links'][$id]??[];
+        $prior=$comparison['links'][$id]??[];
+        foreach ($prior as $key=>$link) {
+            if (!isset($links[$key])) {
+                $links[$key]=array_replace($link,['count'=>0,'sources'=>[],'partners'=>[]]);
+            }
         }
-        echo '</tbody></table></div><p class="description">The advertiser’s external URL is tracked as its own destination in this breakdown. Historical records without a link identity remain Unknown. Source follows the issued link. Counts represent recorded actions, not unique visitors or confirmed purchases.</p></div></section>';
+        if (!$links) { return ''; }
+        uasort($links,static function($a,$b) {
+            return $b['count']<=>$a['count'] ?: strcasecmp($a['label'],$b['label']);
+        });
+        $labels=[];
+        foreach ($links as $link) {
+            $label=$link['label'].'|'.$link['url'];
+            $labels[$label]=($labels[$label]??0)+1;
+        }
+        $ready=$data['visit_ready'];
+        $html='<details id="hwads-links-'.(int)$id.'" class="hive-report-link-accordion"'.($open?' open':'').'><summary>View links</summary><ul class="hive-report-link-list" aria-label="Landing-page links">';
+        foreach ($links as $key=>$link) {
+            $count=self::metric($link['count'],$ready);
+            $html.='<li><div class="hive-report-link-item"><div><strong>'.esc_html($link['label']).'</strong>';
+            if ($link['url']!=='') {
+                $html.='<small class="hwads-link-destination">'.esc_html($link['url']).'</small>';
+            }
+            if ($link['version'] && $labels[$link['label'].'|'.$link['url']]>1) {
+                $html.='<small class="hwads-link-destination">Publication #'.(int)$link['version'].'</small>';
+            }
+            $html.='</div><span class="hive-report-link-count">'.esc_html($count).($ready?($link['count']===1?' click':' clicks'):'').'</span></div>';
+            if ($comparison) {
+                $delta=$ready&&$comparison['visit_ready']?HPADS_Engagement_Widgets::delta($link['count'],$prior[$key]['count']??0):'Unavailable';
+                $html.='<small class="hwads-widget-comparison">'.esc_html($delta).' vs comparison</small>';
+            }
+            if ($link['sources']) {
+                $html.='<details class="hwads-link-sources"><summary>Sources</summary><dl>';
+                foreach (['client'=>'Venue website','third_party'=>'Third-party website','box'=>'Hivertise Box / TV','unknown'=>'Unknown'] as $source=>$label) {
+                    if (empty($link['sources'][$source])) { continue; }
+                    $html.='<div><dt>'.esc_html($label).'</dt><dd>'.number_format_i18n($link['sources'][$source]).'</dd></div>';
+                }
+                $html.='</dl>';
+                if ($link['partners']) {
+                    $html.='<p>Third-party partners (subset)</p><dl>';
+                    foreach ($link['partners'] as $partner=>$n) {
+                        $html.='<div><dt>'.esc_html($partner).'</dt><dd>'.number_format_i18n($n).'</dd></div>';
+                    }
+                    $html.='</dl>';
+                }
+                if ($link['version']) { $html.='<small class="hwads-link-destination">Publication #'.(int)$link['version'].'</small>'; }
+                $html.='</details>';
+            }
+            $html.='</li>';
+        }
+        return $html.'</ul></details>';
     }
     static function sources($data) {
         $t=$data['totals'];echo '<details class="hwads-engagement-sources"><summary>Attribution details and legacy activity</summary><div class="hwads-engagement-tablewrap"><table class="widefat striped"><thead><tr><th>Source</th><th>Impressions</th><th>Embedded-ad clicks</th><th>QR arrivals</th><th>Landing loads</th></tr></thead><tbody>';

@@ -2,6 +2,8 @@
 if (!defined('ABSPATH')) { exit; }
 /** Local, aggregate-only dashboard presentation. No remote chart libraries or tracking requests. */
 final class HPADS_Engagement_Widgets {
+    const RANKS=['plays'=>'Plays','screen_minutes'=>'Screen-minutes','embed_impressions'=>'Website impressions',
+        'embed_clicks'=>'Website ad clicks','qr'=>'QR arrivals','landing'=>'Landing-page loads','landing_clicks'=>'Landing-page link clicks'];
     const SOURCES=['box'=>['Hivertise Box / TV','#2271b1'],'client'=>['Venue website','#008a20'],'third_party'=>['Third-party websites','#c27c00'],'unknown'=>['Unknown / unclassified','#787c82'],'local'=>['Legacy: HWADS-site referrer','#7958a5'],'remote'=>['Legacy: other-site referrer','#a63b70']];
     static function value($row,$metric) {
         if($metric==='screen_minutes')return ($row['elapsed_ms']??0)/60000;
@@ -64,16 +66,116 @@ final class HPADS_Engagement_Widgets {
         echo '<span>vs</span> <strong>Comparison:</strong> '.esc_html($f['compare_from'].' – '.$f['compare_to']).' ('.$days($f['compare_from'],$f['compare_to']).' days). Changes compare period totals.</p>';
     }
 
+    private static function score_rows($rows,$metric) {
+        $scores=[];
+        foreach ($rows as $row) {
+            $score=self::value($row,$metric);
+            if ($score>0) { $scores[]=[$score,$row['title'],(int)$row['id']]; }
+        }
+        usort($scores,static fn($a,$b)=>$b[0]<=>$a[0] ?: strcasecmp($a[1],$b[1]) ?: $a[2]<=>$b[2]);
+        return array_slice($scores,0,5);
+    }
+
+    static function rankings($data,$f,$compare) {
+        $choices=array_filter(self::RANKS,static function($metric)use($data,$f) {
+            return self::ready($data,$metric) && (!$f['box'] || !in_array($metric,['embed_impressions','embed_clicks'],true));
+        },ARRAY_FILTER_USE_KEY);
+        if (!$choices) {
+            return self::box('Performance by placement','<p>Reporting data is unavailable for this selection.</p>');
+        }
+        $metric=isset($choices[$f['rank']])?$f['rank']:array_key_first($choices);
+        $header='<form method="get" class="hive-report-rank-filter" action="'.esc_url(admin_url('admin.php')).'">';
+        foreach (['page'=>HPADS_Engagement::report_page()]+array_diff_key($f,['rank'=>1,'tab'=>1]) as $key=>$value) {
+            $header.='<input type="hidden" name="'.esc_attr($key).'" value="'.esc_attr($value).'">';
+        }
+        $header.='<input type="hidden" name="tab" value="overview"><label for="hive-rank-metric" class="screen-reader-text">Rank placements by</label><select name="rank" id="hive-rank-metric">';
+        foreach ($choices as $key=>$label) {
+            $header.='<option value="'.esc_attr($key).'" '.selected($metric,$key,false).'>'.esc_html($label).'</option>';
+        }
+        $header.='</select> <button class="button">Rank</button></form>';
+        $rows=self::score_rows($data['rows'],$metric);
+        $body='<p class="description">Top five placements by '.esc_html(strtolower($choices[$metric])).' in the selected period.</p>';
+        if (!$rows) { return self::box('Performance by placement',$body.'<p>No matching activity in this period.</p>','hive-report-ranking',$header); }
+        $tab=in_array($metric,['plays','screen_minutes'],true)?'playback':(in_array($metric,['embed_impressions','embed_clicks'],true)?'web':'visits');
+        $max=$rows[0][0];
+        $body.='<ol class="hive-report-rank-list">';
+        foreach ($rows as [$value,$title,$id]) {
+            $url=HPADS_Engagement::url($f,['placement'=>$id,'tab'=>$tab]);
+            $decimals=$metric==='screen_minutes'?1:0;
+            $body.='<li><div><a href="'.esc_url($url).'">'.esc_html($title).'</a><strong>'.esc_html(HPADS_Engagement::metric($value,true,$decimals)).'</strong></div>';
+            $body.='<span class="hive-report-rank-bar" aria-hidden="true"><i style="width:'.esc_attr((string)round(100*$value/$max,2)).'%"></i></span>';
+            if ($compare && self::ready($compare,$metric)) {
+                $body.='<small class="hwads-widget-comparison">'.esc_html(self::delta($value,self::value($compare['rows'][$id]??[],$metric),$decimals)).' vs comparison</small>';
+            }
+            $body.='</li>';
+        }
+        return self::box('Performance by placement',$body.'</ol>','hive-report-ranking',$header);
+    }
+
+    private static function destinations($data) {
+        $counts=[];
+        foreach ($data['links'] as $placement=>$links) {
+            $row=$data['rows'][$placement]??null;
+            if (!$row) { continue; }
+            foreach ($links as $detail) {
+                $key=$placement."
+".$detail['label']."
+".$detail['url'];
+                $counts[$key]??=['id'=>(int)$placement,'placement'=>$row['title'],'label'=>$detail['label'],'url'=>$detail['url'],'count'=>0];
+                $counts[$key]['count']+=(int)$detail['count'];
+            }
+        }
+        return $counts;
+    }
+
+    static function top_links($data,$f,$compare) {
+        if (!$data['visit_ready']) { return self::box('Most-clicked links','<p>Link reporting is unavailable.</p>'); }
+        $links=array_filter(self::destinations($data),static fn($link)=>$link['count']>0);
+        if (!$links) { return self::box('Most-clicked links','<p>No landing-page link clicks in this period.</p>'); }
+        $prior=$compare && $compare['visit_ready']?self::destinations($compare):null;
+        uasort($links,static fn($a,$b)=>$b['count']<=>$a['count'] ?: strcasecmp($a['label'],$b['label']));
+        $html='<p class="description">Top five links by clicks. Matching links on the same placement are combined across publications.</p><ol class="hive-report-rank-list hive-report-link-rank">';
+        foreach (array_slice($links,0,5,true) as $key=>$link) {
+            $url=HPADS_Engagement::url($f,['placement'=>$link['id'],'tab'=>'visits','link_details'=>$link['id']]).'#hwads-links-'.$link['id'];
+            $html.='<li><div><a href="'.esc_url($url).'">'.esc_html($link['label']).'</a><strong>'.number_format_i18n($link['count']).'</strong></div>';
+            $html.='<small class="hwads-link-destination">'.esc_html($link['placement'].($link['url']?' · '.$link['url']:'')).'</small>';
+            if ($prior!==null) { $html.='<small class="hwads-widget-comparison">'.esc_html(self::delta($link['count'],$prior[$key]['count']??0)).' vs comparison</small>'; }
+            $html.='</li>';
+        }
+        return self::box('Most-clicked links',$html.'</ol>','hive-report-ranking');
+    }
+
     static function render($data,$f,$compare=null) {
         $metrics=['Plays'=>'plays','Website impressions'=>'embed_impressions','QR arrivals'=>'qr','Landing-page link clicks'=>'landing_clicks'];
         if ($f['box']) { $metrics=['Plays'=>'plays','Screen-minutes'=>'screen_minutes','QR arrivals'=>'qr','Landing-page link clicks'=>'landing_clicks']; }
-        echo '<div class="hwads-engagement-kpis">';
-        foreach ($metrics as $title=>$metric) {
-            echo self::kpi($title,$metric,$data,$compare,$metric==='screen_minutes'?1:0);
+        $widgets=[
+            'totals'=>['Key totals',static function()use($metrics,$data,$compare) {
+                echo '<div class="hwads-engagement-kpis">';
+                foreach ($metrics as $title=>$metric) { echo self::kpi($title,$metric,$data,$compare,$metric==='screen_minutes'?1:0); }
+                echo '</div>';
+            }],
+            'trend'=>['Activity over time',static fn()=>print(self::chart('daily',$data['totals']['plays']?'plays':'qr'))],
+            'rankings'=>['Performance by placement',static fn()=>print(self::rankings($data,$f,$compare))],
+            'top_links'=>['Most-clicked links',static fn()=>print(self::top_links($data,$f,$compare))],
+            'hourly'=>['Activity by time of day',static fn()=>print('<details class="hive-report-more-chart"><summary>Activity by time of day</summary>'.self::chart('hourly').'</details>')],
+        ];
+        $visible=$widgets;
+        if (!HPADS_Engagement::snapshot()) {
+            $settings=HPADS_Dashboard_Layout::settings('engagement');
+            HPADS_Dashboard_Layout::controls('engagement',$widgets,$settings,HPADS_Engagement::url($f,['tab'=>'overview']));
+            $visible=HPADS_Dashboard_Layout::visible($widgets,$settings);
+        }
+        $positions=array_flip(array_keys($visible));
+        $paired=isset($positions['rankings'],$positions['top_links']) && abs($positions['rankings']-$positions['top_links'])===1;
+        echo '<div class="hive-overview-widgets">';
+        foreach ($visible as $id=>[$label,$render]) {
+            $half=$paired && in_array($id,['rankings','top_links'],true);
+            echo '<div data-hive-widget="'.esc_attr($id).'"'.($half?' class="hive-overview-half"':'').'>';
+            $render();
+            echo '</div>';
         }
         echo '</div>';
-        echo self::chart('daily',$data['totals']['plays']?'plays':'qr');
-        echo '<details class="hive-report-more-chart"><summary>Activity by time of day</summary>'.self::chart('hourly').'</details>';
+        if (!$visible) { echo '<p class="hive-report-empty">Use Customize widgets to choose what appears in Overview.</p>'; }
         $payload=[
             'daily'=>self::series($data,'daily'),'hourly'=>self::series($data,'hourly'),
             'comparison_daily'=>$compare?self::series($compare,'daily'):null,'comparison_hourly'=>$compare?self::series($compare,'hourly'):null,

@@ -18,7 +18,7 @@
 .hive-report-breadcrumb { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 13px; font-size: 14px; }
 
 .hive-report-filters, .hwads-engagement-panel, .hive-report-placements, .hwads-album-engagement,
-.hwads-rotation-engagement, .hwads-landing-link-details {
+.hwads-rotation-engagement {
     background: #fff;
     border: 1px solid var(--report-border);
     border-radius: 9px;
@@ -106,7 +106,7 @@
 .hwads-engagement-kpis { grid-template-columns: repeat(4,minmax(0,1fr)); margin-bottom: 12px; }
 .hwads-album-landing-totals { grid-template-columns: repeat(2,minmax(0,1fr)); margin-bottom: 12px; }
 .hive-report-breakdowns { grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 12px; align-items: start; }
-.hwads-engagement-panel, .hwads-landing-link-details { margin: 0 0 12px; }
+.hwads-engagement-panel { margin: 0 0 12px; }
 .hwads-engagement-kpis .hwads-engagement-panel, .hwads-album-landing-totals .hwads-engagement-panel { margin: 0; }
 .hwads-widget-heading, .hive-report-section-heading {
     display: flex;
@@ -119,7 +119,7 @@
 .hwads-widget-heading { border-bottom: 1px solid #e8eeeb; }
 .hwads-engagement .hwads-widget-heading h2, .hwads-engagement .hive-report-section-heading h2 { margin: 0; padding: 0; font-size: 16px; line-height: 1.35; font-weight: 650; color: var(--report-ink); }
 .hwads-widget-heading select { min-width: 0; max-width: 100%; margin: 0; }
-.hwads-engagement-panel .inside, .hwads-landing-link-details .inside { margin: 0; padding: 14px 15px; }
+.hwads-engagement-panel .inside { margin: 0; padding: 14px 15px; }
 .hwads-widget-kpi .hwads-widget-heading { border: 0; padding-bottom: 3px; }
 .hwads-engagement .hwads-widget-kpi h2 { font-size: 13px; color: var(--report-muted); }
 .hwads-widget-kpi .inside { padding-top: 0; }
@@ -169,13 +169,18 @@
 .hive-report-qr-sources dl { margin: 5px 0; font-size: 12px; }
 .hive-report-qr-sources dl > div { display: flex; justify-content: space-between; gap: 4px; }
 .hive-report-qr-sources dd { margin: 0; }
-.hwads-view-links { display: block; margin-top: 3px; text-underline-offset: 2px; }
-.hive-report-empty { margin: 0; padding: 14px; color: var(--report-muted); }
-.hwads-landing-link-details { margin-top: 12px; scroll-margin-top: 56px; }
-.hwads-landing-link-details .hndle { padding: 12px 14px; margin: 0; border-bottom: 1px solid var(--report-border); }
-.hwads-link-destination { display: block; color: var(--report-muted); margin-top: 4px; overflow-wrap: anywhere; }
-.hwads-link-sources { margin-top: 6px; text-align: left; }
-.hwads-link-sources table td, .hwads-link-sources table th { padding: 3px 5px; }
+.hive-report-link-accordion { margin-top: 3px; scroll-margin-top: 50px; }
+.hive-report-link-list { min-width: min(238px,100%); padding: 0 9px; margin: 8px 0 0; list-style: none; text-align: left; background: #f5f8f7; border: 1px solid #e3ebe7; border-radius: 6px; }
+.hive-report-link-list li { margin: 0; padding: 8px 0; }
+.hive-report-link-list li + li { border-top: 1px solid var(--report-border); }
+.hive-report-link-item { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 6px 9px; }
+.hwads-engagement .hive-report-link-item strong { color: var(--report-ink); font-size: 13px; overflow-wrap: anywhere; }
+.hive-report-link-count { font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hwads-link-destination { display: block; margin-top: 2px; color: var(--report-muted); overflow-wrap: anywhere; }
+.hwads-link-sources { margin-top: 3px; font-size: 12px; }
+.hwads-link-sources dl { margin: 4px 0 0; }
+.hwads-link-sources dl div { display: flex; justify-content: space-between; gap: 6px; }
+.hwads-link-sources dd { margin: 0; }
 .hwads-album-engagement, .hwads-rotation-engagement { padding: 14px; margin: 12px 0; }
 .hwads-album-engagement > .hwads-widget-kpi { border: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin: 0; }
 .hwads-album-engagement > .hwads-widget-kpi .hwads-widget-heading, .hwads-album-engagement > .hwads-widget-kpi .inside { padding: 0; }
@@ -222,8 +227,34 @@
     .hwads-creative-breakdown thead th:first-child:nth-last-child(2) { width: 66%; }
     .hwads-creative-breakdown thead th { font-size: 12px; }
     .hwads-album-scan-photo { max-width: 100%; }
-    .hwads-landing-link-details table { width: 100%; table-layout: fixed; }
-    .hwads-landing-link-details table td, .hwads-landing-link-details table th { padding: 7px 5px; }
-    .hwads-link-sources table tr { display: grid; grid-template-columns: minmax(0,1fr); }
-    .hwads-link-sources table tr th, .hwads-link-sources table tr td { box-sizing: border-box; width: 100%; padding: 2px; }
+    .hive-report-placement-table tbody tr .hive-report-landing-clicks { grid-column: 1/-1; }
+    .hive-report-link-list { background: #fff; }
+    .hwads-album-landing-totals:has(.hive-report-link-accordion[open]) { grid-template-columns: 1fr; }
+}
+
+@container engagement (min-width: 631px) {
+    #hwads-engagement-panel-visits .hive-report-placement-table { table-layout: fixed; }
+    #hwads-engagement-panel-visits .hive-report-placement-table th:first-child { width: 32%; }
+    #hwads-engagement-panel-visits .hive-report-placement-table thead th:nth-child(2),
+    #hwads-engagement-panel-visits .hive-report-placement-table thead th:nth-child(3) { width: 16%; }
+}
+@container engagement (max-width: 630px) {
+    .hive-report-placement-table tbody tr th:first-child { width: auto; }
+}
+
+.hive-report-rank-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.hive-report-rank-filter select { max-width: 100%; }
+.hive-report-ranking .description { margin: 0 0 8px; }
+.hive-report-rank-list { margin: 0; padding: 0; list-style: none; }
+.hive-report-rank-list > li { padding: 8px 0; margin: 0; }
+.hive-report-rank-list > li + li { border-top: 1px solid #e8eeeb; }
+.hive-report-rank-list > li > div { display: flex; justify-content: space-between; gap: 12px; }
+.hive-report-rank-list a { font-weight: 650; overflow-wrap: anywhere; }
+.hive-report-rank-list strong { font-variant-numeric: tabular-nums; }
+.hive-report-rank-bar { display: block; height: 4px; margin-top: 5px; border-radius: 3px; background: var(--report-tint); }
+.hive-report-rank-bar i { display: block; height: 100%; border-radius: inherit; background: var(--report-accent); }
+@container engagement (min-width: 780px) {
+    .hive-overview-widgets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 12px; }
+    .hive-overview-widgets > div { min-width: 0; grid-column: 1 / -1; }
+    .hive-overview-widgets > .hive-overview-half { grid-column: auto; }
 }

@@ -1,18 +1,6 @@
 (()=>{
 'use strict';
 const root=document.querySelector('.hwads-engagement');if(!root)return;
-root.addEventListener('click',event=>{
- const link=event.target.closest('[data-link-placement]');
- if(!link||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
- const target=document.getElementById(link.getAttribute('aria-controls'));
- if(!target||!root.contains(target))return;
- event.preventDefault();
- root.querySelectorAll('[data-link-details]').forEach(section=>section.hidden=section!==target);
- root.querySelectorAll('[data-link-placement]').forEach(control=>control.setAttribute('aria-expanded',String(control===link)));
- try{history.replaceState(null,'',link.href);}catch{}
- target.focus({preventScroll:true});
- target.scrollIntoView({block:'start'});
-});
 const form=root.querySelector('.hwads-engagement-filters');if(!form)return;
 const optionsNode=form.querySelector('#hwads-engagement-filter-options');
 if(optionsNode){
@@ -45,7 +33,7 @@ form.addEventListener('invalid',event=>{const disclosure=event.target.closest('d
 form.addEventListener('submit',event=>{if(from.value>to.value){event.preventDefault();from.setCustomValidity('The start date must be on or before the end date.');from.reportValidity();}});
 const tabs=[...root.querySelectorAll('[data-engagement-tab]')],nav=root.querySelector('.hwads-engagement-tabs');if(nav&&tabs.length){
 nav.setAttribute('role','tablist');
-const activate=(tab,update=false)=>{const key=tab.dataset.engagementTab;tabs.forEach(t=>{const active=t===tab;t.classList.toggle('nav-tab-active',active);t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;});root.querySelectorAll('[data-engagement-panel]').forEach(p=>p.hidden=p.dataset.engagementPanel!==key);form.querySelector('[name="tab"]').value=key;if(key!=='visits'){root.querySelectorAll('[data-link-details]').forEach(section=>section.hidden=true);root.querySelectorAll('[data-link-placement]').forEach(b=>b.setAttribute('aria-expanded','false'));}if(update){const url=new URL(location.href);url.searchParams.set('tab',key);if(key!=='visits'){url.searchParams.delete('link_details');if(url.hash.startsWith('#hwads-links-'))url.hash='';}try{history.replaceState(null,'',url);}catch{}}};
+const activate=(tab,update=false)=>{const key=tab.dataset.engagementTab;tabs.forEach(t=>{const active=t===tab;t.classList.toggle('nav-tab-active',active);t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;});root.querySelectorAll('[data-engagement-panel]').forEach(p=>p.hidden=p.dataset.engagementPanel!==key);form.querySelector('[name="tab"]').value=key;if(update){const url=new URL(location.href);url.searchParams.set('tab',key);if(key!=='visits'){url.searchParams.delete('link_details');if(url.hash.startsWith('#hwads-links-'))url.hash='';}try{history.replaceState(null,'',url);}catch{}}};
 tabs.forEach((tab,i)=>{tab.setAttribute('role','tab');tab.setAttribute('aria-controls','hwads-engagement-panel-'+tab.dataset.engagementTab);const panel=root.querySelector('#hwads-engagement-panel-'+tab.dataset.engagementTab);panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);tab.addEventListener('click',e=>{if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();activate(tab,true);});tab.addEventListener('keydown',e=>{let next;if(e.key==='ArrowRight')next=(i+1)%tabs.length;else if(e.key==='ArrowLeft')next=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;else return;e.preventDefault();activate(tabs[next],true);tabs[next].focus();});});activate(tabs.find(t=>t.classList.contains('nav-tab-active'))||tabs[0]);
 }
 

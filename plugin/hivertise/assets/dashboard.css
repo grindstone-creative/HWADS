@@ -162,3 +162,5 @@ a.hive-dash-row:hover strong { text-decoration: underline; text-underline-offset
     .hive-dash-thumbnail { flex-basis: 45px; }
     .hive-dash-shortcuts a { min-height: 44px; }
 }
+
+.hive-dash-engagement-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }

@@ -38,6 +38,10 @@ final class HPADS_Workflow {
         if (!empty($ad['parent_id'])) { return ['advertiser',(int)$ad['parent_id']]; }
         return ['company',HPADS_Core::company(HPADS_Core::get($d['location_id'] ?? 0,'location'))];
     }
+    static function owns_advertiser_content($ad) {
+        [$kind,$id]=self::owner_ref($ad);
+        return $kind==='advertiser' && self::team_owns($kind,$id);
+    }
     static function owner_record($ad) { [$type,$id]=self::owner_ref($ad); return HPADS_Core::get($id,$type); }
     static function can_ad($ad,$write=false) {
         if (!current_user_can('hpads_access')) { return false; }

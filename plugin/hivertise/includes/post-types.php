@@ -88,7 +88,7 @@ final class HPADS_Post_Types {
         $page=sanitize_key($_GET['page'] ?? '');
         if (($pagenow==='edit.php' && in_array($_GET['post_type'] ?? '',['hpads_template','hpads_placement'],true) && !isset($_GET['adpoc_ads'])) || ($pagenow==='admin.php' && !isset($_GET['edit']) && in_array($page,['hpads-creative','hpads-templates'],true))) {
             $tab=($_GET['post_type'] ?? '')==='hpads_template' || $page==='hpads-templates'?'templates':'all';
-            $args=array_intersect_key($_GET,array_flip(['s','orderby','order','paged','approval_filter','work_status','post_status','m','adpoc_location','adpoc_venue']));
+            $args=array_intersect_key($_GET,array_flip(['s','orderby','order','paged','approval_filter','work_status','my_ads','post_status','m','adpoc_location','adpoc_venue']));
             wp_safe_redirect(HIVE_URLs::query($args,HPADS_Ad_Library::url($tab)));exit;
         }
         if ($pagenow==='admin.php' && isset($_GET['edit']) && in_array($page,['hpads-creative','hpads-templates','hpads-playlist'],true)) { $type=$page==='hpads-templates'?'hpads_template':($page==='hpads-playlist'?'hpads_playlist':'hpads_placement');wp_safe_redirect(HPADS_Native_Editor::url($type,absint($_GET['edit'])));exit; }

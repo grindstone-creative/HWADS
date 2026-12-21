@@ -1,6 +1,8 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
 /** Role-specific work summaries and device status, scoped to the current actor. */
+require_once __DIR__.'/dashboard-work.php';
+
 final class HPADS_Dashboards {
     static function init() {
         add_action('all_admin_notices',[__CLASS__,'devices'],20);
@@ -31,6 +33,8 @@ final class HPADS_Dashboards {
         $sets=['denied'=>[],'pending'=>[],'rejected'=>[],'draft'=>[],'approved'=>[],'mine'=>[],'templates'=>[]];
         foreach (HPADS_Core::all('creative') as $ad) {
             if (!empty($ad['data']['archived'])) { continue; }
+            if (HPADS_Workflow::advertiser_member() && !HPADS_Placements::is_template($ad) &&
+                !HPADS_Workflow::owns_advertiser_content($ad)) { continue; }
             if (HPADS_Placements::is_template($ad)) { $sets['templates'][$ad['id']]=true; continue; }
             if (HPADS_Approvals::placement($ad)) { $sets[self::placement_status($ad)][$ad['id']]=true; }
         }
@@ -43,7 +47,7 @@ final class HPADS_Dashboards {
 
     static function work_url($status) {
         if (HPADS_Admin::can_section('creative')) {
-            return HIVE_URLs::query('work_status',$status,HPADS_Ad_Library::url('placements'));
+            return HIVE_URLs::query(['work_status'=>$status]+(HPADS_Workflow::advertiser_member()?['my_ads'=>1]:[]),HPADS_Ad_Library::url('placements'));
         }
         return HPADS_Admin::can_section('approvals')
             ? HIVE_URLs::query(['view'=>'all','status'=>$status],HPADS_Admin::url('approvals')) : '';
@@ -159,12 +163,16 @@ final class HPADS_Dashboards {
 
     private static function updates($records) {
         $queues=['scheduled'=>0,'progress'=>0,'attention'=>0];
+        $failures=[];
         foreach ($records as $device) {
             $update=HPADS_Player_Updates::device($device['id']);
             $status=$update['status']??'';
             if ($status==='scheduled') { $queues['scheduled']++; }
             elseif (in_array($status,['queued','downloading','validating','installing','awaiting_health','cancel_requested'],true)) { $queues['progress']++; }
-            elseif (in_array($status,['failed','rolled_back','expired'],true)) { $queues['attention']++; }
+            elseif (in_array($status,['failed','rolled_back','expired'],true)) {
+                $queues['attention']++;
+                $failures[]=[$device['title'],HPADS_Player_Updates::status_label($status)];
+            }
         }
         echo '<section class="hive-dash-panel hive-dash-updates"><div class="hive-dash-heading"><h2>Box software updates</h2>';
         echo '<a href="'.esc_url(HPADS_Admin::url('updates')).'">Open updates</a></div><p class="hive-dash-caption">';
@@ -175,8 +183,15 @@ final class HPADS_Dashboards {
         } else {
             $summary='No pending software updates.';
         }
-        echo esc_html($summary);
-        echo '</p></section>';
+        echo esc_html($summary).'</p>';
+        if ($failures) {
+            echo '<ul class="hive-dash-list">';
+            foreach (array_slice($failures,0,3) as [$device,$status]) {
+                echo '<li><div class="hive-dash-row"><span><strong>'.esc_html($device).'</strong><small>'.esc_html($status).'</small></span></div></li>';
+            }
+            echo '</ul>';
+        }
+        echo '</section>';
     }
 
     private static function destinations($profile,$can_create,$primary=false) {
@@ -206,18 +221,102 @@ final class HPADS_Dashboards {
         echo '</ul></nav>';
     }
 
+    private static function ad_work($profile,$work,$pending,$oversight) {
+        $rows=[];
+        if (in_array($profile,['Designer','Producer'],true)) {
+            $rows[]=['Ad templates',$work['templates'],'Open reusable designs',HPADS_Admin::can_section('creative')?HPADS_Ad_Library::url('templates'):HPADS_Admin::url('shared')];
+        }
+        $rows[]=['Changes requested',$work['rejected'],'Review feedback on submitted ads',self::work_url('rejected')];
+        if ($oversight && HPADS_Admin::can_section('approvals')) {
+            $count=count(array_unique(array_column(array_column($pending,'ad'),'id')));
+            $rows[]=['In review',$count,'Follow venue approval progress',HIVE_URLs::query(['view'=>'all','status'=>'pending'],HPADS_Admin::url('approvals'))];
+        } elseif ($profile!=='Designer') {
+            $rows[]=['In review',$work['pending'],'Open ads awaiting a decision',self::work_url('pending')];
+        }
+        if (HPADS_Admin::can_section('creative')) {
+            $rows[]=['Drafts',$work['draft'],'Continue working on saved ads',self::work_url('draft')];
+            if (HPADS_Workflow::advertiser_member()) {
+                $rows[]=['Published revisions',$work['approved'],'View ads whose saved revision is published',self::work_url('approved')];
+                $rows[]=['Denied',$work['denied'],'View ads declined in review',self::work_url('denied')];
+            }
+        }
+        echo '<section class="hive-dash-panel"><div class="hive-dash-heading"><h2>'.(HPADS_Workflow::advertiser_member()?'My ads by status':'Ad work').'</h2></div>';
+        $rows=array_filter($rows,static fn($row)=>$row[1]||$row[3]);
+        if ($rows) { self::work_rows($rows); }
+        else { echo '<p class="hive-dash-empty">No ads in your workspace yet.</p>'; }
+        echo '</section>';
+    }
+
+    private static function sales() {
+        $advertisers=HPADS_Core::all('advertiser');
+        $missing=array_filter($advertisers,static fn($record)=>!HPADS_Core::ids($record['data']['venues']??[]));
+        echo '<section class="hive-dash-panel"><div class="hive-dash-heading"><h2>Advertiser accounts</h2></div>';
+        self::work_rows([['Advertisers without venues',count($missing),'Connect advertiser accounts to venues',HPADS_Admin::can_section('advertiser')?admin_url('edit.php?post_type=hpads_advertiser'):'']]);
+        if ($missing) {
+            echo '<ul class="hive-dash-list">';
+            foreach (array_slice($missing,0,3) as $record) {
+                if (!HPADS_Core::can($record,true)) { continue; }
+                echo '<li><a class="hive-dash-row" href="'.esc_url(HPADS_Admin::url('advertiser',$record['id'])).'"><strong>'.esc_html($record['title']).'</strong></a></li>';
+            }
+            echo '</ul>';
+        }
+        echo '</section>';
+    }
+
     static function main() {
         $profile=self::profile();
-        $can_review=HPADS_Admin::can_section('approvals');
+        $advertiser=HPADS_Workflow::advertiser_member();
+        $venue=HPADS_Workflow::venue_member();
         $oversight=in_array($profile,['SuperAdmin','HIVE Admin','Account Manager','Venue Admin'],true);
+        $can_review=HPADS_Admin::can_section('approvals');
         $mine=$can_review?self::reviews(true):[];
+        $pending=$can_review?self::reviews():[];
         $can_create=!HPADS_View_As::state() && HPADS_Admin::can_add('creative');
         $create_type=$profile==='Designer'?'hpads_template':'hpads_placement';
-        $pending=$can_review?self::reviews():[];
-        $work=$profile==='Sales'?[]:self::work_totals($mine,$pending);
-        $can_devices=HPADS_Admin::can_section('device');
-        $can_updates=HPADS_Admin::can_section('updates');
-        $records=$can_devices||$can_updates?HPADS_Core::all('device'):[];
+        $widgets=[];
+        if ($can_review && ($oversight || $mine)) {
+            $widgets['approvals']=['Needs your review',static function()use($mine) {
+                echo '<section class="hive-dash-panel hive-dash-queue">';
+                self::approval_queue($mine);
+                echo '</section>';
+            },0];
+        }
+        if ($profile==='Sales') {
+            $widgets['sales']=['Advertiser accounts',[self::class,'sales'],0];
+        } else {
+            $widgets['ad_work']=[$advertiser?'My ads by status':'Ad work',
+                static fn()=>self::ad_work($profile,self::work_totals($mine,$pending),$pending,$oversight),0];
+        }
+        if (HPADS_Admin::can_section('creative') && ($oversight || $venue || $advertiser)) {
+            $widgets['schedule']=[$venue?'Upcoming schedule':'Ending soon',static fn()=>HPADS_Dashboard_Work::schedules($advertiser,$venue),0];
+        }
+        if ($advertiser && HPADS_Admin::can_section('engagement')) {
+            $widgets['ad_engagement']=['Recent ad engagement',[HPADS_Dashboard_Work::class,'recent_engagement'],1];
+        }
+        if (HPADS_Admin::can_section('device')) {
+            $boxes=HPADS_Core::all('device');
+            $widgets['boxes']=['Hivertise Boxes',static fn()=>self::playback($boxes),1];
+            if ($oversight || $venue) { $widgets['usb']=['USB exports & writes',static fn()=>HPADS_Dashboard_Work::usb($boxes),1]; }
+        }
+        if (HPADS_Admin::can_section('updates')) {
+            $widgets['updates']=['Box software updates',static fn()=>self::updates($boxes??HPADS_Core::all('device')),1];
+        }
+        if (HPADS_Admin::can_section('playlist')) {
+            if ($oversight || $venue) {
+                $widgets['playlists']=['Playlist publications',static fn()=>HPADS_Dashboard_Work::publications(HPADS_Core::all('playlist')),1];
+            }
+            if (in_array($profile,['Designer','Producer'],true)) {
+                $widgets['attention']=['Playlists needing attention',static fn()=>HPADS_Dashboard_Work::attention(HPADS_Core::all('playlist')),0];
+            }
+            if (HPADS_Ad_Slots::enabled() && in_array($profile,['Sales','SuperAdmin','HIVE Admin','Account Manager'],true)) {
+                $widgets['bookings']=['Booking expirations',static fn()=>HPADS_Dashboard_Work::paid(HPADS_Core::all('playlist'),false),0];
+                $widgets['availability']=['Available paid slots',static fn()=>HPADS_Dashboard_Work::paid(HPADS_Core::all('playlist'),true),1];
+            }
+        }
+        $settings=HPADS_Dashboard_Layout::settings('dashboard');
+        $visible=HPADS_Dashboard_Layout::visible($widgets,$settings);
+        $main=array_filter($visible,static fn($widget)=>$widget[2]===0);
+        $side=array_filter($visible,static fn($widget)=>$widget[2]===1);
         echo '<div class="hwads-role-dashboard" data-dashboard-role="'.esc_attr($profile).'" data-dashboard-layout="'.($profile==='SuperAdmin'?'approvals-first':'action-focused').'">';
         echo '<header class="hive-dash-header"><div><h1>Hivertise Dashboard</h1><p>'.esc_html($profile).'</p></div>';
         if ($can_create && current_user_can('create_'.$create_type)) {
@@ -225,46 +324,20 @@ final class HPADS_Dashboards {
         }
         echo '</header>';
         self::destinations($profile,$can_create,true);
-        echo '<div class="hive-dash-columns'.($can_devices||$can_updates?' has-sidebar':'').'"><div class="hive-dash-stack">';
-        if ($can_review && ($oversight || $mine)) {
-            echo '<section class="hive-dash-panel hive-dash-queue">';
-            self::approval_queue($mine);
-            echo '</section>';
-        }
-        echo '<section class="hive-dash-panel"><div class="hive-dash-heading"><h2>'.($profile==='Sales'?'Advertiser accounts':'Ad work').'</h2></div>';
-        if ($profile==='Sales') {
-            $advertisers=HPADS_Core::all('advertiser');
-            $missing=count(array_filter($advertisers,static fn($record)=>!HPADS_Core::ids($record['data']['venues']??[])));
-            self::work_rows([['Advertisers without venues',$missing,'Connect advertiser accounts to venues',HPADS_Admin::can_section('advertiser')?admin_url('edit.php?post_type=hpads_advertiser'):'']]);
-        } else {
-            $rows=[];
-            if ($profile==='Designer') {
-                $rows[]=['Ad templates',$work['templates'],'Open reusable designs',HPADS_Admin::can_section('creative')?HPADS_Ad_Library::url('templates'):HPADS_Admin::url('shared')];
-            }
-            $rows[]=['Changes requested',$work['rejected'],'Review feedback on submitted ads',self::work_url('rejected')];
-            if ($can_review && $oversight) {
-                $count=count(array_unique(array_column(array_column($pending,'ad'),'id')));
-                $rows[]=['In review',$count,'Follow venue approval progress',HIVE_URLs::query(['view'=>'all','status'=>'pending'],HPADS_Admin::url('approvals'))];
-            } elseif ($profile!=='Designer') {
-                $rows[]=['In review',$work['pending'],'Open ads awaiting a decision',self::work_url('pending')];
-            }
-            if (HPADS_Admin::can_section('creative')) {
-                $rows[]=['Drafts',$work['draft'],'Continue working on saved ads',self::work_url('draft')];
-            }
-            $rows=array_filter($rows,static fn($row)=>$row[1]||$row[3]);
-            if ($rows) { self::work_rows($rows); }
-            else {
-                echo '<p class="hive-dash-empty">No ads in your workspace yet.</p>';
-            }
-        }
-        echo '</section></div>';
-        if ($can_devices || $can_updates) {
+        HPADS_Dashboard_Layout::controls('dashboard',$widgets,$settings,admin_url('admin.php?page=hpads-dashboard'));
+        echo '<div class="hive-dash-columns'.($main&&$side?' has-sidebar':'').'">';
+        foreach ([$main,$side] as $column) {
+            if (!$column) { continue; }
             echo '<div class="hive-dash-stack">';
-            if ($can_devices) { self::playback($records); }
-            if ($can_updates) { self::updates($records); }
+            foreach ($column as $id=>[$name,$render]) {
+                echo '<div data-hive-widget="'.esc_attr($id).'">';
+                $render();
+                echo '</div>';
+            }
             echo '</div>';
         }
         echo '</div>';
+        if (!$visible) { echo '<p class="hive-dash-empty">Use Customize widgets to choose what appears here.</p>'; }
         self::destinations($profile,$can_create);
         echo '</div>';
     }

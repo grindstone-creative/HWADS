@@ -10,7 +10,7 @@ final class HPADS_Ad_Library {
     }
     static function filters($type,$which) {
         if ($which!=='top' || !in_array($type,['hpads_playlist','hpads_placement'],true)) { return; }
-        foreach (['hivertise_status','hivertise_category'] as $key) {
+        foreach (['hivertise_status','hivertise_category','work_status','my_ads'] as $key) {
             if (isset($_GET[$key]) && is_string($_GET[$key])) {
                 echo '<input type="hidden" name="'.esc_attr($key).'" value="'.esc_attr(sanitize_key($_GET[$key])).'">';
             }
@@ -69,6 +69,8 @@ final class HPADS_Ad_Library {
             if (!HPADS_Core::can($r) || !HPADS_Venue_Workspace::matches_context($r)) { continue; }
             if ($owner && implode(':',HPADS_Workflow::owner_ref($r))!==$owner) { continue; }
             if ($destination && !HPADS_Venue_Workspace::matches_context($r,$scope)) { continue; }
+            if (($_GET['my_ads']??'')==='1' && HPADS_Workflow::advertiser_member() &&
+                !HPADS_Workflow::owns_advertiser_content($r)) { continue; }
             $template=HPADS_Placements::is_template($r);
             if (($tab==='templates' && !$template) || ($tab==='placements' && $template)) { continue; }
             $filter=sanitize_key($_GET['approval_filter'] ?? '');
@@ -77,7 +79,7 @@ final class HPADS_Ad_Library {
                 foreach ($r['data']['locations'] ?? [] as $lid) { if (HPADS_Approvals::context($r,$lid)['status']===$filter) { $match=true;break; } }
                 if (!$match) { continue; }
             }
-            $work=sanitize_key($_GET['work_status']??'');if($work&&in_array($work,['pending','rejected','draft','approved'],true)&&($template||HPADS_Dashboards::placement_status($r)!==$work))continue;
+            $work=sanitize_key($_GET['work_status']??'');if($work&&in_array($work,['pending','rejected','draft','approved','denied'],true)&&($template||HPADS_Dashboards::placement_status($r)!==$work))continue;
             if(class_exists('HPADS_Navigation')&&!HPADS_Navigation::matches($r,sanitize_key($_GET['hivertise_status']??'all')))continue;
             $rows[]=$r;
         }

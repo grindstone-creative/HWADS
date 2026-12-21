@@ -16,7 +16,7 @@ const wp=async code=>(await server.playground.run({code:`<?php require_once '/wo
 
 try {
     await server.playground.writeFile('/wordpress/dashboard-fixture.php',readFileSync(resolve('tests/ad-review-drafts-fixture.php'),'utf8').replace("require __DIR__.'/wp-load.php';","require_once __DIR__.'/wp-load.php';"));
-    const fixture=JSON.parse(await wp(`
+    const seed=await wp(`
         $_GET=['mode'=>'managed'];
         ob_start(); require '/wordpress/dashboard-fixture.php'; $f=json_decode(ob_get_clean(),true);
         $location=HPADS_Core::get($f['location'],'location');
@@ -43,7 +43,12 @@ try {
         ] as [$title,$lid,$type,$enabled,$last_seen]) {
             $box=review_fixture_check(HPADS_Core::put('device',$title,$lid,compact('type','enabled')));
             if ($last_seen) { $wpdb->insert($wpdb->prefix.'hpads_status',['device_id'=>$box,'last_seen'=>$last_seen,'payload'=>'{}']); }
-            if ($title==='Main Bar TV') { update_option('hwads_player_update_'.$box,['status'=>'failed']); }
+            if ($title==='Main Bar TV') {
+                update_option('hwads_player_update_'.$box,['status'=>'failed']);
+                update_option('hive_exports_'.$box,[['id'=>'179aff54f322','location_id'=>$location['id'],'company_id'=>$venue['id']]]);
+                update_option('hive_usb_delivery_'.$box,['location_id'=>$location['id'],'company_id'=>$venue['id'],
+                    'installed'=>['export'=>'179aff54f322','at'=>gmdate('c',time()-600)]]);
+            }
         }
         $ad=HPADS_Core::get($f['id'],'creative');
         $data=$ad['data'];
@@ -54,12 +59,31 @@ try {
             if ($title==='Archived poster') { $saved['archived']=true; }
             $ads[$title]=review_fixture_check(HPADS_Core::put('creative',$title,$f['owner'],$saved));
         }
+        review_fixture_check(HPADS_Core::put('advertiser','Unconnected account',0,['venues'=>[]]));
+        review_fixture_check(HPADS_Core::put('playlist','Review-stage playlist',$location['id'],['purpose'=>'primary','items'=>[
+            ['pending_id'=>$ads['Game night poster'],'pending_by'=>$f['author']['id'],'pending_revision'=>1],
+        ]]));
+        $published=HPADS_Core::get($f['playlist'],'playlist');
+        $version=(int)$published['data']['published_version'];
+        if (!HPADS_Event_Ledger::store('qr',['placement_id'=>$f['id'],'playlist_id'=>$f['playlist'],'version_id'=>$version],['source'=>'client','origin'=>'qr'])) wp_die('Could not seed engagement.');
+        $manifest=HPADS_Core::version($version);
+        $manifest['items'][0]['start_utc']=gmdate('c',time()+2*DAY_IN_SECONDS);
+        $manifest['items'][0]['end_utc']=gmdate('c',time()+3*DAY_IN_SECONDS);
+        if (!$wpdb->insert(HPADS_Core::table(true),['playlist_id'=>$f['playlist'],'manifest'=>wp_json_encode($manifest),'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>1])) wp_die('Could not seed future schedule.');
+        $scheduled=(int)$wpdb->insert_id;
+        $manifest['items'][0]['placement_id']=$ads['Archived poster'];
+        if (!$wpdb->insert(HPADS_Core::table(true),['playlist_id'=>$f['playlist'],'manifest'=>wp_json_encode($manifest),'created_at'=>gmdate('Y-m-d H:i:s'),'created_by'=>1])) wp_die('Could not seed archived engagement.');
+        if (!HPADS_Event_Ledger::store('qr',['placement_id'=>$ads['Archived poster'],'playlist_id'=>$f['playlist'],'version_id'=>(int)$wpdb->insert_id],['source'=>'client','origin'=>'qr'])) wp_die('Could not record archived engagement.');
+        $published['data']['published_version']=$scheduled;
+        review_fixture_check(HPADS_Core::put('playlist',$published['title'],$published['parent_id'],$published['data'],$published['id'],$published['revision']));
         wp_set_current_user($f['author']['id']);
         foreach (array_slice($ads,0,5) as $id) { review_fixture_check(HPADS_Approvals::submit(HPADS_Core::get($id,'creative'))); }
         wp_set_current_user($manager['id']);
         review_fixture_check(HPADS_Approvals::review(HPADS_Core::get($ads['Weekly specials'],'creative'),$location['id'],'rejected','Please update the dates.'));
         echo wp_json_encode($f+compact('manager','designer','sales','ads'));
-    `));
+    `);
+    if (!seed.trimStart().startsWith('{')) { throw new Error(seed.split(/\n(?=\{)/,1)[0].slice(0,900)); }
+    const fixture=JSON.parse(seed);
     browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
     const screens=process.env.HIVERTISE_DASHBOARD_SCREENSHOTS;
     if (screens) { mkdirSync(screens,{recursive:true}); }
@@ -105,11 +129,45 @@ try {
                 assert.equal((await page.request.get(await link.getAttribute('href'))).status(),200);
             }
         }
+        if (role==='Venue Admin') {
+            assert(await dashboard.getByRole('heading',{name:'Upcoming schedule',exact:true}).isVisible());
+            assert(await dashboard.locator('[data-hive-widget="schedule"]').getByText(/Starts.*Draft workflow playlist/).isVisible());
+            assert(await dashboard.locator('[data-hive-widget="playlists"]').getByText(/Version #/).first().isVisible());
+            assert(await dashboard.locator('[data-hive-widget="usb"]').getByText('Latest export 179aff54f322',{exact:true}).isVisible());
+            assert(await dashboard.locator('[data-hive-widget="usb"]').getByText(/Last verified USB write/).isVisible());
+            const editor=dashboard.locator('.hive-layout-editor');
+            await editor.locator('summary').click();
+            await editor.getByRole('checkbox',{name:'Show Upcoming schedule',exact:true}).uncheck();
+            await editor.getByRole('checkbox',{name:'Pin USB exports & writes',exact:true}).check();
+            await editor.getByRole('button',{name:'Move Playlist publications up',exact:true}).click();
+            await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),editor.getByRole('button',{name:'Save layout',exact:true}).click()]);
+            assert.equal(await dashboard.locator('[data-hive-widget="schedule"]').count(),0);
+            assert.equal(await dashboard.locator('.hive-dash-stack').last().locator('[data-hive-widget]').first().getAttribute('data-hive-widget'),'usb');
+            await page.reload();
+            assert.equal(await dashboard.locator('[data-hive-widget="schedule"]').count(),0);
+            await editor.locator('summary').click();
+            await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),editor.getByRole('button',{name:'Restore defaults',exact:true}).click()]);
+            assert(await dashboard.getByRole('heading',{name:'Upcoming schedule',exact:true}).isVisible());
+        }
+        if (role==='Designer') {
+            assert(await dashboard.getByRole('heading',{name:'Playlists needing attention',exact:true}).isVisible());
+            assert(await dashboard.locator('[data-hive-widget="attention"]').getByText('Review-stage playlist',{exact:true}).isVisible());
+        }
         if (role==='Advertiser Admin'||role==='Designer') {
             assert.equal(await dashboard.locator('.hive-dash-playback').count(),0);
             assert.equal(await dashboard.locator('.hive-dash-updates').count(),0);
         }
         if (role==='Advertiser Admin') {
+            const recent=dashboard.locator('[data-hive-widget="ad_engagement"]');
+            assert.equal(await recent.locator('dd').first().textContent(),'2','Archived placements retain their recent engagement');
+            const recentLink=await recent.getByRole('link',{name:'Open Engagement',exact:true}).getAttribute('href');
+            assert(recentLink.includes('owned=1'));
+            const report=await context.newPage();
+            await report.goto(recentLink+'&rank=qr',{waitUntil:'domcontentloaded'});
+            assert(await report.getByText('My placements',{exact:true}).isVisible());
+            assert(await report.locator('[data-hive-widget="rankings"]').getByRole('link',{name:'Archived poster',exact:true}).isVisible());
+            await report.close();
+            assert(await dashboard.locator('[data-hive-widget="schedule"]').getByText(/Ends/).first().isVisible());
             const changes=dashboard.getByRole('link',{name:/Changes requested/});
             assert.equal(await changes.locator('.hive-dash-count').textContent(),'1');
             const drafts=dashboard.getByRole('link',{name:/Drafts/});
@@ -128,6 +186,10 @@ try {
         }
         if (role==='Sales') {
             assert(await dashboard.getByRole('heading',{name:'Advertiser accounts',exact:true}).isVisible());
+            assert(await dashboard.getByRole('link',{name:'Unconnected account',exact:true}).isVisible());
+            assert(await dashboard.locator('[data-hive-widget="bookings"]').getByText('Draft workflow advertiser',{exact:true}).isVisible());
+            assert(await dashboard.locator('[data-hive-widget="availability"]').getByText(/slots available/).first().isVisible());
+            assert.equal(await dashboard.locator('[data-hive-widget="usb"]').count(),0);
         }
         const file=role.toLowerCase().replaceAll(' ','-');
         if (screens && ['SuperAdmin','Venue Admin','Advertiser Admin'].includes(role)) {

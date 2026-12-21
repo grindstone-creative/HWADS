@@ -2,6 +2,7 @@
 require __DIR__.'/wp-load.php';
 if(!current_user_can('manage_options')){http_response_code(403);exit;}
 if(isset($_GET['rename'])&&get_post_type((int)$_GET['rename'])==='hpads_placement')wp_update_post(['ID'=>(int)$_GET['rename'],'post_name'=>sanitize_title($_GET['slug']??'')]);
+if(isset($_GET['prepare_trash'])&&get_post_type((int)$_GET['prepare_trash'])==='hpads_placement'&&!wp_trash_post((int)$_GET['prepare_trash'])){http_response_code(409);exit;}
 if(isset($_GET['theme'])&&wp_get_theme('hwads-base')->exists())switch_theme('hwads-base');
 if(isset($_GET['structure'])){update_option('permalink_structure',$_GET['structure']);flush_rewrite_rules(false);}
 if(isset($_GET['flush']))flush_rewrite_rules(false);

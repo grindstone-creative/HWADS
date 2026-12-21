@@ -33,6 +33,7 @@ final class HPADS_Post_Types {
         if ($type==='hpads_playlist') { return 'playlist'; }
         if (isset(self::KINDS[$type])) { return in_array($type,['hpads_template','hpads_placement'],true)?'creative':self::KINDS[$type]; }
         $page=sanitize_key($_GET['page'] ?? '');
+        if ($page==='hivertise-remove-ad') { return 'creative'; }
         if (in_array($page,['hpads-updates','hwads-pending-playback'],true)) { return 'device'; }
         foreach (array_keys(HPADS_Admin::PAGES) as $section) { if ($page==='hpads-'.$section) { return $section; } }
         return null;
@@ -46,7 +47,12 @@ final class HPADS_Post_Types {
         if (!in_array($cap,['edit_post','read_post','delete_post'],true) || empty($args[0])) { return $caps; }
         $p=get_post($args[0]);if (!$p || !isset(self::TYPES[$p->post_type])) { return $caps; }
         // HIVE record checks are based on the logged-in actor, matching native admin requests.
-        if($cap==='delete_post'&&(int)$uid===get_current_user_id()&&class_exists('HPADS_Ad_Trash')&&$p->post_type==='hpads_placement'){if($p->post_status==='trash'){$r=self::record($p->ID);return $r&&!HPADS_View_As::state()&&HPADS_Workflow::can_ad($r,true)?['hpads_access']:['do_not_allow'];}return HPADS_Ad_Trash::eligible($p)?['hpads_access']:['do_not_allow'];}
+        if($cap==='delete_post'&&(int)$uid===get_current_user_id()&&class_exists('HPADS_Ad_Trash')&&$p->post_type==='hpads_placement'){
+            if($p->post_status==='trash'){$r=self::record($p->ID);return $r&&!HPADS_View_As::state()&&HPADS_Workflow::can_ad($r,true)?['hpads_access']:['do_not_allow'];}
+            // The Ads list uses a separate confirmation page for deletion.
+            if (($GLOBALS['pagenow']??'')==='edit.php') { return ['do_not_allow']; }
+            return HPADS_Ad_Trash::eligible($p)?['hpads_access']:['do_not_allow'];
+        }
         if ((int)$uid!==get_current_user_id() || $cap==='delete_post') { return ['do_not_allow']; }
         $r=self::record($p->ID);if($r && $cap==='edit_post' && $p->post_type==='hpads_playlist' && class_exists('HPADS_Ad_Slots') && HPADS_Ad_Slots::playlist($r) && HPADS_Core::can($r))return ['hpads_access'];if (!$r && HPADS_Native_Editor::supports($p->post_type) && (int)$p->post_author===(int)$uid && HPADS_Admin::can_add(self::KINDS[$p->post_type])) { return ['hpads_access']; }return $r && HPADS_Core::can($r,$cap==='edit_post')?['hpads_access']:['do_not_allow'];
     }

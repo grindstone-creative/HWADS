@@ -98,8 +98,8 @@ final class HPADS_Placement_Archive {
         return (int)($item['placement_id']??$item['creative_id']??0);
     }
 
-    static function change($id,$revision,$repair=false) {
-        return HPADS_Ad_Slots::locked(function()use($id,$revision,$repair) {
+    static function change($id,$revision,$repair=false,$archive_only=false) {
+        return HPADS_Ad_Slots::locked(function()use($id,$revision,$repair,$archive_only) {
             $ad=HPADS_Playlist_Limits::fresh($id,'creative');
             if (!$ad || HPADS_View_As::state() || !HPADS_Workflow::can_ad($ad,true) || HPADS_Placements::is_template($ad)) {
                 return HPADS_Core::error('Ad unavailable.',403);
@@ -109,7 +109,7 @@ final class HPADS_Placement_Archive {
             }
             $archived=!empty($ad['data']['archived']);
             if ($archived && !empty($ad['data']['archive_detached'])) {
-                if ($repair) { return true; }
+                if ($repair || $archive_only) { return true; }
                 $data=$ad['data'];
                 unset($data['archived'],$data['archive_detached']);
                 $result=HPADS_Core::put('creative',$ad['title'],$ad['parent_id'],$data,$id,$revision);
@@ -127,13 +127,13 @@ final class HPADS_Placement_Archive {
             }
             $ids=array_values(array_unique(array_filter($ids)));
             sort($ids,SORT_NUMERIC);
-            return self::lock_playlists($ids,function()use($ad,$ids,$slots,$archived,$repair) {
-                return self::detach($ad,$ids,$slots,!$archived||$repair);
+            return self::lock_playlists($ids,function()use($ad,$ids,$slots,$archived,$repair,$archive_only) {
+                return self::detach($ad,$ids,$slots,!$archived||$repair||$archive_only);
             });
         });
     }
 
-    private static function lock_playlists($ids,$run) {
+    static function lock_playlists($ids,$run) {
         if (!$ids) { return $run(); }
         $id=array_shift($ids);
         return HPADS_Playlist_Limits::locked($id,static function()use($ids,$run) {
@@ -227,6 +227,7 @@ final class HPADS_Placement_Archive {
                 }
             }
             $data=$ad['data'];
+            if ($processed || !empty($data['rotation_id'])) { $data['had_playlist_assignment']=true; }
             if (!empty($data['community_submission'])) {
                 $flyer=(int)$data['community_submission'];
                 $record=HPADS_Community_Sections::info($flyer);

@@ -1,3 +1,7 @@
+## 0.0.76
+
+- Ads now offers **Delete…** with a confirmation step. Unused placements can be permanently deleted. Placements with tracking, playlist history, or bookings are archived when they are clear of current and scheduled playback.
+
 ## 0.0.75
 
 - Use **Archive ads** in Ads and **Restore ads** in Archived. Bulk results identify skipped ads and explain why they were skipped.

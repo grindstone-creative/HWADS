@@ -17,11 +17,14 @@ try{
  await page.locator('#hwads-links-12 .hwads-link-sources summary').last().click();assert.equal(await page.locator('#hwads-links-12 .hwads-link-sources').last().getAttribute('open'),'');
  await page.screenshot({path:'/private/tmp/hwads-landing-links-implemented.png',fullPage:true});
  await page.locator('[data-engagement-tab="playback"]').click();assert.equal(await page.locator('#hwads-links-12').isVisible(),false);
- const headers=await page.locator('[data-engagement-panel="playback"] th').allTextContents();assert.deepEqual(headers,['Placement','Thumbnail','Plays','Screen-minutes']);
+ const headers=await page.locator('[data-engagement-panel="playback"] thead th').allTextContents();assert.deepEqual(headers,['Placement','Plays','Screen-minutes']);
  const link=page.locator('[data-engagement-panel="playback"] tbody a').first();const href=await link.getAttribute('href');assert(href.includes('placement=11')&&href.includes('from=')&&href.includes('to='));
+ await page.locator('[data-engagement-tab="overview"]').click();
  assert.equal(await page.locator('[data-engagement-chart="daily"] svg').count(),1);assert.equal(await page.locator('[data-engagement-chart="hourly"] svg').count(),1);
  await page.locator('[data-engagement-chart="daily"] [data-chart-select]').selectOption('plays');assert((await page.locator('[data-engagement-chart="daily"] [data-chart-summary]').innerText()).includes('6 plays'));
+ await page.locator('.hive-report-more-chart > summary').click();
  await page.locator('[data-engagement-chart="hourly"] [data-chart-select]').selectOption('landing_clicks');assert((await page.locator('[data-engagement-chart="hourly"] [data-chart-summary]').innerText()).includes('4 landing-page link clicks'));assert.equal(await page.locator('option[value="landing_link"]').count(),0);assert(!(await page.locator('body').innerText()).includes('Website-button clicks'));
+ await page.locator('.hive-report-compare > summary').click();
  await page.locator('[name="compare"]').check();assert.equal(await page.locator('[data-comparison-controls]').isVisible(),true);assert.equal(await page.locator('[name="compare_from"]').getAttribute('readonly'),'');
  await page.selectOption('[name="compare_mode"]','custom');assert.equal(await page.locator('[name="compare_from"]').getAttribute('readonly'),null);await page.locator('[name="compare"]').uncheck();
  await preset.selectOption('30');await page.screenshot({path:process.env.ENGAGEMENT_SCREENSHOT||'/tmp/hwads-engagement-implemented.png',fullPage:true});

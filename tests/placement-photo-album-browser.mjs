@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
@@ -111,7 +111,9 @@ try {
     await page.goto(engagement, {waitUntil:'domcontentloaded'});
     const reportTabs = page.locator('[data-engagement-tab]');
     const scansByPhoto = page.getByRole('region', {name:'Scans by photo'});
-    assert.equal(await reportTabs.count(),3);
+    assert.equal(await reportTabs.count(),4);
+    assert(await page.getByRole('tab',{name:'Overview',selected:true}).isVisible());
+    assert(await page.getByRole('heading',{name:'Activity over time',exact:true}).isVisible());
     assert.equal(await scansByPhoto.count(),0,'All placements should only show placement totals');
     await reportTabs.filter({hasText:'QR & landing'}).click();
     await page.locator('[data-engagement-panel="visits"]').getByRole('link', {name:'Ad with a movable QR',exact:true}).click();
@@ -291,6 +293,24 @@ try {
         await page.screenshot({path:'/private/tmp/hivertise-072-wp/rotation-report-'+viewport.width+'.png'});
     }
     console.log('Verified separate website, QR and playback reporting for creatives in one placement.');
+
+    const engagementScreens=process.env.HIVERTISE_ENGAGEMENT_SCREENSHOTS;
+    if (engagementScreens) {
+        mkdirSync(engagementScreens,{recursive:true});
+        await page.setViewportSize({width:1440,height:940});
+        await page.goto(engagement,{waitUntil:'networkidle'});
+        await page.locator('[data-engagement-chart="daily"] svg').waitFor();
+        await page.screenshot({path:resolve(engagementScreens,'overview-desktop.png')});
+        await page.getByRole('tab',{name:'QR & landing'}).click();
+        await page.getByRole('tabpanel',{name:'QR & landing'}).getByText('Sources',{exact:true}).first().click();
+        await page.screenshot({path:resolve(engagementScreens,'qr-landing-desktop.png')});
+        await page.setViewportSize({width:390,height:850});
+        await page.goto(engagement+'&record=placement:'+f.ad+'&tab=visits',{waitUntil:'networkidle'});
+        assert(await scansByPhoto.isVisible());
+        assert.equal(await reportTabs.evaluateAll(tabs=>new Set(tabs.map(tab=>Math.round(tab.getBoundingClientRect().top))).size),1);
+        assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2));
+        await page.screenshot({path:resolve(engagementScreens,'photo-scans-mobile.png'),fullPage:true});
+    }
 
     const shuffle = base + '/album-fixture.php' + details + '&shuffle=1';
     for (const [random, first, preview] of [[0,'Group A',false],[0.02,'Group B',false],[0.02,'Group A',true]]) {

@@ -9,3 +9,5 @@
 - On every authorized version update follow docs/RELEASE-WORKFLOW.md: reconcile source, test, allocate a new version, package without overwriting, commit and push source/tests/docs/ZIP/checksum, then verify the remote commit. Report blockers honestly. Synchronization never implies deployment.
 
 - Form design: put labels above controls, align field widths, use consistent spacing and grouped sections, and check desktop/mobile layouts. Keep explanatory text below fields rather than inline with inputs.
+
+- **Verify the exact screen before changing it.** When a follow-up says “the dashboard,” “the report,” or “this page,” use the task it refers to and the most recent concrete screen the user asked about to identify the WordPress menu path. Check that page in local WordPress and include a screenshot from that exact page. Engagement (playback, embeds, QR scans, and landing-page activity) and Hivertise → Dashboard (role-based work) are separate screens. Keep changes on the requested screen unless the user expands the scope. Clearly distinguish implemented screens from design previews.

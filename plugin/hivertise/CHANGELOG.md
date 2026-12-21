@@ -1,3 +1,7 @@
+## 0.0.78
+
+- Engagement opens with a summary and activity chart. Playback, Website embeds, and QR & landing have their own tabs. Placement reports show QR sources and landing-page links on demand, and use stacked rows on phones.
+
 ## 0.0.77
 
 - The Hivertise Dashboard puts assigned approvals, requested changes and drafts within reach. Hivertise Box check-ins and updates appear for people who manage them.

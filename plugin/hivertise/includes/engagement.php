@@ -3,6 +3,7 @@ if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/engagement-widgets.php';
 /** Read-only, permission-scoped engagement dashboard. No public telemetry grants enter HTML. */
 final class HPADS_Engagement {
+    const TABS=['overview'=>'Overview','playback'=>'Playback','web'=>'Website embeds','visits'=>'QR & landing'];
     const METRICS=['plays','elapsed_ms','observations','assessed','client','client_clicks','third_party','third_party_clicks','unknown','unknown_clicks','local','local_clicks','remote','remote_clicks','qr','qr_box','qr_client','qr_third_party','qr_unknown','qr_legacy','landing','landing_link','landing_content','landing_clicks','link','landing_box','landing_client','landing_third_party','landing_unknown','landing_link_box','landing_link_client','landing_link_third_party','landing_link_unknown'];
     static function init() {
         add_action('admin_enqueue_scripts',function(){if(!in_array($_GET['page']??'',['hwads-engagement','hpads-dashboard','hpads-snapshot-report'],true))return;wp_enqueue_script('hwads-video-thumbnails',plugins_url('assets/video-thumbnails.js',HPADS_FILE),[],HPADS_VERSION,true);wp_enqueue_style('hwads-engagement',plugins_url('assets/engagement.css',HPADS_FILE),[],HPADS_VERSION);wp_enqueue_script('hwads-engagement',plugins_url('assets/engagement.js',HPADS_FILE),[],HPADS_VERSION,true);});
@@ -85,7 +86,8 @@ final class HPADS_Engagement {
             if(!HPADS_Analytics::dates($cf,$ct)||$cf<$today->modify('-89 days')->format('Y-m-d')||$ct>$today->format('Y-m-d'))return HPADS_Core::error('Comparison dates must be within the last 90 days, ending today or earlier.');
             $f['compare_from']=$cf;$f['compare_to']=$ct;
         }
-        $f['tab']=in_array($in['tab']??'',['playback','web','visits'],true)?$in['tab']:'playback';
+        $requested=$in['tab']??'';
+        $f['tab']=is_string($requested)&&isset(self::TABS[$requested])?$requested:($f['placement']?'playback':'overview');
         return $f;
     }
     static function ids($values) { return implode(',',array_map('intval',array_keys($values)))?:'0'; }
@@ -234,7 +236,7 @@ final class HPADS_Engagement {
             if($type==='visits'&&in_array($r['channel'],['landing','landing_link'],true)){$visit_source=in_array($r['source'],['box','client','third_party'],true)?$r['source']:'unknown';$add($id,$r['channel'].'_'.$visit_source,$r['n'],$r['report_day'],$r['event_hour']);}
             if($type==='visits'&&$r['source']==='box'&&in_array($r['channel'],['qr','qr_legacy'],true)){
                 $box=(int)($r['device_id']??0);if($box&&!isset($catalog['boxes'][$box]))$box=0;
-                if(!isset($result['boxes'][$box]))$result['boxes'][$box]=['title'=>$box?$catalog['boxes'][$box]['title']:'Unassigned / unavailable Hive device identity','qr'=>0];
+                if(!isset($result['boxes'][$box]))$result['boxes'][$box]=['title'=>$box?$catalog['boxes'][$box]['title']:'Unassigned / unavailable Hivertise Box identity','qr'=>0];
                 $result['boxes'][$box]['qr']+=(int)$r['n'];
             }
             if($r['source']==='third_party'&&$r['partner']!==''){$partner=$r['partner'];if(!isset($result['partners'][$partner]))$result['partners'][$partner]=['impressions'=>0,'clicks'=>0,'qr'=>0,'landing'=>0,'landing_link'=>0];$pk=$type==='web'?($r['event_kind']==='click'?'clicks':'impressions'):(in_array($r['channel'],['qr','qr_legacy'],true)?'qr':(in_array($r['channel'],['landing','landing_link'],true)?$r['channel']:null));if($pk)$result['partners'][$partner][$pk]+=(int)$r['n'];}
@@ -277,19 +279,21 @@ final class HPADS_Engagement {
         echo '<p class="description">Counts show activity attributed to each creative'.($f['compare']?' in the current date range':'').'.</p></section>';
     }
     private static function creative_table($row_label,$label_id,$rows,$metrics) {
-        echo '<table aria-labelledby="'.esc_attr($label_id).'" class="widefat striped hwads-creative-breakdown"><thead><tr><th scope="col">'.esc_html($row_label).'</th>';
+        echo '<table role="table" aria-labelledby="'.esc_attr($label_id).'" class="widefat striped hwads-creative-breakdown"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">'.esc_html($row_label).'</th>';
         foreach ($metrics as [$label]) {
-            echo '<th scope="col">'.esc_html($label).'</th>';
+            echo '<th scope="col" role="columnheader">'.esc_html($label).'</th>';
         }
-        echo '</tr></thead><tbody>';
+        echo '</tr></thead><tbody role="rowgroup">';
         foreach ($rows as $row) {
-            echo '<tr><th scope="row">';
+            echo '<tr role="row"><th scope="row" role="rowheader">';
             if (!empty($row['url'])) {
                 echo '<img class="hwads-album-scan-photo" src="'.esc_url($row['url']).'" alt="" width="64" height="36" loading="lazy">';
             }
             echo esc_html($row['title']).'</th>';
             foreach ($metrics as $metric=>[$label,$ready]) {
-                echo '<td>'.esc_html(self::metric($row[$metric],$ready)).'</td>';
+                echo '<td role="cell">';
+                if (count($metrics)>1) { echo '<span class="hive-report-mobile-label" aria-hidden="true">'.esc_html($label).'</span>'; }
+                echo '<strong>'.esc_html(self::metric($row[$metric],$ready)).'</strong></td>';
             }
             echo '</tr>';
         }
@@ -299,7 +303,9 @@ final class HPADS_Engagement {
     static function select($label,$name,$records,$selected,$all) { echo '<label class="hwads-filter-'.esc_attr($name).'">'.esc_html($label).'<select name="'.esc_attr($name).'"><option value="0">'.esc_html($all).'</option>';foreach($records as $r)echo '<option value="'.(int)$r['id'].'" '.selected($selected,$r['id'],false).'>'.esc_html($r['title']).'</option>';echo '</select></label>'; }
     static function page() {
         if(!self::snapshot()&&(!current_user_can('hpads_access')||!HPADS_Admin::can_section('engagement')))wp_die('Engagement unavailable.','HIVE',['response'=>403]);
-        $catalog=self::catalog();$f=self::filters(wp_unslash($_GET),$catalog);echo '<div class="wrap hwads-engagement"><h1>'.(self::snapshot()?'Snapshot Engagement':'Engagement').'</h1>';
+        $catalog=self::catalog();
+        $f=self::filters(wp_unslash($_GET),$catalog);
+        echo '<div class="wrap hwads-engagement"><header class="hive-report-header"><h1>'.(self::snapshot()?'Snapshot Engagement':'Engagement').'</h1></header><hr class="wp-header-end">';
         if ($snapshot=self::snapshot()) echo '<p>Imported observations for '.esc_html($snapshot['from'].' through '.$snapshot['to']).' · '.number_format_i18n($snapshot['count']).' rows. This report uses the imported snapshot.</p>';
         if ($snapshot && !is_wp_error($f)) {
             $outside = $f['from'] < $snapshot['from'] || $f['to'] > $snapshot['to'] ||
@@ -308,38 +314,54 @@ final class HPADS_Engagement {
         }
         if(is_wp_error($f)){echo '<div class="notice notice-error"><p>'.esc_html($f->get_error_message()).'</p></div></div>';return;}
         $title=$f['placement']?$catalog['placements'][$f['placement']]['title']:'';
-        if($title)echo '<h2>'.esc_html($title).'</h2><p><a href="'.esc_url(self::url($f,['placement'=>0,'record'=>'','id'=>0])).'">← All accessible placements</a></p>';
-        echo '<form method="get" class="hwads-engagement-filters"><input type="hidden" name="page" value="'.esc_attr(self::report_page()).'"><input type="hidden" name="tab" value="'.esc_attr($f['tab']).'"><div class="hwads-engagement-filter-grid">';
+        if ($title) {
+            echo '<nav class="hive-report-breadcrumb" aria-label="Placement"><a href="'.esc_url(self::url($f,['placement'=>0,'record'=>'','id'=>0])).'">All placements</a><span aria-hidden="true">›</span><strong>'.esc_html($title).'</strong></nav>';
+        }
+        echo '<form method="get" class="hwads-engagement-filters hive-report-filters"><input type="hidden" name="page" value="'.esc_attr(self::report_page()).'"><input type="hidden" name="tab" value="'.esc_attr($f['tab']).'"><div class="hive-report-date-grid">';
+        echo '<label class="hwads-filter-preset">Date range<select data-engagement-preset><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="month">This month</option><option value="custom" selected>Custom range</option></select></label>';
+        $today=new DateTimeImmutable('today',wp_timezone());
+        $min=$today->modify('-89 days')->format('Y-m-d');$max=$today->format('Y-m-d');
+        foreach (['from'=>'From','to'=>'Through'] as $key=>$label) {
+            echo '<label class="hwads-filter-'.$key.'">'.esc_html($label).'<input required type="date" name="'.$key.'" value="'.esc_attr($f[$key]).'" min="'.$min.'" max="'.$max.'"></label>';
+        }
+        echo '<div class="hwads-filter-apply">';submit_button('Apply filters','primary','submit',false);echo '</div></div>';
+        echo '<div class="hive-report-filter-extras">';
+        $scope=[];
+        foreach (['venue'=>'venues','location'=>'locations','playlist'=>'playlists','placement'=>'placements','box'=>'boxes'] as $key=>$bucket) {
+            if ($f[$key]) { $scope[]=$catalog[$bucket][$f[$key]]['title']; }
+        }
+        echo '<details class="hive-report-scope"><summary>Report scope <span>'.esc_html($scope?implode(' · ',$scope):'All accessible placements').'</span></summary><div class="hwads-engagement-filter-grid">';
         self::select('Venue','venue',$catalog['venues'],$f['venue'],'All accessible venues');
-        $locations=array_filter($catalog['locations'],function($r)use($f){return !$f['venue']||(int)$r['parent_id']===$f['venue'];});
+        $locations=array_filter($catalog['locations'],static fn($r)=>!$f['venue']||(int)$r['parent_id']===$f['venue']);
         self::select('Location','location',$locations,$f['location'],'All accessible locations');
-        $playlists=array_filter($catalog['playlists'],function($r)use($f,$catalog){return self::playlist_matches((int)$r['id'],$f,$catalog);});
-        self::select('Playlist','playlist',$playlists,$f['playlist'],'All accessible playlists');self::placement_select($catalog,$f);
-        echo '<label class="hwads-filter-preset">Date range<select data-engagement-preset><option value="1">Today</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="month">This month</option><option value="custom" selected>Custom range</option></select></label>';
-        $today=new DateTimeImmutable('today',wp_timezone());$min=$today->modify('-89 days')->format('Y-m-d');$max=$today->format('Y-m-d');
-        foreach(['from'=>'From','to'=>'Through'] as $key=>$label)echo '<label class="hwads-filter-'.$key.'">'.esc_html($label).'<input required type="date" name="'.$key.'" value="'.esc_attr($f[$key]).'" min="'.$min.'" max="'.$max.'"></label>';
+        $playlists=array_filter($catalog['playlists'],static fn($r)=>self::playlist_matches((int)$r['id'],$f,$catalog));
+        self::select('Playlist','playlist',$playlists,$f['playlist'],'All accessible playlists');
+        self::placement_select($catalog,$f);
+        self::select('Hivertise Box','box',$catalog['boxes'],$f['box'],'All accessible Boxes');
+        echo '</div></details>';
+        echo '<details class="hive-report-compare" '.($f['compare']?'open':'').'><summary>Date comparison</summary>';
         echo '<label class="hwads-engagement-compare-toggle"><input type="checkbox" name="compare" value="1" '.($f['compare']?'checked':'').'> Compare dates</label>';
         echo '<div class="hwads-engagement-comparison-grid" data-comparison-controls '.(!$f['compare']?'hidden':'').'><label class="hwads-filter-compare-mode">Compare with<select name="compare_mode"><option value="previous" '.selected($f['compare_mode'],'previous',false).'>Previous period</option><option value="custom" '.selected($f['compare_mode'],'custom',false).'>Custom dates</option></select></label>';
-        foreach(['compare_from'=>'Comparison from','compare_to'=>'Comparison through'] as $key=>$label)echo '<label data-comparison-date>'.esc_html($label).'<input type="date" name="'.$key.'" value="'.esc_attr($f[$key]).'" min="'.$min.'" max="'.$max.'"></label>';
-        echo '</div><div class="hwads-filter-apply">';submit_button('Apply filters','primary','submit',false);echo '</div></div>';
-        echo '<details class="hwads-box-filter" '.($f['box']?'open':'').'><summary>Hive device filter</summary>';self::select('Hive device','box',$catalog['boxes'],$f['box'],'All accessible Hive devices');echo '</details>';
+        foreach (['compare_from'=>'Comparison from','compare_to'=>'Comparison through'] as $key=>$label) {
+            echo '<label data-comparison-date>'.esc_html($label).'<input type="date" name="'.$key.'" value="'.esc_attr($f[$key]).'" min="'.$min.'" max="'.$max.'"></label>';
+        }
+        echo '</div></details></div>';
         $choices=['venues'=>[],'locations'=>[],'playlists'=>[],'placements'=>[],'memberships'=>$catalog['memberships'],'playlist_locations'=>$catalog['playlist_locations']];
         foreach(['venues','locations','playlists','placements'] as $bucket)foreach($catalog[$bucket] as $id=>$r)$choices[$bucket][]=['id'=>$id,'title'=>$r['title'],'parent_id'=>(int)($r['parent_id']??0)];
-        echo '<script type="application/json" id="hwads-engagement-filter-options">'.wp_json_encode($choices,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script><p class="description">'.esc_html($f['from'].' through '.$f['to'].' · '.wp_timezone_string()).' · Last 90 days available. Web filters use the published playlist’s location.</p></form>';
-        $data=self::data($f,$catalog);if($f['box'])echo '<p class="description">Hive device selection includes its recorded playback and Hive device-attributed QR/landing activity. Website embeds have no Hive device assignment and are excluded. Historical records without Hive device attribution are excluded.</p>';if(is_wp_error($data)){echo '<div class="notice notice-error"><p>'.esc_html($data->get_error_message()).'</p></div></div>';return;}
+        echo '<script type="application/json" id="hwads-engagement-filter-options">'.wp_json_encode($choices,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) .'</script></form>';
+        $data=self::data($f,$catalog);if($f['box'])echo '<p class="description">The selected Hivertise Box filters playback and QR or landing activity attributed to that Box.</p>';if(is_wp_error($data)){echo '<div class="notice notice-error"><p>'.esc_html($data->get_error_message()).'</p></div></div>';return;}
         $comparison=null;if($f['compare']){$cf=$f;$cf['from']=$f['compare_from'];$cf['to']=$f['compare_to'];$comparison=self::data($cf,$catalog);if(is_wp_error($comparison)){echo '<div class="notice notice-error"><p>'.esc_html($comparison->get_error_message()).'</p></div></div>';return;}}
         $link_details=is_scalar($_GET['link_details']??null)?absint($_GET['link_details']):0;
-        if ($f['placement']) { self::table($data,$f,$comparison,$link_details); }
-        HPADS_Engagement_Widgets::render($data,$f,$comparison);self::report_notes($data,$comparison);
-        if (!$f['placement']) { self::table($data,$f,$comparison,$link_details); }
-        self::sources($data);echo '<p class="description">Counts describe recorded events, not unique viewers or guaranteed exposure. Offline uploads can delay totals; missing reports do not establish that no playback occurred. Screen time includes all reported playback, even when a video has not qualified as one play. QR arrivals, landing loads and clicks can overlap and must not be added together.</p>';
-        echo '<p class="description">Venue website and third-party classifications follow the issued embed code. Impressions require one second of visible media. Landing-page link clicks include published content links and the advertiser’s external URL. Use View links to see each destination separately. Source follows the issued link. Counts represent recorded actions, not unique visitors or confirmed purchases.</p></div>';
+        if ($comparison) { HPADS_Engagement_Widgets::periods($f); }
+        self::table($data,$f,$comparison,$link_details);
+        self::report_notes($data,$comparison);
+        echo '</div>';
     }
     static function panel($title,$content,$note) { echo '<section class="postbox hwads-engagement-panel"><h2 class="hndle">'.esc_html($title).'</h2><div class="inside">'.$content.'<p class="description">'.esc_html($note).'</p></div></section>'; }
     static function stat($label,$value,$large=false) { return '<div class="hwads-engagement-stat"><div class="'.($large?'hwads-engagement-value':'hwads-engagement-number').'">'.esc_html($value).'</div><span>'.esc_html($label).'</span></div>'; }
     static function report_notes($data,$comparison=null) {
         $t=$data['totals'];
-        echo '<details class="hwads-engagement-quality"><summary>Measurement coverage & limitations</summary><p>Totals include recorded activity only. A displayed zero means no matching records were found; it does not prove that no activity occurred. Collection completeness is not verified by this report.</p><ul><li>QR arrivals and embedded-ad clicks record requests to HIVE. They do not confirm that an external destination loaded, a purchase occurred, or a person physically scanned a code.</li><li>Landing loads record page requests, not confirmation that every element rendered. Embed impressions require visible media; blocked requests and interrupted connections can leave gaps.</li><li>Unknown means attribution was absent or unavailable. Partner attribution is shown only when supplied. Missing historical attribution cannot be reconstructed reliably.</li><li>Offline Hive device uploads can arrive later. Missing uploads and undetectable collection failures cannot be interpreted as zero playback.</li><li>Counts are events, not unique people. QR arrivals, landing loads and link clicks may describe steps in the same visit and must remain separate.</li></ul></details>';
+        echo '<details class="hwads-engagement-quality"><summary>Measurement coverage & limitations</summary><p>Totals include recorded activity only. A displayed zero means no matching records were found; it does not prove that no activity occurred. Collection completeness is not verified by this report.</p><ul><li>QR arrivals and embedded-ad clicks record requests to HIVE. They do not confirm that an external destination loaded, a purchase occurred, or a person physically scanned a code.</li><li>Landing loads record page requests, not confirmation that every element rendered. Embed impressions require visible media; blocked requests and interrupted connections can leave gaps.</li><li>Unknown means attribution was absent or unavailable. Partner attribution is shown only when supplied. Missing historical attribution cannot be reconstructed reliably.</li><li>Offline Hive device uploads can arrive later. Missing uploads and undetectable collection failures cannot be interpreted as zero playback.</li><li>Counts are events, not unique people. QR arrivals, landing loads and link clicks may describe steps in the same visit and must remain separate. Embed impressions require one second of visible media. Landing-page link clicks include links in published content and the advertiser’s external URL.</li></ul></details>';
         foreach(['screen_ready'=>'Playback','web_ready'=>'Embed','visit_ready'=>'QR and landing'] as $key=>$label)if(!$data[$key])echo '<div class="notice notice-warning inline"><p>'.esc_html($label).' storage is not ready. These metrics are unavailable, not zero.</p></div>';
         $failure=get_option('hwads_engagement_last_write_failure',[]);
         if(is_array($failure)&&is_numeric($failure['at']??null)&&(int)$failure['at']>=time()-DAY_IN_SECONDS&&in_array($failure['stream']??'', ['Embed','QR and landing'],true))echo '<div class="notice notice-warning inline"><p>'.esc_html($failure['stream']).' collection reported a storage failure within the last 24 hours. This is a site-wide warning; whether the selected report was affected is unknown. Some events may be missing. This warning cannot detect every collection failure.</p></div>';
@@ -349,39 +371,123 @@ final class HPADS_Engagement {
         if($comparison){$prior_rules=array_keys($comparison['rules']);sort($prior_rules);if($prior_rules)echo '<p class="description">Comparison video thresholds: '.esc_html(implode('%, ',$prior_rules)).'%.</p>';if($rules&&$prior_rules&&$rules!==$prior_rules)echo '<p class="description">Video counting rules differ between periods; changes in qualifying plays may reflect those policy differences as well as playback activity.</p>';}
     }
     static function table($data,$f,$comparison=null,$open_details=0) {
-        $defs=['playback'=>['Plays'=>'plays','Screen-minutes'=>'elapsed_ms'],'web'=>['Venue website impressions'=>'client','Venue website ad clicks'=>'client_clicks','Third-party impressions'=>'third_party','Third-party clicks'=>'third_party_clicks'],'visits'=>['Total QR arrivals'=>'qr','Hive device QR arrivals'=>'qr_box','Venue website QR arrivals'=>'qr_client','Third-party QR arrivals'=>'qr_third_party','Unknown QR arrivals'=>'qr_unknown','Landing loads'=>'landing','Landing-page link clicks'=>'landing_clicks']];
-        echo '<section class="hwads-engagement-placement"><h2>Engagement by placement</h2><nav class="nav-tab-wrapper hwads-engagement-tabs" aria-label="Placement metrics">';
-        foreach(['playback'=>'Playback','web'=>'Website embeds','visits'=>'QR & landing'] as $key=>$label)echo '<a id="hwads-engagement-tab-'.$key.'" class="nav-tab '.($f['tab']===$key?'nav-tab-active':'').'" href="'.esc_url(self::url($f,['tab'=>$key])).'" data-engagement-tab="'.$key.'">'.esc_html($label).'</a>';
+        $defs=[
+            'playback'=>['Plays'=>'plays','Screen-minutes'=>'elapsed_ms'],
+            'web'=>['Venue website impressions'=>'client','Venue website ad clicks'=>'client_clicks','Third-party impressions'=>'third_party','Third-party clicks'=>'third_party_clicks'],
+            'visits'=>['QR arrivals'=>'qr','Landing-page loads'=>'landing','Landing-page link clicks'=>'landing_clicks'],
+        ];
+        echo '<nav class="hwads-engagement-tabs" aria-label="Engagement reports">';
+        foreach (self::TABS as $key=>$label) {
+            echo '<a id="hwads-engagement-tab-'.$key.'" class="nav-tab '.($f['tab']===$key?'nav-tab-active':'').'" href="'.esc_url(self::url($f,['tab'=>$key])).'" data-engagement-tab="'.$key.'">'.esc_html($label).'</a>';
+        }
         echo '</nav>';
         $rows=$data['rows'];
-        if($comparison)foreach($comparison['rows'] as $id=>$prior)if(!isset($rows[$id]))$rows[$id]=array_merge($prior,self::blank());
-        uasort($rows,function($a,$b){return strcasecmp($a['title'],$b['title']);});
+        if ($comparison) {
+            foreach ($comparison['rows'] as $id=>$prior) {
+                if (!isset($rows[$id])) { $rows[$id]=array_merge($prior,self::blank()); }
+            }
+        }
+        uasort($rows,static fn($a,$b)=>strcasecmp($a['title'],$b['title']));
         $thumbnails=[];
-        foreach($rows as $id=>$r){
-            $preview=self::snapshot()?'—':HPADS_Post_Types::preview($r['record']);
+        foreach ($rows as $id=>$row) {
+            $preview=self::snapshot()?'':HPADS_Post_Types::preview($row['record']);
             $thumbnails[$id]=preg_replace('~^<a[^>]*>(.*)</a>$~s','$1',$preview);
         }
-        foreach($defs as $key=>$columns){echo '<div id="hwads-engagement-panel-'.$key.'" data-engagement-panel="'.$key.'" '.($f['tab']!==$key?'hidden':'').'>';
-            if ($key==='visits' && $f['placement'] && !empty($data['has_album'])) {
-                self::album_report($data,$comparison);
+        foreach (self::TABS as $key=>$label) {
+            echo '<section class="hive-report-tab-panel" id="hwads-engagement-panel-'.$key.'" data-engagement-panel="'.$key.'" '.($f['tab']!==$key?'hidden':'').'>';
+            if ($key==='overview') {
+                HPADS_Engagement_Widgets::render($data,$f,$comparison);
+            } elseif ($key==='web' && $f['box']) {
+                echo '<p class="hive-report-empty">Website activity is unavailable while a Hivertise Box is selected. Clear the Box filter to see website activity.</p>';
+            } elseif ($key==='visits' && $f['placement'] && !empty($data['has_album'])) {
                 $link=self::has_link_details($f['placement'],$data,$comparison)?self::link_control($f['placement'],$f,$open_details):'';
                 echo '<div class="hwads-album-landing-totals">';
                 echo HPADS_Engagement_Widgets::kpi('Landing-page loads','landing',$data,$comparison);
                 echo HPADS_Engagement_Widgets::kpi('Landing-page link clicks','landing_clicks',$data,$comparison,0,$link);
-                echo '</div></div>';
-                continue;
+                echo '</div>';
+                self::album_report($data,$comparison);
+            } else {
+                self::placements($key,$defs[$key],$rows,$thumbnails,$data,$f,$comparison,$open_details);
             }
-            echo '<div class="hwads-engagement-tablewrap"><table class="widefat striped"><caption class="screen-reader-text">'.esc_html($key).' metrics by placement</caption><thead><tr><th scope="col">Placement</th><th scope="col" class="hwads-engagement-thumbnail">Thumbnail</th>';foreach($columns as $label=>$metric)echo '<th scope="col" class="hwads-engagement-numeric">'.esc_html($label).'</th>';echo '</tr></thead><tbody>';
-            foreach($rows as $r){echo '<tr><td><a href="'.esc_url(self::url($f,['placement'=>$r['id'],'record'=>'','id'=>0,'tab'=>$key])).'">'.esc_html($r['title']).'</a><br><small class="description">Placement ID: #'.(int)$r['id'].'</small></td><td class="hwads-engagement-thumbnail">';$thumb=$thumbnails[$r['id']];echo '<a href="'.esc_url(self::url($f,['placement'=>$r['id'],'record'=>'','id'=>0,'tab'=>$key])).'" aria-label="'.esc_attr('View metrics for '.$r['title']).'">'.$thumb.'</a></td>';foreach($columns as $label=>$metric){$ready=$key==='playback'?$data['screen_ready']:($key==='web'?$data['web_ready']:$data['visit_ready']);$value=$metric==='elapsed_ms'?$r[$metric]/60000:$r[$metric];echo '<td class="hwads-engagement-numeric">'.esc_html(self::metric($value,$ready,$metric==='elapsed_ms'?1:0));if($metric==='landing_clicks'&&self::has_link_details($r['id'],$data,$comparison)){
-                    echo self::link_control((int)$r['id'],$f,$open_details);
-                }if($comparison){$before=$comparison['rows'][$r['id']][$metric]??0;if($metric==='elapsed_ms')$before/=60000;echo '<small class="hwads-widget-comparison">'.esc_html(($ready&&($key==='playback'?$comparison['screen_ready']:($key==='web'?$comparison['web_ready']:$comparison['visit_ready'])))?HPADS_Engagement_Widgets::delta($value,$before,$metric==='elapsed_ms'?1:0):'Unavailable').' vs comparison</small>';}echo '</td>';}echo '</tr>';}
-            if(!$rows)echo '<tr><td colspan="'.(count($columns)+2).'">No observations reported for these filters.</td></tr>';echo '</tbody></table></div></div>';
+            if ($key==='web' && !$f['box']) {
+                echo '<div class="hive-report-breakdowns">';
+                echo HPADS_Engagement_Widgets::embed_table($data,$comparison);
+                echo HPADS_Engagement_Widgets::ring('Embed impressions by source',$data,$comparison,'impressions');
+                echo HPADS_Engagement_Widgets::ring('Embedded-ad clicks by source',$data,$comparison,'clicks');
+                echo '</div>';
+            }
+            if ($key==='visits') {
+                foreach ($rows as $row) {
+                    if (self::has_link_details($row['id'],$data,$comparison)) {
+                        self::link_details($row,$data,$comparison,$f['tab']==='visits'&&$open_details===(int)$row['id']);
+                    }
+                }
+                echo HPADS_Engagement_Widgets::ring('QR arrivals by source',$data,$comparison,'qr');
+                self::sources($data);
+            }
+            echo '</section>';
         }
-        foreach($rows as $r)if(self::has_link_details($r['id'],$data,$comparison))self::link_details($r,$data,$comparison,$f['tab']==='visits'&&$open_details===(int)$r['id']);
         if ($f['placement']) { self::rotation_report($data,$f); }
+    }
+
+    private static function placements($key,$columns,$rows,$thumbnails,$data,$f,$comparison,$open_details) {
         $count=count($rows);
-        if (!$f['placement']) { echo '<p class="description">'.number_format_i18n($count).($count===1?' placement':' placements').'</p>'; }
-        echo '</section>';
+        echo '<div class="hive-report-placements"><div class="hive-report-section-heading"><h2>'.($f['placement']?'Placement activity':'Engagement by placement').'</h2>';
+        if (!$f['placement']) { echo '<span>'.number_format_i18n($count).($count===1?' placement':' placements').'</span>'; }
+        echo '</div>';
+        if (!$rows) {
+            echo '<p class="hive-report-empty">No observations reported for these filters.</p></div>';
+            return;
+        }
+        $stream=['playback'=>'screen_ready','web'=>'web_ready','visits'=>'visit_ready'][$key];
+        $ready=$data[$stream];
+        echo '<div class="hwads-engagement-tablewrap"><table role="table" class="widefat hive-report-placement-table">';
+        echo '<caption class="screen-reader-text">'.esc_html(self::TABS[$key]).' metrics by placement</caption><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Placement</th>';
+        foreach ($columns as $label=>$metric) {
+            echo '<th role="columnheader" scope="col" class="hwads-engagement-numeric">'.esc_html($label).'</th>';
+        }
+        echo '</tr></thead><tbody role="rowgroup">';
+        foreach ($rows as $row) {
+            $id=(int)$row['id'];
+            $url=self::url($f,['placement'=>$id,'record'=>'','id'=>0,'tab'=>$key]);
+            $id_label='hive-report-id-'.$key.'-'.$id;
+            echo '<tr role="row"><th role="rowheader" scope="row"><a class="hive-report-placement-link" href="'.esc_url($url).'" aria-label="'.esc_attr($row['title']).'" aria-describedby="'.$id_label.'">';
+            if ($thumbnails[$id]) { echo '<span class="hive-report-preview" aria-hidden="true">'.$thumbnails[$id].'</span>'; }
+            echo '<span><strong>'.esc_html($row['title']).'</strong><small class="description" id="'.$id_label.'" aria-hidden="true">#'.$id.'</small></span></a></th>';
+            foreach ($columns as $label=>$metric) {
+                $decimals=$metric==='elapsed_ms'?1:0;
+                $value=$decimals?$row[$metric]/60000:$row[$metric];
+                echo '<td role="cell" class="hwads-engagement-numeric"><span class="hive-report-mobile-label" aria-hidden="true">'.esc_html($label).'</span>';
+                echo '<strong>'.esc_html(self::metric($value,$ready,$decimals)).'</strong>';
+                if ($metric==='qr' && $ready && ($value || !empty($comparison['rows'][$id]['qr']))) {
+                    self::qr_sources($row,$comparison['rows'][$id]??null,$comparison['visit_ready']??false);
+                }
+                if ($metric==='landing_clicks' && self::has_link_details($id,$data,$comparison)) {
+                    echo self::link_control($id,$f,$open_details);
+                }
+                if ($comparison) {
+                    $before=$comparison['rows'][$id][$metric]??0;
+                    if ($decimals) { $before/=60000; }
+                    $delta=$ready&&$comparison[$stream]?HPADS_Engagement_Widgets::delta($value,$before,$decimals):'Unavailable';
+                    echo '<small class="hwads-widget-comparison">'.esc_html($delta).' vs comparison</small>';
+                }
+                echo '</td>';
+            }
+            echo '</tr>';
+        }
+        echo '</tbody></table></div></div>';
+    }
+
+    private static function qr_sources($row,$prior,$prior_ready) {
+        echo '<details class="hive-report-qr-sources"><summary>Sources</summary><dl>';
+        foreach (['qr_box'=>'Hivertise Box','qr_client'=>'Venue website','qr_third_party'=>'Third-party website','qr_unknown'=>'Unknown'] as $metric=>$label) {
+            echo '<div><dt>'.esc_html($label).'</dt><dd>'.esc_html(self::metric($row[$metric]));
+            if ($prior_ready) {
+                echo '<small class="hwads-widget-comparison">'.esc_html(HPADS_Engagement_Widgets::delta($row[$metric],$prior[$metric]??0)).' vs comparison</small>';
+            }
+            echo '</dd></div>';
+        }
+        echo '</dl></details>';
     }
     private static function has_link_details($id,$data,$comparison) {
         return !empty($data['links'][$id])||!empty($comparison['links'][$id]);
@@ -399,14 +505,14 @@ final class HPADS_Engagement {
             echo '<tr><td>'.esc_html($link['label']);if($link['url']!=='')echo '<small class="hwads-link-destination">'.esc_html($link['url']).'</small>';if($link['version'])echo '<small class="hwads-link-destination">Publication #'.(int)$link['version'].'</small>';echo '</td><td>'.esc_html(['button'=>'Advertiser external URL','content'=>'Editor content','unknown'=>'Unknown / historical'][$link['type']]??'Unknown / historical').'</td><td class="hwads-engagement-numeric">'.esc_html(self::metric($link['count'],$data['visit_ready']));
             if($comparison)echo '<small class="hwads-widget-comparison">'.esc_html($comparison['visit_ready']&&$data['visit_ready']?HPADS_Engagement_Widgets::delta($link['count'],$prior[$key]['count']??0):'Unavailable').' vs comparison</small>';
             echo '<details class="hwads-link-sources"><summary>Sources</summary><table class="widefat striped"><tbody>';
-            foreach(['client'=>'Venue website','third_party'=>'Third-party website','box'=>'Hive device / TV','unknown'=>'Unknown'] as $source=>$label)if(!empty($link['sources'][$source]))echo '<tr><th>'.esc_html($label).'</th><td>'.number_format_i18n($link['sources'][$source]).'</td></tr>';
+            foreach(['client'=>'Venue website','third_party'=>'Third-party website','box'=>'Hivertise Box / TV','unknown'=>'Unknown'] as $source=>$label)if(!empty($link['sources'][$source]))echo '<tr><th>'.esc_html($label).'</th><td>'.number_format_i18n($link['sources'][$source]).'</td></tr>';
             echo '</tbody></table>';if($link['partners']){echo '<p>Third-party partners (subset)</p><table class="widefat striped"><tbody>';foreach($link['partners'] as $partner=>$n)echo '<tr><th>'.esc_html($partner).'</th><td>'.number_format_i18n($n).'</td></tr>';echo '</tbody></table>';}echo '</details></td></tr>';
         }
         echo '</tbody></table></div><p class="description">The advertiser’s external URL is tracked as its own destination in this breakdown. Historical records without a link identity remain Unknown. Source follows the issued link. Counts represent recorded actions, not unique visitors or confirmed purchases.</p></div></section>';
     }
     static function sources($data) {
-        $t=$data['totals'];echo '<details class="hwads-engagement-sources"><summary>Source breakdown & legacy activity</summary><div class="hwads-engagement-tablewrap"><table class="widefat striped"><thead><tr><th>Source</th><th>Impressions</th><th>Embedded-ad clicks</th><th>QR arrivals</th><th>Landing loads</th></tr></thead><tbody>';
-        foreach(['box'=>'Hive device / TV','client'=>'Venue website','third_party'=>'Third-party websites','unknown'=>'Unknown / unclassified','local'=>'Legacy: HWADS-site referrer','remote'=>'Legacy: other-site referrer'] as $key=>$label){
+        $t=$data['totals'];echo '<details class="hwads-engagement-sources"><summary>Attribution details and legacy activity</summary><div class="hwads-engagement-tablewrap"><table class="widefat striped"><thead><tr><th>Source</th><th>Impressions</th><th>Embedded-ad clicks</th><th>QR arrivals</th><th>Landing loads</th></tr></thead><tbody>';
+        foreach(['box'=>'Hivertise Box / TV','client'=>'Venue website','third_party'=>'Third-party websites','unknown'=>'Unknown / unclassified','local'=>'Legacy: HWADS-site referrer','remote'=>'Legacy: other-site referrer'] as $key=>$label){
             echo '<tr><td>'.esc_html($label).'</td>';
             foreach(['impressions','clicks','qr','landing'] as $kind){
                 if(in_array($kind,['impressions','clicks'],true)){$value=$key==='box'?null:($t[$key.($kind==='clicks'?'_clicks':'')]??0);$ready=$data['web_ready'];}
@@ -415,7 +521,7 @@ final class HPADS_Engagement {
             }echo '</tr>';
         }
         echo '</tbody></table></div><p class="description">Legacy outbound clicks: '.esc_html(self::metric($t['link'],$data['visit_ready'])).'. Older QR arrivals without a publication appear only in a single-placement report without venue, location or playlist filters. Historical referrers and landing actions without signed attribution remain unclassified.</p>';
-        if($data['boxes']){echo '<h3>Hive device QR arrivals</h3><table class="widefat striped"><thead><tr><th>Hive device</th><th>QR arrivals</th></tr></thead><tbody>';foreach($data['boxes'] as $box=>$m)echo '<tr><td>'.esc_html($m['title']).($box?' #'.(int)$box:'').'</td><td>'.number_format_i18n($m['qr']).'</td></tr>';echo '</tbody></table><p class="description">Hive device identity follows the issued QR link, including copied links. Historical records are not assigned retrospectively. Unavailable Hive device identities remain grouped without exposing their names.</p>';}
+        if($data['boxes']){echo '<h3>Hivertise Box QR arrivals</h3><table class="widefat striped"><thead><tr><th>Hivertise Box</th><th>QR arrivals</th></tr></thead><tbody>';foreach($data['boxes'] as $box=>$m)echo '<tr><td>'.esc_html($m['title']).($box?' #'.(int)$box:'').'</td><td>'.number_format_i18n($m['qr']).'</td></tr>';echo '</tbody></table><p class="description">Hivertise Box identity follows the issued QR link, including copied links. Historical records are not assigned retrospectively. Unavailable Hivertise Box identities remain grouped without exposing their names.</p>';}
         if($data['partners']){echo '<h3>Third-party partners</h3><div class="hwads-engagement-tablewrap"><table class="widefat striped"><thead><tr><th>Partner identifier</th><th>Impressions</th><th>Embedded-ad clicks</th><th>QR arrivals</th><th>Landing loads</th></tr></thead><tbody>';foreach($data['partners'] as $partner=>$m){echo '<tr><td>'.esc_html(!self::snapshot()&&class_exists('HPADS_Partner_Accounts')?HPADS_Partner_Accounts::label($partner):$partner).'</td>';foreach(['impressions','clicks','qr','landing'] as $key)echo '<td>'.number_format_i18n($m[$key]??0).'</td>';echo '</tr>';}echo '</tbody></table></div>';}
         echo '</details>';
     }
